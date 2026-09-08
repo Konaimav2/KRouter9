@@ -16,7 +16,7 @@
 // Idempotent: existing rows (by provider+email / key hash / combo id) are SKIPPED, not duplicated.
 
 import { readFileSync } from "node:fs";
-import { getAdapter } from "../../src/lib/db/driver.js";
+import { getAdapter } from "./lib/miniDriver.js";
 import { randomUUID } from "node:crypto";
 
 const args = process.argv.slice(2);
@@ -91,7 +91,7 @@ function mapFallbackRule(r) {
 
 async function importAll(data) {
   const db = await getAdapter();
-  const summary = { providerConnections: { inserted: 0, skipped: 0 }, apiKeys: { inserted: 0, skipped: 0 }, fallbackRules: { inserted: 0, skipped: 0 }, combos: { inserted: 0, skipped: 0 }, promptTemplates: { inserted: 0, skipped: 0 }, quotaPools: { inserted: 0, skipped: 0 }, settings: { updated: 0 } };
+  const summary = { providerConnections: { inserted: 0, skipped: 0 }, apiKeys: { inserted: 0, skipped: 0 }, fallbackRules: { inserted: 0, skipped: 0 }, combos: { inserted: 0, skipped: 0 }, promptTemplates: { inserted: 0, skipped: 0 }, quotaPools: { inserted: 0, skipped: 0 }, settings: { updated: 0 }, kv: { inserted: 0, skipped: 0 }, providerNodes: { inserted: 0, skipped: 0 }, proxyPools: { inserted: 0, skipped: 0 } };
 
   // Connections
   const conns = data.providerConnections || data.connections || [];
@@ -163,19 +163,70 @@ async function importAll(data) {
     summary.quotaPools.inserted++;
   }
 
-  // Settings — only KRouter9-specific keys
+  // Settings — 9router-family: single row {id:1, data:JSON}; merge the whole JSON into the
+  // krouter9 settings row (id=1). Carries dashboard password, authMode, toggles — everything.
+  // OmniRoute-style dict sources: merge per-key.
   const settings = data.settings || {};
-  const ALLOWED_SETTINGS = /^(ammail_|codebuddy_|guardrail|quotaAware|fallbackRules|reasoningRouting|semanticCache)/;
-  const setRows = Object.entries(settings).filter(([k]) => ALLOWED_SETTINGS.test(k));
-  for (const [k, v] of setRows) {
-    if (!dryRun) {
-      db.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, typeof v === "string" ? v : JSON.stringify(v)]);
+  let merged = {};
+  if (Array.isArray(settings) && settings.length && typeof settings[0]?.data === "string") {
+    for (const row of settings) {
+      try { Object.assign(merged, JSON.parse(row.data)); } catch {}
     }
-    summary.settings.updated++;
+  } else if (Array.isArray(settings) && settings.length && typeof settings[0]?.data === "object") {
+    for (const row of settings) Object.assign(merged, row.data || {});
+  } else if (!Array.isArray(settings)) {
+    Object.assign(merged, settings);
+  }
+  const row = db.get("SELECT data FROM settings WHERE id = 1");
+  const current = row ? (typeof row.data === "string" ? safeParse(row.data) : row.data) || {} : {};
+  for (const [k, v] of Object.entries(merged)) {
+    if (!(k in current) || JSON.stringify(current[k]) !== JSON.stringify(v)) {
+      current[k] = v;
+      summary.settings.updated++;
+    }
+  }
+  if (!dryRun && Object.keys(current).length) {
+    db.run("INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+      [JSON.stringify(current)]);
+  }
+
+  // kv — wholesale (tokens, flags, model intelligence, whatever the source kept there)
+  const kvRows = data.kv || [];
+  for (const k of kvRows) {
+    if (!k.scope || !k.key) { continue; }
+    const exists = db.get("SELECT value FROM kv WHERE scope = ? AND key = ?", [k.scope, k.key]);
+    if (exists) { summary.kv.skipped++; continue; }
+    if (!dryRun) db.run("INSERT INTO kv (scope, key, value) VALUES (?, ?, ?)", [k.scope, k.key, typeof k.value === "string" ? k.value : JSON.stringify(k.value)]);
+    summary.kv.inserted++;
+  }
+
+  // providerNodes — wholesale
+  for (const n of data.providerNodes || []) {
+    if (!n.id) { summary.providerNodes.skipped++; continue; }
+    const exists = db.get("SELECT id FROM providerNodes WHERE id = ?", [n.id]);
+    if (exists) { summary.providerNodes.skipped++; continue; }
+    if (!dryRun) db.run("INSERT INTO providerNodes (id, type, name, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+      [n.id, n.type || null, n.name || null, typeof n.data === "string" ? n.data : JSON.stringify(n.data || {}),
+       n.createdAt || new Date().toISOString(), n.updatedAt || new Date().toISOString()]);
+    summary.providerNodes.inserted++;
+  }
+
+  // proxyPools — wholesale
+  for (const p of data.proxyPools || []) {
+    if (!p.id) { summary.proxyPools.skipped++; continue; }
+    const exists = db.get("SELECT id FROM proxyPools WHERE id = ?", [p.id]);
+    if (exists) { summary.proxyPools.skipped++; continue; }
+    if (!dryRun) db.run("INSERT INTO proxyPools (id, isActive, testStatus, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+      [p.id, p.isActive === false ? 0 : 1, p.testStatus || null,
+       typeof p.data === "string" ? p.data : JSON.stringify(p.data || {}),
+       p.createdAt || new Date().toISOString(), p.updatedAt || new Date().toISOString()]);
+    summary.proxyPools.inserted++;
   }
 
   return summary;
 }
+
+function safeParse(s) { try { return JSON.parse(s); } catch { return {}; } }
 
 async function main() {
   if (!cmd || !file) {
