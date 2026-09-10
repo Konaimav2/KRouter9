@@ -3,7 +3,7 @@
 // Usage: node tools/migrations/export.js [outfile.json]
 
 import { writeFileSync } from "node:fs";
-import { getAdapter } from "../../src/lib/db/driver.js";
+import { getAdapter } from "./lib/miniDriver.js";
 
 const outfile = process.argv[2] || "krouter9-export.json";
 
