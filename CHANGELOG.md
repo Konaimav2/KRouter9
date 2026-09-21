@@ -1,3 +1,30 @@
+# v1.1.0 (2026-09-21) — combo hot-loop fix + provider-level user agent + stop-reason fix
+
+## Fixes
+- **Combo hot-loop fixed**: self-referencing members are filtered before routing
+  instead of recursing; cyclic combos now fail fast (~30ms) instead of wedging
+  the gateway
+- **User-Agent is provider-level only**: per-key UA fields removed from the
+  Add-Key/Edit-Connection dialogs (the Add-Key dialog crashed on render); the 12
+  presets merged into the connection-level list; a startup migration clears orphans
+- **Database migrations run reliably again**: registry versions re-based above
+  historically-stamped schema versions, plus a loud warning if a stored version
+  ever exceeds the registry again
+- **Responses `incomplete` no longer mislabeled as stop**: providers that burn output
+  tokens on reasoning with zero content now translate to `finish_reason: "length"`
+  with usage, instead of a dead empty `stop` turn that ended runs on tool tasks
+- **Disabled accounts stay disabled**: re-adding or re-logging in can only
+  deactivate, never reactivate; re-enable only via the explicit toggle. Bulk
+  provider disable asks for confirmation with the affected count
+
+## Features
+- **Playground picker per-provider**: group headers show the provider name + key
+  count, never key names; request routing unchanged
+- **Docs button**: header menu gains Docs next to Change Log, serving the local
+  `/docs` API reference
+- **AgentRouter UA**: the configured user agent is sent as expected; no code change needed
+
+
 # v1.0.0 (2026-09-20) — first complete release
 
 ## Features
