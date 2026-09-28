@@ -1,3 +1,23 @@
+# v1.1.1 (2026-09-28) — combo routing order, opencode free-tier cloak, 4xx fall-through, disabled-toggle, 3 providers
+
+## Fixes
+- **Combo no longer skips members that share its name**: `provider/comboName`
+  references now resolve to the provider instead of recursing into the combo,
+  so every member is actually tried in order
+- **Opencode free-tier 403 gone on CLI-shaped traffic**: the gateway now sends the
+  expected client fingerprint (exact-case tool cloaking on both endpoints), so
+  free-tier requests are no longer rejected as unidentified clients
+- **Combo advances past unusable members**: model-scoped 4xx errors (unentitled model,
+  retired slug) move to the next member instead of failing the whole combo; terminal
+  errors name every model that was tried
+- **Disabled-model toggle honored at request time**: dashboard toggles take effect
+  immediately; account sticky-fallback behavior unchanged
+- **Build**: fixed a stray syntax error in the dashboard providers page
+
+## Features
+- **Three providers wired**: AgentRouter, B.AI, and TokenHarbor, with key-aware
+  suggested models, connection testing, and icons
+
 # v1.1.0 (2026-09-21) — combo hot-loop fix + provider-level user agent + stop-reason fix
 
 ## Fixes
