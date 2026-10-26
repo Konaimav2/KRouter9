@@ -1,3 +1,20 @@
+# v3.2.4 (2026-10-26) — Codex streams terminate with [DONE]
+
+## Streaming
+- A codex upstream speaks the Responses API while the client asked for OpenAI chat
+  completions. The translator emitted `data: [DONE]` only when **both** sides were the
+  Responses format, so the translated stream closed with no terminator and clients that
+  wait for it hung until their own timeout
+- OpenAI to OpenAI also runs in translate mode, where an incoming sentinel was consumed and
+  never re-emitted, so a stream could end with zero sentinels
+- One rule now drives both paths: `needsDoneSentinel` is true for OpenAI chat completions and
+  the Responses API. Claude, Gemini and Ollama streams are untouched (Gemini rejects the
+  sentinel)
+
+## Reproduced with
+- `cx/gpt-5.6-luna` and `gpt-5.6-terra` (missing sentinel); `deepseek-v4.1-flash`
+  (duplicate sentinel)
+
 # v3.2.3 (2026-10-26) — Hotfix: combo self-member picker and provider error text
 
 ## Combo member picker
