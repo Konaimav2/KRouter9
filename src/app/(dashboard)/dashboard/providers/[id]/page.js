@@ -229,6 +229,11 @@ export default function ProviderDetailPage() {
     return levels && levels.includes(thinkingMode) ? thinkingMode : null;
   };
   const providerStorageAlias = isCompatible ? providerId : providerAlias;
+  // Declared before providerThinkingLevels: its IIFE reads it, and a `const`
+  // below the IIFE is a TDZ ReferenceError on the first mismatching custom row.
+  const providerDisplayAlias = isCompatible
+    ? (providerNode?.prefix || providerId)
+    : providerAlias;
   // Union of levels across this provider's reasoning models — drives the level picker options.
   // Include custom models too (e.g. manually added gpt-5.6-sol → max).
   const providerThinkingLevels = (() => {
@@ -243,15 +248,12 @@ export default function ProviderDetailPage() {
     for (const m of models) addLevels(m.id);
     for (const m of kiloFreeModels) addLevels(m.id);
     for (const entry of customModels) {
-      if (entry.providerAlias !== providerStorageAlias) continue;
+      if (entry.providerAlias !== providerStorageAlias && entry.providerAlias !== providerDisplayAlias) continue;
       if ((entry.kind || entry.type || "llm") !== "llm") continue;
       addLevels(entry.id);
     }
     return set.size ? ["auto", ...[...set]] : null;
   })();
-  const providerDisplayAlias = isCompatible
-    ? (providerNode?.prefix || providerId)
-    : providerAlias;
 
   const fetchDisabledModels = useCallback(async () => {
     try {
@@ -1262,6 +1264,7 @@ export default function ProviderDetailPage() {
       customModels,
       modelAliases,
       providerAlias: providerStorageAlias,
+      providerAliases: [providerDisplayAlias],
       builtInModels: models,
       type: "llm",
       comboNames,

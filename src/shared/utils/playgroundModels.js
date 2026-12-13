@@ -137,9 +137,13 @@ export function buildComboGroup(combos) {
 // playground picker share one predicate (F04 single-source).
 export function isComboShadowed(modelId, comboNames) {
   if (!modelId || !comboNames || comboNames.size === 0) return false;
-  const tail = String(modelId).split("/").pop().trim();
-  if (!tail) return false;
-  return comboNames.has(tail);
+  const id = String(modelId).trim();
+  if (!id) return false;
+  // Nested ids carry their own provider path (`deepseek/deepseek-v4.1-flash`),
+  // and a provider-qualified route is an explicit target, not a combo alias.
+  // Only a bare id can be shadowed by a same-named combo.
+  if (id.includes("/")) return false;
+  return comboNames.has(id);
 }
 
 function modelType(model) {

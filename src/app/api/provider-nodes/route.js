@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createProviderNode, getProviderNodes } from "@/models";
-import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX } from "@/shared/constants/providers";
+import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, MODEL_PREFIX_PATTERN } from "@/shared/constants/providers";
 import { generateId } from "@/shared/utils";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +45,14 @@ export async function POST(request) {
     // Determine type
     const nodeType = type || "openai-compatible";
 
+    const trimmedPrefix = prefix.trim();
+    if (!MODEL_PREFIX_PATTERN.test(trimmedPrefix)) {
+      return NextResponse.json(
+        { error: "Prefix must be a model prefix: letters, numbers, dot, dash or underscore (for example `logits`). Enter the base URL in the Base URL field, not here." },
+        { status: 400 },
+      );
+    }
+
     if (nodeType === "openai-compatible") {
       if (!apiType || !["chat", "responses"].includes(apiType)) {
         return NextResponse.json({ error: "Invalid OpenAI compatible API type" }, { status: 400 });
@@ -53,7 +61,7 @@ export async function POST(request) {
       const node = await createProviderNode({
         id: `${OPENAI_COMPATIBLE_PREFIX}${apiType}-${generateId()}`,
         type: "openai-compatible",
-        prefix: prefix.trim(),
+        prefix: trimmedPrefix,
         apiType,
         baseUrl: (baseUrl || OPENAI_COMPATIBLE_DEFAULTS.baseUrl).trim(),
         name: name.trim(),
@@ -74,7 +82,7 @@ export async function POST(request) {
       const node = await createProviderNode({
         id: `${CUSTOM_EMBEDDING_PREFIX}${generateId()}`,
         type: "custom-embedding",
-        prefix: prefix.trim(),
+        prefix: trimmedPrefix,
         baseUrl: sanitizedBaseUrl,
         name: name.trim(),
       });
@@ -92,7 +100,7 @@ export async function POST(request) {
       const node = await createProviderNode({
         id: `${ANTHROPIC_COMPATIBLE_PREFIX}${generateId()}`,
         type: "anthropic-compatible",
-        prefix: prefix.trim(),
+        prefix: trimmedPrefix,
         baseUrl: sanitizedBaseUrl,
         name: name.trim(),
         ...(typeof userAgent === "string" && userAgent.trim() ? { userAgent: userAgent.trim() } : {}),

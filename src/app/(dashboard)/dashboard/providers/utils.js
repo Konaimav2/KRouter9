@@ -40,15 +40,26 @@ export function buildCustomProviderDisplaySlugs(nodes = []) {
 // F16-routes: URL slugs for custom provider pages (`providers/custom-<slug>`).
 // Lowercase, spaces→dashes, existing dashes preserved. No DB changes — derived
 // at read time; collisions resolved deterministically in list order.
+// Any character that cannot live in a single URL path segment becomes a dash, so
+// a prefix pasted as a URL (`https://api.logos.com/v1`) still yields one segment
+// instead of an unroutable `custom-https:/api.logos.com/v1` link.
+export function sanitizeRouteSlugSegment(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "");
+}
+
 export function slugifyCustomProviderName(name) {
-  const slug = String(name || "custom").trim().toLowerCase().replace(/\s+/g, "-");
-  return slug || "custom";
+  return sanitizeRouteSlugSegment(name) || "custom";
 }
 
 export function buildCustomProviderRouteSlugs(nodes = []) {
   const seen = new Map();
   return new Map(nodes.map((node) => {
-    const prefix = String(node?.prefix || "").trim().toLowerCase();
+    const prefix = sanitizeRouteSlugSegment(node?.prefix);
     const slug = prefix || slugifyCustomProviderName(node?.name || node?.id);
     const base = `custom-${slug}`;
     const dedupeKey = base.toLowerCase();

@@ -1,6 +1,6 @@
 // Re-export from open-sse with localDb integration
 import { getModelAliases, getComboByName, getProviderNodes } from "@/lib/localDb";
-import { parseModel as parseModelCore, resolveModelAliasFromMap, getModelInfoCore } from "open-sse/services/model.js";
+import { parseModel as parseModelCore, resolveModelAliasFromMap, getModelInfoCore, isCatalogedModel } from "open-sse/services/model.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
 
 // Local provider alias overrides (HMR-friendly, applied on top of open-sse map)
@@ -84,6 +84,10 @@ export async function getModelInfo(modelStr) {
       if (matchedEmbedding) {
         return { provider: matchedEmbedding.id, model: parsed.model };
       }
+
+      // Neither a built-in provider nor a configured node prefix: the head is
+      // not a provider at all. Report it instead of forwarding to a guessed one.
+      return { provider: null, model: parsed.model, unknownProvider: true };
     }
     return {
       provider: parsed.provider,
@@ -100,7 +104,15 @@ export async function getModelInfo(modelStr) {
     return { provider: null, model: parsed.model };
   }
 
-  return getModelInfoCore(modelStr, getModelAliases);
+  const info = await getModelInfoCore(modelStr, getModelAliases, { reportInference: true });
+  // Inference is a guess from the name prefix. Honour it only when that provider
+  // actually lists the model; otherwise a typo silently becomes a request to a
+  // different vendor (observed: bare `deepseek-v4.1-flash` -> openrouter, which
+  // answered with its own insufficient-credit error instead of a 404).
+  if (info.inferred && !isCatalogedModel(info.provider, info.model)) {
+    return { provider: null, model: info.model, unknownModel: true };
+  }
+  return info;
 }
 
 /**
@@ -108,9 +120,13 @@ export async function getModelInfo(modelStr) {
  * @returns {Promise<string[]|null>} Array of models or null if not a combo
  */
 export async function getComboModels(modelStr) {
-  // Exact combo name (no slash), or slug-qualified ("kiro/my-combo", "x/my-combo"):
-  // strip the prefix and re-check so qualified requests resolve as combos.
+  // Exact combo name (no slash). For a qualified string the head decides:
+  // a real provider/node prefix is an explicit route (`logits/deepseek/…`);
+  // any other head is a client slug that may still name a combo by its tail
+  // (`zzz/my-combo`), which older clients rely on.
   if (modelStr.includes("/")) {
+    const head = modelStr.slice(0, modelStr.indexOf("/"));
+    if (await isKnownProviderHead(head)) return null;
     const tail = modelStr.split("/").pop();
     const combo = await getComboByName(tail);
     if (combo && combo.models && combo.models.length > 0) {
@@ -124,4 +140,20 @@ export async function getComboModels(modelStr) {
     return combo.models;
   }
   return null;
+}
+
+/**
+ * Is `alias` a configured provider prefix (built-in registry id/alias or a
+ * custom provider node prefix)? A qualified string whose head is a provider is
+ * an explicit route and must never be re-interpreted as a combo name.
+ */
+export async function isKnownProviderHead(alias) {
+  if (!alias) return false;
+  if (RESERVED_PROVIDER_PREFIXES.has(alias)) return true;
+  const [openaiNodes, anthropicNodes, embeddingNodes] = await Promise.all([
+    getProviderNodes({ type: "openai-compatible" }),
+    getProviderNodes({ type: "anthropic-compatible" }),
+    getProviderNodes({ type: "custom-embedding" }),
+  ]);
+  return [...openaiNodes, ...anthropicNodes, ...embeddingNodes].some((node) => node.prefix === alias);
 }

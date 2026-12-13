@@ -81,4 +81,26 @@ describe("provider custom model rows", () => {
       },
     ]);
   });
+
+  // Regression: a compatible node stores custom models under its node id in some
+  // flows and under its routing prefix in others. Filtering by node id only hid
+  // `logits/deepseek/deepseek-v4.1-flash` from the provider page while the combo
+  // picker (which reads /api/models) still listed it.
+  it("matches custom models stored under either the node id or its prefix", () => {
+    const customModels = [
+      { providerAlias: "logits", id: "deepseek/deepseek-v4.1-flash", type: "llm", name: "DeepSeek V4.1 Flash" },
+      { providerAlias: "openai-compatible-chat-abc", id: "extra-model", type: "llm", name: "Extra" },
+    ];
+
+    const rows = getProviderCustomModelRows({
+      customModels,
+      providerAlias: "openai-compatible-chat-abc",
+      providerAliases: ["logits"],
+    });
+
+    expect(rows.map((row) => row.fullModel).sort()).toEqual([
+      "logits/deepseek/deepseek-v4.1-flash",
+      "openai-compatible-chat-abc/extra-model",
+    ]);
+  });
 });

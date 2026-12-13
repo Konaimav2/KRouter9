@@ -61,6 +61,18 @@ describe("buildCustomProviderRouteSlugs", () => {
       "custom-shared-3",
     ]);
   });
+
+  it("folds a URL pasted as a prefix into a single route segment", () => {
+    const nodes = [
+      { id: "openai-compatible-chat-url", name: "Logits", prefix: "https://api.logits.com/v1" },
+    ];
+    const slugs = buildCustomProviderRouteSlugs(nodes);
+
+    const slug = slugs.get("openai-compatible-chat-url");
+    expect(slug).toBe("custom-https-api.logits.com-v1");
+    expect(slug).not.toContain("/");
+    expect(resolveCustomProviderId(nodes, slug)).toBe("openai-compatible-chat-url");
+  });
 });
 
 describe("resolveCustomProviderId", () => {

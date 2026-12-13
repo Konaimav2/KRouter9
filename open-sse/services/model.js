@@ -3,6 +3,7 @@ import bedrock from "../providers/registry/bedrock.js";
 import bedrockXai from "../providers/registry/bedrock-xai.js";
 import { BEDROCK } from "../config/awsConstants.js";
 import { FORMATS } from "../translator/formats.js";
+import { getModelsByProviderId } from "../config/providerModels.js";
 
 // Alias→id derived from registry single-source: id→id, alias→id, aliases[]→id.
 // Media-only providers without a registry transport entry keep explicit aliases here.
@@ -95,7 +96,7 @@ export function resolveModelAliasFromMap(alias, aliases) {
  * @param {string} modelStr - Model string
  * @param {object|function} aliasesOrGetter - Aliases object or async function to get aliases
  */
-export async function getModelInfoCore(modelStr, aliasesOrGetter) {
+export async function getModelInfoCore(modelStr, aliasesOrGetter, options = {}) {
   const parsed = parseModel(modelStr);
 
   if (!parsed.isAlias) {
@@ -119,10 +120,13 @@ export async function getModelInfoCore(modelStr, aliasesOrGetter) {
     return resolved;
   }
 
-  // Fallback: infer provider from model name prefix
+  // Fallback: infer provider from model name prefix. `reportInference` lets the
+  // caller tell a real resolution from a guess — a guessed provider must not
+  // receive a request for a model it does not serve.
   return {
     provider: inferProviderFromModelName(parsed.model),
     model: parsed.model,
+    ...(options.reportInference ? { inferred: true } : {}),
   };
 }
 
@@ -141,8 +145,19 @@ const MODEL_PREFIX_PROVIDERS = [
  * Infer provider from model name prefix
  * Used as fallback when no provider prefix or alias is given
  */
-function inferProviderFromModelName(modelName) {
+export function inferProviderFromModelName(modelName) {
   if (!modelName) return "openai";
   const m = modelName.toLowerCase();
   return MODEL_PREFIX_PROVIDERS.find(([re]) => re.test(m))?.[1] || "openai";
+}
+
+/**
+ * Is `model` listed for `provider` in the static provider catalog?
+ * Provider-qualified routes bypass this check by design: an explicit
+ * `provider/model` is the caller's decision and may be a passthrough model.
+ */
+export function isCatalogedModel(provider, model) {
+  if (!provider || !model) return false;
+  const list = getModelsByProviderId(provider) || [];
+  return list.some((entry) => (entry?.id ?? entry?.model) === model);
 }

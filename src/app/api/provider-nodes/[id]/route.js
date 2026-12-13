@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { MODEL_PREFIX_PATTERN } from "@/shared/constants/providers";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
@@ -19,6 +20,13 @@ export async function PUT(request, { params }) {
 
     if (!prefix?.trim()) {
       return NextResponse.json({ error: "Prefix is required" }, { status: 400 });
+    }
+
+    if (!MODEL_PREFIX_PATTERN.test(prefix.trim())) {
+      return NextResponse.json(
+        { error: "Prefix must be a model prefix: letters, numbers, dot, dash or underscore (for example `logits`). Enter the base URL in the Base URL field, not here." },
+        { status: 400 },
+      );
     }
 
     // Only validate apiType for OpenAI Compatible nodes

@@ -342,6 +342,17 @@ export async function handleChat(request, clientRawRequest = null, options = {})
 export async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, comboName = null, clientIp = null) {
   const modelInfo = await getModelInfo(modelStr);
 
+  // Unknown provider head or an unlisted bare model name: answer 404 instead of
+  // forwarding to an inferred provider (which billed another vendor and returned
+  // that vendor's quota error). `provider/model` remains the explicit escape hatch.
+  if (modelInfo.unknownProvider || modelInfo.unknownModel) {
+    log.warn("CHAT", "Model not found", { model: modelStr, reason: modelInfo.unknownProvider ? "unknown-provider" : "not-in-catalog" });
+    return errorResponse(
+      HTTP_STATUS.NOT_FOUND,
+      `Model "${modelStr}" not found. Use "provider/model" to target a provider explicitly.`
+    );
+  }
+
   // KRouter9 guardrails (fail-open, settings-gated, default OFF)
   try {
     const gs = await getCachedSettings();

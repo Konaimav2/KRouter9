@@ -87,6 +87,11 @@ export const OPENAI_COMPATIBLE_PREFIX = "openai-compatible-";
 export const ANTHROPIC_COMPATIBLE_PREFIX = "anthropic-compatible-";
 export const CUSTOM_EMBEDDING_PREFIX = "custom-embedding-";
 
+// A routing prefix is the first path segment of every model id
+// (`<prefix>/<model>`), so it must be a single URL-safe segment. Pasting a base
+// URL here produced `custom-https://host/v1` pages that could never resolve.
+export const MODEL_PREFIX_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 export function isOpenAICompatibleProvider(providerId) {
   return typeof providerId === "string" && providerId.startsWith(OPENAI_COMPATIBLE_PREFIX);
 }
