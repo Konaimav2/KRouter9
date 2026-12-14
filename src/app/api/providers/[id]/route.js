@@ -6,6 +6,7 @@ import {
   deleteProviderConnection,
 } from "@/models";
 import { applyCustomHeaders } from "open-sse/utils/customHeaders.js";
+import { keepMaskedHeaderMap, isMaskedSecret } from "@/lib/secretMask.js";
 import { toProviderConnectionResponse, usesAwsCredentialForm } from "@/lib/providerConnectionResponse";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 
@@ -127,7 +128,12 @@ export async function PUT(request, { params }) {
     if (body.customHeaders !== undefined) {
       hasCustomHeadersUpdate = true;
       if (body.customHeaders && typeof body.customHeaders === "object" && !Array.isArray(body.customHeaders)) {
-        Object.assign(customHeadersUpdate, applyCustomHeaders({}, body.customHeaders));
+        // Header values are masked on read; a masked value keeps the stored secret.
+        const mergedHeaders = keepMaskedHeaderMap(
+          body.customHeaders,
+          existing?.providerSpecificData?.customHeaders,
+        );
+        Object.assign(customHeadersUpdate, applyCustomHeaders({}, mergedHeaders));
       }
     }
     const userAgentUpdate = typeof body.userAgent === "string" ? body.userAgent.trim() : undefined;
@@ -164,6 +170,17 @@ export async function PUT(request, { params }) {
       )
     ) {
       const incomingProviderSpecificData = { ...(providerSpecificData || {}) };
+      // Masked reads must never overwrite the stored secrets. A masked cookie
+      // is dropped (existing kept); masked header values fall back per name.
+      if (isMaskedSecret(incomingProviderSpecificData.cookie)) {
+        delete incomingProviderSpecificData.cookie;
+      }
+      if (incomingProviderSpecificData.customHeaders !== undefined) {
+        incomingProviderSpecificData.customHeaders = keepMaskedHeaderMap(
+          incomingProviderSpecificData.customHeaders,
+          existing?.providerSpecificData?.customHeaders,
+        );
+      }
       const isAwsCredential = usesAwsCredentialForm(existing.provider);
       // A blank password input keeps the saved secret; null explicitly clears it.
       if (isAwsCredential && incomingProviderSpecificData.sessionToken === "") {

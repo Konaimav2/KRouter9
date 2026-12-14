@@ -9,6 +9,27 @@ const tracingRoot = process.env.NEXT_TRACING_ROOT_MODE === "workspace"
   : projectRoot;
 const proxyClientMaxBodySize = process.env.NINEROUTER_PROXY_CLIENT_MAX_BODY_SIZE || "128mb";
 
+// CSP for the dashboard. Production does not need eval; development keeps it for
+// React Refresh / HMR. Kept as a named export so a unit test can assert both modes.
+export function buildDashboardCsp() {
+  const evalDirective = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${evalDirective} https://www.googletagmanager.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://cdn.jsdelivr.net`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+    "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
+    "img-src 'self' data: blob: https:",
+    // GA4/Insights beacons; ws/wss for HMR in dev
+    "connect-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://cdn.jsdelivr.net ws: wss:",
+    "media-src 'self' blob: data:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   allowedDevOrigins: ["127.0.0.1", "localhost", "192.25.205.16"],
@@ -103,21 +124,7 @@ const nextConfig = {
   async headers() {
     // Enforcing CSP for the dashboard (ported from ZenRouter). API/SSE are
     // non-browser or same-origin fetch — minimal CSP, no inline needed.
-    const dashboardCsp = [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://cdn.jsdelivr.net",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
-      "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
-      "img-src 'self' data: blob: https:",
-      // GA4/Insights beacons; ws/wss for HMR in dev
-      "connect-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://cdn.jsdelivr.net ws: wss:",
-      "media-src 'self' blob: data:",
-      "worker-src 'self' blob:",
-      "object-src 'none'",
-      "frame-ancestors 'self'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; ");
+    const dashboardCsp = buildDashboardCsp();
     const apiCsp = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
     return [
       { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: apiCsp }] },

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createProviderNode, getProviderNodes } from "@/models";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, MODEL_PREFIX_PATTERN } from "@/shared/constants/providers";
+import { maskHeaderMap } from "@/lib/secretMask.js";
 import { generateId } from "@/shared/utils";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,11 @@ const CUSTOM_EMBEDDING_DEFAULTS = {
 export async function GET() {
   try {
     const nodes = await getProviderNodes();
-    return NextResponse.json({ nodes });
+    // Node header values are secrets on read; names stay visible.
+    const masked = nodes.map((node) => (
+      node?.customHeaders ? { ...node, customHeaders: maskHeaderMap(node.customHeaders) } : node
+    ));
+    return NextResponse.json({ nodes: masked });
   } catch (error) {
     console.log("Error fetching provider nodes:", error);
     return NextResponse.json({ error: "Failed to fetch provider nodes" }, { status: 500 });

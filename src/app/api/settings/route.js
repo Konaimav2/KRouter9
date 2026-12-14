@@ -18,7 +18,7 @@ const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted"];
 export async function GET() {
   try {
     const settings = await getSettings();
-    const { password, oidcClientSecret, outboundProxyUrl, ...safeSettings } = settings;
+    const { password, oidcClientSecret, outboundProxyUrl, mitmSudoEncrypted, ...safeSettings } = settings;
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     if (outboundProxyUrl !== undefined) {
       safeSettings.outboundProxyUrlMasked = maskProxyUrl(outboundProxyUrl);
@@ -147,7 +147,7 @@ export async function PATCH(request) {
         .catch((error) => console.warn("[AutoPing] settings update failed:", error.message));
     }
 
-    const { password, oidcClientSecret, outboundProxyUrl, ...safeSettings } = settings;
+    const { password, oidcClientSecret, outboundProxyUrl, mitmSudoEncrypted, ...safeSettings } = settings;
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     if (outboundProxyUrl !== undefined) {
       safeSettings.outboundProxyUrlMasked = maskProxyUrl(outboundProxyUrl);
