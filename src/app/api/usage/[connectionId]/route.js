@@ -3,6 +3,7 @@ import "open-sse/index.js";
 
 import { getProviderConnectionById, updateProviderConnection } from "@/lib/localDb";
 import { getUsageForProvider } from "open-sse/services/usage.js";
+import { isUnrecoverableRefreshError } from "open-sse/services/tokenRefresh.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { USAGE_APIKEY_PROVIDERS } from "@/shared/constants/providers";
@@ -21,6 +22,18 @@ function isAuthExpiredMessage(usage) {
  * @returns Promise<{ connection, refreshed: boolean }>
  */
 export async function refreshAndUpdateCredentials(connection, force = false, proxyOptions = null) {
+  // Re-read latest tokens: OpenAI rotates the refresh token on every refresh, and
+  // refreshing with a stale snapshot (reuse) revokes the whole session (logout).
+  let latest = null;
+  if (connection?.id) {
+    try {
+      latest = await getProviderConnectionById(connection.id);
+    } catch {
+      latest = null; // fail-open: keep the caller's snapshot
+    }
+  }
+  if (latest) connection = latest;
+
   const executor = getExecutor(connection.provider);
 
   // Build credentials object from connection
@@ -46,6 +59,18 @@ export async function refreshAndUpdateCredentials(connection, force = false, pro
 
   // Use executor's refreshCredentials method (with optional proxy)
   const refreshResult = await executor.refreshCredentials(credentials, console, proxyOptions);
+
+  // Refresh token reused/invalidated: the token family is revoked, so never
+  // continue with the dead token. Persist the distinct refresh-invalid state.
+  if (refreshResult && isUnrecoverableRefreshError(refreshResult)) {
+    const message = "Refresh token invalid or reused. Please re-authorize the connection.";
+    await updateProviderConnection(connection.id, {
+      testStatus: "refresh-invalid",
+      lastError: message,
+      lastErrorAt: new Date().toISOString(),
+    });
+    throw new Error(message);
+  }
 
   if (!refreshResult) {
     // Refresh failed but we still have an accessToken — try with existing token
