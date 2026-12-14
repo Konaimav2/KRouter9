@@ -7,6 +7,7 @@ import {
   pollForToken
 } from "@/lib/oauth/providers";
 import { createProviderConnection } from "@/models";
+import { registerOAuthAttempt, consumeOAuthAttempt } from "@/lib/oauth/attemptStore.js";
 import {
   startCodexProxy,
   stopCodexProxy,
@@ -100,6 +101,12 @@ export async function GET(request, { params }) {
         try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
       }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
+      registerOAuthAttempt({
+        state: authData?.state,
+        provider,
+        redirectUri: authData?.redirectUri || redirectUri,
+        codeVerifier: authData?.codeVerifier,
+      });
       return NextResponse.json(authData);
     }
 
@@ -350,6 +357,12 @@ export async function POST(request, { params }) {
       }
 
       // Exchange code for tokens (meta carries provider-specific params, e.g. gitlab clientId/baseUrl)
+      // The state must match an attempt this server issued for this provider, unused and unexpired.
+      const attempt = consumeOAuthAttempt({ state, provider, codeVerifier });
+      if (!attempt.ok) {
+        console.warn(`[oauth] rejecting exchange for ${provider}: state ${attempt.reason}`);
+        return NextResponse.json({ error: "Sign-in expired or invalid. Start the sign-in again." }, { status: 400 });
+      }
       const tokenData = await exchangeTokens(provider, code, redirectUri, codeVerifier, state, meta);
 
       // Save to database
