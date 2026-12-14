@@ -8,6 +8,7 @@ import {
 } from "@/lib/oauth/providers";
 import { createProviderConnection } from "@/models";
 import { registerOAuthAttempt, consumeOAuthAttempt } from "@/lib/oauth/attemptStore.js";
+import { isStateGatedProvider } from "@/lib/oauth/statePolicy.js";
 import {
   startCodexProxy,
   stopCodexProxy,
@@ -145,6 +146,10 @@ export async function GET(request, { params }) {
         serverSide = provider === "xai"
           ? registerXaiSession({ state, codeVerifier, redirectUri })
           : registerCodexSession({ state, codeVerifier, redirectUri });
+        // The proxy flow exchanges later with this state; bind it server-side too.
+        if (serverSide) {
+          registerOAuthAttempt({ state, provider, redirectUri, codeVerifier });
+        }
       }
       return NextResponse.json({ ...result, serverSide });
     }
@@ -358,10 +363,13 @@ export async function POST(request, { params }) {
 
       // Exchange code for tokens (meta carries provider-specific params, e.g. gitlab clientId/baseUrl)
       // The state must match an attempt this server issued for this provider, unused and unexpired.
-      const attempt = consumeOAuthAttempt({ state, provider, codeVerifier });
-      if (!attempt.ok) {
-        console.warn(`[oauth] rejecting exchange for ${provider}: state ${attempt.reason}`);
-        return NextResponse.json({ error: "Sign-in expired or invalid. Start the sign-in again." }, { status: 400 });
+      // cline/clinepass/kimchi callbacks cannot echo a state; they keep the pre-gate behaviour.
+      if (isStateGatedProvider(provider)) {
+        const attempt = consumeOAuthAttempt({ state, provider, codeVerifier });
+        if (!attempt.ok) {
+          console.warn(`[oauth] rejecting exchange for ${provider}: state ${attempt.reason}`);
+          return NextResponse.json({ error: "Sign-in expired or invalid. Start the sign-in again." }, { status: 400 });
+        }
       }
       const tokenData = await exchangeTokens(provider, code, redirectUri, codeVerifier, state, meta);
 

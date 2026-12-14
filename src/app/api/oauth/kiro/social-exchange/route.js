@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { KiroService } from "@/lib/oauth/services/kiro";
 import { createProviderConnection } from "@/models";
+import { consumeOAuthAttempt } from "@/lib/oauth/attemptStore.js";
 
 /**
  * POST /api/oauth/kiro/social-exchange
@@ -9,7 +10,7 @@ import { createProviderConnection } from "@/models";
  */
 export async function POST(request) {
   try {
-    const { code, codeVerifier, provider } = await request.json();
+    const { code, codeVerifier, provider, state } = await request.json();
 
     if (!code || !codeVerifier) {
       return NextResponse.json(
@@ -26,6 +27,19 @@ export async function POST(request) {
     }
 
     const kiroService = new KiroService();
+
+    // The state must match an attempt issued by social-authorize (single use).
+    const attempt = consumeOAuthAttempt({
+      state,
+      provider: `kiro-social-${provider}`,
+      codeVerifier,
+    });
+    if (!attempt.ok) {
+      return NextResponse.json(
+        { error: "Sign-in expired or invalid. Start the sign-in again." },
+        { status: 400 }
+      );
+    }
 
     // Exchange code for tokens (redirect_uri handled internally)
     const tokenData = await kiroService.exchangeSocialCode(
