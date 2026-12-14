@@ -82,6 +82,29 @@ describe("passthrough [DONE] sentinel", () => {
     expect(out).toContain('"response.completed"');
   });
 
+  for (const [label, tail] of [
+    ["error event", 'data: {"type":"error","message":"rate_limit_exceeded"}'],
+    ["response.failed", 'data: {"type":"response.failed"}'],
+    ["response.done", 'data: {"type":"response.done"}'],
+    ["status-only completed", 'data: {"response":{"status":"completed"}}'],
+    ["message_stop", 'data: {"type":"message_stop"}'],
+    ["done:true", 'data: {"done":true}'],
+  ]) {
+    it(`treats a ${label} tail as terminal`, async () => {
+      let eofCalls = 0;
+      const out = await run(`data: ${chunk}\n\n${tail}`, {
+        onPrematureEof: () => {
+          eofCalls += 1;
+          return new TextEncoder().encode('data: {"error":{"message":"premature"}}\n\n');
+        },
+      });
+
+      expect(eofCalls).toBe(0);
+      expect(out).not.toContain("premature");
+      expect(out).not.toContain("}data:");
+    });
+  }
+
   it("still reports premature EOF when content ends with no terminal at all", async () => {
     let eofCalls = 0;
     const out = await run(`data: ${chunk}\n\n`, {

@@ -522,18 +522,18 @@ export function createSSEStream(options = {}) {
             }
             // A tail carrying a terminal shape is the provider terminal: mark it and
             // frame it, otherwise the premature-EOF frame glues onto the same line
-            // and the client loses both the last chunk and the error. Mirrors the
-            // transform-path detection (finish_reason, done:true, message_stop,
-            // Responses terminal events).
+            // and the client loses both the last chunk and the error. Same helper the
+            // transform path uses: it covers finish_reason, done:true, message_stop,
+            // the Responses terminal events (incl. `error`) and response.status.
             const tailLines = tail.split("\n").map((l) => l.trim());
             const tailData = tailLines.find((l) => l.startsWith("data:"));
             if (tailData) {
               try {
                 const tailChunk = JSON.parse(tailData.slice(5).trim());
+                const tailEvent = (tail.match(/^event:\s*(.+)$/m) || [])[1]?.trim() || currentOpenAIResponsesEvent;
                 if (tailChunk?.choices?.[0]?.finish_reason || tailChunk?.done === true
                   || tailChunk?.type === "message_stop"
-                  || tailChunk?.type === "response.completed" || tailChunk?.type === "response.done"
-                  || tailChunk?.type === "response.failed" || tailChunk?.type === "response.error") {
+                  || isOpenAIResponsesTerminalEvent(tailEvent, tailChunk)) {
                   passthroughTerminalSeen = true;
                 }
               } catch { /* partial JSON — leave unmarked */ }
