@@ -217,7 +217,10 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
           ? upstreamStatus
           : HTTP_STATUS.BAD_GATEWAY;
         appendLog({ status: `FAILED ${status}` });
-        return createErrorResult(status, jsonResponse?.error?.message || "Upstream response failed");
+        const failureMessage = typeof jsonResponse?.error === "string"
+          ? jsonResponse.error
+          : (jsonResponse?.error?.message || "Upstream response failed");
+        return createErrorResult(status, failureMessage);
       }
       if (onRequestSuccess) await onRequestSuccess();
 

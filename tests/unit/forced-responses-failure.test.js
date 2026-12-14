@@ -53,6 +53,17 @@ describe("forced Responses failure", () => {
     expect((await result.response.json()).error.message).toBe("boom");
   });
 
+  it("returns 502 for a bare error event without success side effects", async () => {
+    const ctx = context('event: error\ndata: {"type":"error","message":"boom2"}\n\n');
+
+    const result = await handleForcedSSEToJson(ctx);
+
+    expect(result.success).toBe(false);
+    expect(result.response.status).toBe(502);
+    expect(ctx.onRequestSuccess).not.toHaveBeenCalled();
+    expect((await result.response.json()).error.message).toBe("boom2");
+  });
+
   it("keeps a successfully completed stream successful", async () => {
     const ctx = context(
       'event: response.output_item.done\ndata: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]}}\n\n'

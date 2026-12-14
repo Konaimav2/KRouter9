@@ -36,6 +36,10 @@ const STREAM_MODE = {
  * @param {function} options.onStreamComplete - Callback when stream completes (content, usage)
  * @param {string} options.apiKey - API key for usage tracking
  */
+export function needsDoneSentinelForClient(clientFormat) {
+  return clientFormat === FORMATS.OPENAI || clientFormat === FORMATS.OPENAI_RESPONSES;
+}
+
 export function createSSEStream(options = {}) {
   const {
     mode = STREAM_MODE.TRANSLATE,
@@ -144,7 +148,7 @@ export function createSSEStream(options = {}) {
   // Gemini and Ollama streams do not (Gemini even rejects it). The sentinel is what the
   // CLIENT receives, so it follows the client (source) format, not the provider's.
   const clientFormat = sourceFormat || targetFormat;
-  const needsDoneSentinel = clientFormat === FORMATS.OPENAI || clientFormat === FORMATS.OPENAI_RESPONSES;
+  const needsDoneSentinel = needsDoneSentinelForClient(clientFormat);
   // Track whether a proper finish_reason / stop token arrived from the provider.
   // Used to detect upstream_eof_without_terminal: content bytes received but no
   // finish chunk and no [DONE] — the three DeepSeek log traces are exactly this.
@@ -516,13 +520,22 @@ export function createSSEStream(options = {}) {
             if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
               output = "data: " + buffer.slice(5);
             }
-            // A tail carrying a finish chunk is the provider terminal: mark it and
+            // A tail carrying a terminal shape is the provider terminal: mark it and
             // frame it, otherwise the premature-EOF frame glues onto the same line
-            // and the client loses both the last chunk and the error.
-            if (tail.startsWith("data:")) {
+            // and the client loses both the last chunk and the error. Mirrors the
+            // transform-path detection (finish_reason, done:true, message_stop,
+            // Responses terminal events).
+            const tailLines = tail.split("\n").map((l) => l.trim());
+            const tailData = tailLines.find((l) => l.startsWith("data:"));
+            if (tailData) {
               try {
-                const tailChunk = JSON.parse(tail.slice(5).trim());
-                if (tailChunk?.choices?.[0]?.finish_reason) passthroughTerminalSeen = true;
+                const tailChunk = JSON.parse(tailData.slice(5).trim());
+                if (tailChunk?.choices?.[0]?.finish_reason || tailChunk?.done === true
+                  || tailChunk?.type === "message_stop"
+                  || tailChunk?.type === "response.completed" || tailChunk?.type === "response.done"
+                  || tailChunk?.type === "response.failed" || tailChunk?.type === "response.error") {
+                  passthroughTerminalSeen = true;
+                }
               } catch { /* partial JSON — leave unmarked */ }
             }
             if (!output.endsWith("\n\n")) output = output.endsWith("\n") ? `${output}\n` : `${output}\n\n`;
