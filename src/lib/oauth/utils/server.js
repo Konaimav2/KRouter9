@@ -1,6 +1,7 @@
 import http from "http";
 import { URL } from "url";
 import { CODEX_CONFIG, TRAE_CONFIG, WINDSURF_CONFIG, ZED_HOSTED_CONFIG } from "../constants/oauth.js";
+import { consumeOAuthAttempt } from "../attemptStore.js";
 
 // Loopback origin guard for local callback proxies.
 // Legit OAuth redirects are top-level navigations (no `Origin` header); a cross-site
@@ -224,6 +225,15 @@ export function startCodexProxy(appPort) {
           const { exchangeTokens } = await import("../providers.js");
           const { createProviderConnection } = await import("@/models");
 
+          // The proxy flow registered this state at start-proxy; consume it here,
+          // where the state and the session's verifier are both available.
+          const attempt = consumeOAuthAttempt({
+            state,
+            provider: "codex",
+            codeVerifier: session.codeVerifier,
+          });
+          if (!attempt.ok) throw new Error("Sign-in expired or invalid. Start the sign-in again.");
+
           const tokenData = await exchangeTokens(
             "codex",
             code,
@@ -365,6 +375,13 @@ export function startXaiProxy(appPort) {
 
           const { exchangeTokens } = await import("../providers.js");
           const { createProviderConnection } = await import("@/models");
+
+          const attempt = consumeOAuthAttempt({
+            state,
+            provider: "xai",
+            codeVerifier: session.codeVerifier,
+          });
+          if (!attempt.ok) throw new Error("Sign-in expired or invalid. Start the sign-in again.");
 
           const tokenData = await exchangeTokens(
             "xai",

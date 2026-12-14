@@ -73,6 +73,12 @@ describe("OAuth attempt store", () => {
     expect(_oauthAttemptCount()).toBe(1);
   });
 
+  it("does not overwrite an existing attempt on a duplicate register", () => {
+    registerOAuthAttempt({ ...base, state: "s7", codeVerifier: "first" });
+    expect(registerOAuthAttempt({ ...base, state: "s7", codeVerifier: "second" })).toBe(false);
+    expect(consumeOAuthAttempt({ state: "s7", provider: "codex", codeVerifier: "first" }).ok).toBe(true);
+  });
+
   it("ignores registrations without a state", () => {
     expect(registerOAuthAttempt({ provider: "codex" })).toBe(false);
     expect(_oauthAttemptCount()).toBe(0);

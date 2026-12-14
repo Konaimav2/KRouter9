@@ -31,7 +31,10 @@ function sweep(now = Date.now()) {
 export function registerOAuthAttempt({ state, provider, redirectUri, codeVerifier, now = Date.now() }) {
   if (!state || !provider) return false;
   sweep(now);
-  if (!attempts.has(state) && attempts.size >= MAX_ATTEMPTS) {
+  // Never overwrite an existing attempt: a duplicate register would replace the
+  // PKCE hash and make the legitimate verifier fail later.
+  if (attempts.has(state)) return false;
+  if (attempts.size >= MAX_ATTEMPTS) {
     // Drop the oldest entry; a full store means a burst, never a queue.
     const oldest = [...attempts.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0];
     if (oldest) attempts.delete(oldest[0]);

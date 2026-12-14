@@ -102,12 +102,16 @@ export async function GET(request, { params }) {
         try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
       }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
-      registerOAuthAttempt({
-        state: authData?.state,
-        provider,
-        redirectUri: authData?.redirectUri || redirectUri,
-        codeVerifier: authData?.codeVerifier,
-      });
+      // Only providers whose callback echoes a state need an attempt; the exempt
+      // ones would leave orphans that can evict a pending attempt.
+      if (isStateGatedProvider(provider)) {
+        registerOAuthAttempt({
+          state: authData?.state,
+          provider,
+          redirectUri: authData?.redirectUri || redirectUri,
+          codeVerifier: authData?.codeVerifier,
+        });
+      }
       return NextResponse.json(authData);
     }
 
@@ -465,7 +469,19 @@ export async function POST(request, { params }) {
         return NextResponse.json({ error: "Manual code only supported for xai" }, { status: 400 });
       }
       const { code, state } = body;
-      const connection = await completeXaiManualCode(String(code || "").trim(), String(state || "").trim());
+      const trimmedState = String(state || "").trim();
+      const session = trimmedState ? getXaiSessionStatus(trimmedState) : null;
+      // Same single-use gate the browser exchange uses; the verifier comes from
+      // the proxy session this state started.
+      const attempt = consumeOAuthAttempt({
+        state: trimmedState,
+        provider: "xai",
+        codeVerifier: session?.codeVerifier,
+      });
+      if (!attempt.ok) {
+        return NextResponse.json({ error: "Sign-in expired or invalid. Start the sign-in again." }, { status: 400 });
+      }
+      const connection = await completeXaiManualCode(String(code || "").trim(), trimmedState);
       return NextResponse.json({ success: true, connection });
     }
 
