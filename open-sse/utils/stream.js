@@ -141,8 +141,10 @@ export function createSSEStream(options = {}) {
   // content, Claude text deltas, Ollama NDJSON, keepalives all count).
   let passthroughContentChars = 0;
   // OpenAI chat completions and the Responses API both require the SSE sentinel; Claude,
-  // Gemini and Ollama streams do not (Gemini even rejects it).
-  const needsDoneSentinel = targetFormat === FORMATS.OPENAI || targetFormat === FORMATS.OPENAI_RESPONSES;
+  // Gemini and Ollama streams do not (Gemini even rejects it). The sentinel is what the
+  // CLIENT receives, so it follows the client (source) format, not the provider's.
+  const clientFormat = sourceFormat || targetFormat;
+  const needsDoneSentinel = clientFormat === FORMATS.OPENAI || clientFormat === FORMATS.OPENAI_RESPONSES;
   // Track whether a proper finish_reason / stop token arrived from the provider.
   // Used to detect upstream_eof_without_terminal: content bytes received but no
   // finish chunk and no [DONE] — the three DeepSeek log traces are exactly this.
@@ -505,6 +507,10 @@ export function createSSEStream(options = {}) {
           // forward it raw (it would glue onto the properly framed one appended below).
           const tail = buffer.trim();
           const tailIsDone = tail.startsWith("data:") && tail.slice(5).trim() === "[DONE]";
+          // The tail IS the upstream terminal; record it so the premature-EOF detector
+          // does not report a stream that actually completed. The framed sentinel is
+          // appended below (streamDoneSent stays false).
+          if (tailIsDone) passthroughTerminalSeen = true;
           if (buffer && !tailIsDone) {
             let output = buffer;
             if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {

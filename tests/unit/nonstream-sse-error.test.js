@@ -75,6 +75,22 @@ describe("non-streaming SSE errors", () => {
     expect(await result.response.json()).toMatchObject({ error: { message: "Stream interrupted" } });
   });
 
+  it("surfaces a Responses response.failed event as an HTTP error", async () => {
+    const ctx = context(`data: ${JSON.stringify({ type: "response.failed", response: { error: { message: "boom", code: "x" } } })}\n\ndata: [DONE]\n\n`, FORMATS.OPENAI_RESPONSES);
+    const result = await handleNonStreamingResponse(ctx);
+
+    expectFailed(ctx, result, 502);
+    expect((await result.response.json()).error.message).toBe("boom");
+  });
+
+  it("keeps the text of a string error payload", async () => {
+    const ctx = context(`data: ${JSON.stringify({ error: "quota exceeded" })}\n\ndata: [DONE]\n\n`);
+    const result = await handleNonStreamingResponse(ctx);
+
+    expectFailed(ctx, result, 502);
+    expect((await result.response.json()).error.message).toBe("quota exceeded");
+  });
+
   it("uses the existing stream-error fallback when no message is supplied", async () => {
     const ctx = context(sse([{ error: { status: 503 } }]));
     const result = await handleNonStreamingResponse(ctx);

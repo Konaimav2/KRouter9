@@ -401,12 +401,15 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
     // A provider that answered an SSE stream with an error frame must surface as
     // an HTTP error, not a 200 carrying the error object as content.
     if (parsed.error) {
-      const upstreamStatus = Number(parsed.error.status);
+      const upstreamStatus = Number(parsed.error?.status);
       const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
         ? upstreamStatus
         : HTTP_STATUS.BAD_GATEWAY;
+      const message = typeof parsed.error === "string"
+        ? parsed.error
+        : (parsed.error?.message || "Upstream SSE stream failed");
       appendLog({ status: `FAILED ${status}` });
-      return createErrorResult(status, parsed.error.message || "Upstream SSE stream failed");
+      return createErrorResult(status, message);
     }
     responseBody = parsed;
   } else {

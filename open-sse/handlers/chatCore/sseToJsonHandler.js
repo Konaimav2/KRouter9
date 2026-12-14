@@ -121,8 +121,16 @@ export function parseSSEToOpenAIResponse(rawSSE, fallbackModel) {
     if (!payload || payload === "[DONE]") continue;
     try {
       const chunk = JSON.parse(payload);
-      if (chunk?.error) streamError = chunk.error;
-      else chunks.push(chunk);
+      // Responses failures arrive as typed events, not a top-level `error`.
+      if (chunk?.type === "response.failed") {
+        streamError = chunk.response?.error || chunk.error || { message: "Upstream response failed" };
+      } else if (chunk?.type === "error" && !chunk?.choices) {
+        streamError = chunk.error || { message: chunk.message || "Upstream stream failed" };
+      } else if (chunk?.error) {
+        streamError = chunk.error;
+      } else {
+        chunks.push(chunk);
+      }
     } catch { /* ignore malformed lines */ }
   }
 

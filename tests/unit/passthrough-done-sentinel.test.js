@@ -13,8 +13,8 @@ const chunk = JSON.stringify({
   choices: [{ index: 0, delta: { content: "hi" }, finish_reason: null }],
 });
 
-async function run(sse) {
-  const stream = createSSEStream({ mode: "passthrough", provider: "openai" });
+async function run(sse, extra = {}) {
+  const stream = createSSEStream({ mode: "passthrough", provider: "openai", ...extra });
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const decoder = new TextDecoder();
@@ -35,6 +35,35 @@ async function run(sse) {
 const count = (s) => s.split("data: [DONE]").length - 1;
 
 describe("passthrough [DONE] sentinel", () => {
+  // Regression found by the W4a judge: dropping the unterminated tail sentinel
+  // without recording the terminal made the premature-EOF detector fire on a
+  // stream that actually completed (spurious error frame + ledger row).
+  it("does not report premature EOF when the terminal was only in the tail", async () => {
+    let eofCalls = 0;
+    const out = await run(`data: ${chunk}\n\ndata: [DONE]`, {
+      onPrematureEof: () => {
+        eofCalls += 1;
+        return new TextEncoder().encode('data: {"error":{"message":"premature"}}\n\n');
+      },
+    });
+
+    expect(count(out)).toBe(1);
+    expect(out).not.toContain("premature");
+    expect(eofCalls).toBe(0);
+  });
+
+  it("still reports premature EOF when content ends with no terminal at all", async () => {
+    let eofCalls = 0;
+    const out = await run(`data: ${chunk}\n\n`, {
+      onPrematureEof: () => {
+        eofCalls += 1;
+        return new TextEncoder().encode('data: {"error":{"message":"premature"}}\n\n');
+      },
+    });
+
+    expect(eofCalls).toBe(1);
+    expect(out).toContain("premature");
+  });
   it("emits one properly framed sentinel when upstream's has no trailing newline", async () => {
     const out = await run(`data: ${chunk}\n\ndata: [DONE]`);
     expect(count(out)).toBe(1);
