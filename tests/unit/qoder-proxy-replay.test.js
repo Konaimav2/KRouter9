@@ -81,7 +81,14 @@ describe("Qoder signed inference transport", () => {
     expect(result.response.ok).toBe(true);
     await result.response.text();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(!!fetchMock.mock.calls[0][1].dispatcher).toBe(useProxy);
+    // Direct requests now carry the shared direct dispatcher (capped keep-alive);
+    // proxied ones carry a ProxyAgent. Both must be defined.
+    const dispatcher = fetchMock.mock.calls[0][1].dispatcher;
+    expect(dispatcher).toBeDefined();
+    if (!useProxy) {
+      const { getDirectDispatcher } = await import("../../open-sse/utils/proxyFetch.js");
+      expect(dispatcher).toBe(await getDirectDispatcher());
+    }
   });
 
   it("preserves caller cancellation without replaying the request", async () => {
