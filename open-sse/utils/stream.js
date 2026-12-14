@@ -87,7 +87,11 @@ export function createSSEStream(options = {}) {
   const decoder = new TextDecoder("utf-8", { fatal: false });
 
   const state = mode === STREAM_MODE.TRANSLATE
-    ? { ...initState(sourceFormat), provider, toolNameMap, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null }
+    ? { ...initState(sourceFormat), provider, toolNameMap, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null,
+        // Which upstream format this stream came from, so a translator reached as the
+        // second hop of a pivot (where the terminal null chunk is dropped) can tell
+        // whether flush() will ever run. Absent/undefined means unknown: do not defer.
+        targetFormat }
     : null;
 
   let totalContentLength = 0;
