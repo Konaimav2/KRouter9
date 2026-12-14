@@ -86,6 +86,7 @@ describe("passthrough [DONE] sentinel", () => {
     ["error event", 'data: {"type":"error","message":"rate_limit_exceeded"}'],
     ["response.failed", 'data: {"type":"response.failed"}'],
     ["response.done", 'data: {"type":"response.done"}'],
+    ["response.error", 'data: {"type":"response.error","message":"boom"}'],
     ["status-only completed", 'data: {"response":{"status":"completed"}}'],
     ["message_stop", 'data: {"type":"message_stop"}'],
     ["done:true", 'data: {"done":true}'],

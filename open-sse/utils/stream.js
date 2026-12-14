@@ -530,10 +530,11 @@ export function createSSEStream(options = {}) {
             if (tailData) {
               try {
                 const tailChunk = JSON.parse(tailData.slice(5).trim());
-                const tailEvent = (tail.match(/^event:\s*(.+)$/m) || [])[1]?.trim() || currentOpenAIResponsesEvent;
+                // Passthrough tails never carry an `event:` line (buffer is the
+                // newline-split remainder), so the chunk's own type is the signal.
                 if (tailChunk?.choices?.[0]?.finish_reason || tailChunk?.done === true
                   || tailChunk?.type === "message_stop"
-                  || isOpenAIResponsesTerminalEvent(tailEvent, tailChunk)) {
+                  || isOpenAIResponsesTerminalEvent(null, tailChunk)) {
                   passthroughTerminalSeen = true;
                 }
               } catch { /* partial JSON — leave unmarked */ }
