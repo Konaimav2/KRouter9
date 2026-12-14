@@ -36,6 +36,7 @@ function processSSEMessage(msg, state) {
     }
   } else if (eventType === "response.failed") {
     state.status = "failed";
+    state.error = parsed.response?.error || parsed.error || null;
   }
 }
 
@@ -59,6 +60,7 @@ export async function convertResponsesStreamToJson(stream) {
     responseId: "",
     created: Math.floor(Date.now() / 1000),
     status: "in_progress",
+    error: null,
     usage: { ...EMPTY_RESPONSE },
     items: new Map()
   };
@@ -97,6 +99,7 @@ export async function convertResponsesStreamToJson(stream) {
     object: "response",
     created_at: state.created,
     status: state.status || "completed",
+    error: state.error,
     output,
     usage: state.usage
   };

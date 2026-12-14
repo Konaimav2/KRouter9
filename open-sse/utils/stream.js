@@ -516,6 +516,16 @@ export function createSSEStream(options = {}) {
             if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
               output = "data: " + buffer.slice(5);
             }
+            // A tail carrying a finish chunk is the provider terminal: mark it and
+            // frame it, otherwise the premature-EOF frame glues onto the same line
+            // and the client loses both the last chunk and the error.
+            if (tail.startsWith("data:")) {
+              try {
+                const tailChunk = JSON.parse(tail.slice(5).trim());
+                if (tailChunk?.choices?.[0]?.finish_reason) passthroughTerminalSeen = true;
+              } catch { /* partial JSON — leave unmarked */ }
+            }
+            if (!output.endsWith("\n\n")) output = output.endsWith("\n") ? `${output}\n` : `${output}\n\n`;
             reqLogger?.appendConvertedChunk?.(output);
             controller.enqueue(sharedEncoder.encode(output));
           }

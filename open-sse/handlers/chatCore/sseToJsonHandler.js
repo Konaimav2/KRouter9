@@ -210,6 +210,15 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
   if (isCodexResponsesApi) {
     try {
       const jsonResponse = await convertResponsesStreamToJson(providerResponse.body);
+      // A failed Responses stream must not be reported as a successful completion.
+      if (jsonResponse?.status === "failed" || jsonResponse?.error) {
+        const upstreamStatus = Number(jsonResponse?.error?.status);
+        const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
+          ? upstreamStatus
+          : HTTP_STATUS.BAD_GATEWAY;
+        appendLog({ status: `FAILED ${status}` });
+        return createErrorResult(status, jsonResponse?.error?.message || "Upstream response failed");
+      }
       if (onRequestSuccess) await onRequestSuccess();
 
       const usage = jsonResponse.usage || {};
@@ -304,10 +313,15 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
     const parsed = parseSSEToOpenAIResponse(sseText, model);
     if (!parsed) return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
     if (parsed.error) {
-      return createErrorResult(
-        HTTP_STATUS.BAD_GATEWAY,
-        parsed.error.message || "Upstream SSE stream failed"
-      );
+      const upstreamStatus = Number(parsed.error?.status);
+      const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
+        ? upstreamStatus
+        : HTTP_STATUS.BAD_GATEWAY;
+      const message = typeof parsed.error === "string"
+        ? parsed.error
+        : (parsed.error?.message || "Upstream SSE stream failed");
+      appendLog({ status: `FAILED ${status}` });
+      return createErrorResult(status, message);
     }
 
     if (onRequestSuccess) await onRequestSuccess();

@@ -52,6 +52,22 @@ describe("passthrough [DONE] sentinel", () => {
     expect(eofCalls).toBe(0);
   });
 
+  it("frames and recognises a finish-bearing tail without a newline", async () => {
+    let eofCalls = 0;
+    const finish = JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+    const out = await run(`data: ${chunk}\n\ndata: ${finish}`, {
+      onPrematureEof: () => {
+        eofCalls += 1;
+        return new TextEncoder().encode('data: {"error":{"message":"premature"}}\n\n');
+      },
+    });
+
+    expect(eofCalls).toBe(0);
+    expect(out).toContain('"finish_reason":"stop"');
+    expect(out).not.toContain("}data:");
+    expect(count(out)).toBe(1);
+  });
+
   it("still reports premature EOF when content ends with no terminal at all", async () => {
     let eofCalls = 0;
     const out = await run(`data: ${chunk}\n\n`, {
