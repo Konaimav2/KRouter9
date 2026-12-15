@@ -2,6 +2,7 @@
 // Ported from the Rust fork's `provider_auth/opencode.rs` behavior.
 
 import { randomUUID } from "node:crypto";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import {
   OPENCODE_BASE_CONSOLE_URL,
   OPENCODE_CLIENT_ID,
@@ -34,7 +35,7 @@ function textField(object, key) {
 }
 
 function accountSuffix(timestamp) {
-  return String(timestamp).slice(-4);
+  return `${String(timestamp).slice(-4)}_${randomUUID().replace(/-/g, "").slice(0, 8)}`;
 }
 
 async function readJson(response) {
@@ -62,7 +63,7 @@ function fetchWithTimeout(fetchImpl, url, options, timeoutMs, onTimeoutError) {
  * device_code is kept server-side by the caller.
  */
 export async function requestOpenCodeDeviceAuthorization({
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   timeoutMs = DEVICE_REQUEST_TIMEOUT_MS,
 } = {}) {
   let response;
@@ -128,7 +129,7 @@ export async function requestOpenCodeDeviceAuthorization({
  * (`authorize_url`, `state`, `user_code`, `expires_in`, `interval`).
  */
 export async function startOpenCodeDeviceFlow({
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   now = Date.now(),
   makeUuid = randomUUID,
   deps = {},
@@ -156,7 +157,7 @@ export async function startOpenCodeDeviceFlow({
  * Returns `{ pending: true }` while the user has not approved yet.
  */
 export async function exchangeOpenCodeDeviceToken(deviceCode, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   now = Date.now(),
   timeoutMs = DEVICE_REQUEST_TIMEOUT_MS,
 } = {}) {
@@ -216,7 +217,7 @@ export async function exchangeOpenCodeDeviceToken(deviceCode, {
 }
 
 /** Best-effort user email + first org lookup; failures never break the login. */
-export async function fetchOpenCodeIdentityAndOrg(accessToken, fetchImpl = fetch) {
+export async function fetchOpenCodeIdentityAndOrg(accessToken, fetchImpl = proxyAwareFetch) {
   const headers = {
     Authorization: `Bearer ${accessToken}`,
     Accept: "application/json",
@@ -263,7 +264,7 @@ function connectedProvider(connection, fallback, now) {
  * Returns `{ pending: true }` while authorization is still pending.
  */
 export async function connectOpenCodeDevice(deviceCode, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   now = Date.now(),
   deps = {},
 } = {}) {
@@ -304,7 +305,7 @@ export async function connectOpenCodeDevice(deviceCode, {
  *  - error -> delete + throw
  */
 export async function pollOpenCodeDeviceSession(state, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   now = Date.now(),
   deps = {},
 } = {}) {
@@ -339,7 +340,7 @@ export async function pollOpenCodeDeviceSession(state, {
  * connection after mapping tokens). Does not write to the database itself.
  */
 export async function pollOpenCodeProviderToken(state, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   now = Date.now(),
   deps = {},
 } = {}) {

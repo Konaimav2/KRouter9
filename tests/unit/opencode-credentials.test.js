@@ -208,4 +208,24 @@ describe("updateOpenCodeTokens", () => {
       lastRefreshedAt: now,
     });
   });
+
+  it("keeps the stored refresh token when the update omits one", async () => {
+    store.rows.push({
+      id: "conn-2",
+      provider: "opencode",
+      name: "Account",
+      accessToken: "st_old",
+      refreshToken: "rt_keep",
+      providerSpecificData: { authMethod: "device" },
+    });
+    const updated = await updateOpenCodeTokens("conn-2", {
+      accessToken: "st_fresh",
+      tokenExpiresAt: 1_700_000_003_600_000,
+      now: 1_700_000_000_000,
+    });
+    expect(updated).toMatchObject({
+      accessToken: "st_fresh",
+      refreshToken: "rt_keep",
+    });
+  });
 });

@@ -73,6 +73,13 @@ export function saveDeviceSession({
   return true;
 }
 
+/** True only for an existing, live (within TTL) and unclaimed session. */
+export function hasLiveSession(state, now = Date.now()) {
+  if (!state) return false;
+  const record = sessions.get(state);
+  return Boolean(record) && record.claimedAt === null && isLive(record, now);
+}
+
 /**
  * Parks the payload a browser hand-off posted back on a live, unclaimed
  * session. Returns false for an unknown, expired or already-claimed state.

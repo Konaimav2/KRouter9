@@ -42,7 +42,12 @@ vi.mock("@/lib/localDb", () => ({
   updateProviderConnection: store.updateProviderConnection,
 }));
 
+vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
+  proxyAwareFetch: (url, options) => globalThis.fetch(url, options),
+}));
+
 import { _resetLoginSessions } from "../../src/lib/oauth/loginSessionStore.js";
+import { connectOpenCodeDevice } from "../../src/lib/oauth/opencodeDevice.js";
 import { GET as deviceGET } from "../../src/app/api/oauth/opencode/device/route.js";
 import { GET as deviceCodeGET } from "../../src/app/api/oauth/opencode/device-code/route.js";
 import { GET as pollGET, POST as pollPOST } from "../../src/app/api/oauth/opencode/poll/route.js";
@@ -206,7 +211,7 @@ describe("GET/POST /api/oauth/opencode/poll", () => {
       protocol: "openai",
       enabled: true,
     });
-    expect(body.provider.id).toMatch(/^opencode_\d{4}$/);
+    expect(body.provider.id).toMatch(/^opencode_\d{4}_[0-9a-f]{8}$/);
 
     expect(store.createProviderConnection).toHaveBeenCalledTimes(1);
     expect(store.createProviderConnection.mock.calls[0][0]).toMatchObject({
@@ -283,6 +288,25 @@ describe("GET/POST /api/oauth/opencode/poll", () => {
     const response = await pollGET(new Request(`http://localhost/api/oauth/opencode/poll?state=${state}`));
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("Invalid OpenCode token response");
+  });
+
+  it("generates distinct connection ids for sign-ins in the same instant", async () => {
+    const now = 1_700_000_123_456;
+    const fetchImpl = vi.fn(async (url) => {
+      if (url === TOKEN_URL) return json({ access_token: "st_same", refresh_token: "rt_same", expires_in: 3600 });
+      if (url === "https://opencode.ai/console/api/user") return json({ email: "same@example.com" });
+      if (url === "https://opencode.ai/console/api/orgs") return json([]);
+      return json({}, 404);
+    });
+
+    const first = await connectOpenCodeDevice("dev-1", { fetchImpl, now });
+    const second = await connectOpenCodeDevice("dev-2", { fetchImpl, now });
+    expect(first.pending).toBe(false);
+    expect(second.pending).toBe(false);
+    expect(first.provider.id).toMatch(/^opencode_3456_[0-9a-f]{8}$/);
+    expect(second.provider.id).toMatch(/^opencode_3456_[0-9a-f]{8}$/);
+    expect(first.provider.id).not.toBe(second.provider.id);
+    expect(store.rows).toHaveLength(2);
   });
 
   it("returns the OAuthModal-compatible shape for the deviceCode poll variant", async () => {

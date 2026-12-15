@@ -146,7 +146,7 @@ export async function ensureFreshOpenCodeCredentials(credentials, options = {}) 
 
     await updateTokens(current.id, {
       accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
+      refreshToken: newRefreshToken || current.refreshToken || null,
       tokenExpiresAt: newExpiresAt,
       orgId: current.orgId,
       now: refreshedAt,

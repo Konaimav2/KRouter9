@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
+vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
+  proxyAwareFetch: (url, options) => globalThis.fetch(url, options),
+}));
+
 const { _resetLoginSessions } = await import("../../src/lib/oauth/loginSessionStore.js");
 
 function json(body, status = 200) {

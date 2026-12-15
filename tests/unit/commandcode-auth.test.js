@@ -39,7 +39,16 @@ vi.mock("@/lib/localDb", () => ({
   }),
 }));
 
-import { _resetLoginSessions } from "../../src/lib/oauth/loginSessionStore.js";
+vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
+  proxyAwareFetch: (url, options) => globalThis.fetch(url, options),
+}));
+
+import {
+  OAUTH_SESSION_TTL_MS,
+  _resetLoginSessions,
+  claimSession,
+  saveSession,
+} from "../../src/lib/oauth/loginSessionStore.js";
 import { GET as loginGET } from "../../src/app/api/oauth/commandcode/login/route.js";
 import { GET as deviceCodeGET } from "../../src/app/api/oauth/commandcode/device-code/route.js";
 import { GET as pollGET, POST as pollPOST } from "../../src/app/api/oauth/commandcode/poll/route.js";
@@ -134,14 +143,47 @@ describe("GET /api/oauth/commandcode/login", () => {
 });
 
 describe("POST /api/oauth/commandcode/callback", () => {
-  it("rejects an unknown state without touching the database", async () => {
-    okWhoami();
+  it("rejects an unknown state without probing whoami or touching the database", async () => {
+    const fetcher = okWhoami();
     const response = await callbackPOST(new Request("http://localhost:3000/api/oauth/commandcode/callback", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "not-a-session", apiKey: "fixture-key" }),
     }));
     expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("state");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(store.createProviderConnection).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired session before any whoami probe", async () => {
+    saveSession({
+      state: "expired-state",
+      clientId: "commandcode",
+      now: Date.now() - OAUTH_SESSION_TTL_MS - 5_000,
+    });
+    const fetcher = okWhoami();
+    const response = await callbackPOST(new Request("http://localhost:3000/api/oauth/commandcode/callback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "expired-state", apiKey: "fixture-key" }),
+    }));
+    expect(response.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(store.createProviderConnection).not.toHaveBeenCalled();
+  });
+
+  it("rejects an already-claimed session before any whoami probe", async () => {
+    const { body: session } = await login();
+    expect(claimSession(session.state)).not.toBeNull();
+    const fetcher = okWhoami();
+    const response = await callbackPOST(new Request("http://localhost:3000/api/oauth/commandcode/callback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: session.state, apiKey: "fixture-key" }),
+    }));
+    expect(response.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
     expect(store.createProviderConnection).not.toHaveBeenCalled();
   });
 

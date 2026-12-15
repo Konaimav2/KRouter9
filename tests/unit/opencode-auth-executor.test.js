@@ -118,6 +118,21 @@ describe("OpenCode Console auth resolution", () => {
     }));
   });
 
+  it("preserves the stored refresh token when the refresh response omits one", async () => {
+    const now = Date.now();
+    setConnection({ tokenExpiresAt: now + 60_000, refreshToken: "rt_old" });
+    fetchMock.mockResolvedValueOnce(json({ access_token: "st_fresh", expires_in: 3600 }));
+
+    const auth = await resolveOpenCodeAuth();
+    expect(auth).toMatchObject({ authorization: "Bearer st_fresh", connected: true });
+    expect(auth.credentials.refreshToken).toBe("rt_old");
+    expect(credentials.update).toHaveBeenCalledWith("opencode_1234", expect.objectContaining({
+      accessToken: "st_fresh",
+      refreshToken: "rt_old",
+    }));
+    expect(credentials.connections[0].refreshToken).toBe("rt_old");
+  });
+
   it("coalesces concurrent refreshes for the same connection", async () => {
     setConnection({ tokenExpiresAt: Date.now() + 60_000, refreshToken: "rt_old" });
     let release;

@@ -204,7 +204,7 @@ export async function updateOpenCodeTokens(id, tokens, deps = {}) {
 
   return update(id, {
     accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken ?? null,
+    refreshToken: tokens?.refreshToken || existing?.refreshToken || null,
     expiresAt,
     providerSpecificData,
     lastRefreshAt: new Date(now).toISOString(),

@@ -6,6 +6,7 @@
 // Ported from the Rust fork's `provider_auth/commandcode.rs`.
 
 import { randomUUID } from "node:crypto";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import {
   COMMANDCODE_CALLBACK_PATH,
   COMMANDCODE_STUDIO_AUTH_URL,
@@ -16,6 +17,7 @@ import {
 import {
   claimSession,
   deleteSession,
+  hasLiveSession,
   recordSessionKey,
   releaseSession,
   saveSession,
@@ -119,7 +121,7 @@ function fetchWithTimeout(fetchImpl, url, options, timeoutMs) {
  * possibly null. The key is never logged or echoed back.
  */
 export async function verifyCommandCodeKey(apiKey, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   timeoutMs = WHOAMI_TIMEOUT_MS,
   whoamiUrl = COMMANDCODE_WHOAMI_URL,
 } = {}) {
@@ -198,7 +200,7 @@ async function storeConnection({ apiKey, userId, userName, now, deps }) {
  * session. Unknown/expired/claimed states reject without storing anything.
  */
 export async function handleCommandCodeCallback(payload, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   deps = {},
 } = {}) {
   const state = text(payload?.state);
@@ -208,8 +210,8 @@ export async function handleCommandCodeCallback(payload, {
   }
   // The callback does not require admin auth, so a key for an unknown state must
   // not reach the upstream probe in the first place.
-  const { hasLiveSession } = deps;
-  if (typeof hasLiveSession === "function" && !(await hasLiveSession(state))) {
+  const checkLiveSession = deps.hasLiveSession || hasLiveSession;
+  if (!(await checkLiveSession(state))) {
     throw new CommandCodeAuthError(400, "Invalid or expired OAuth state parameter");
   }
   const identity = await verifyCommandCodeKey(apiKey, { fetchImpl });
@@ -274,7 +276,7 @@ export async function pollCommandCodeSession(state, {
 
 /** Imports a pasted key directly into a saved connection. */
 export async function importCommandCodeToken(payload, {
-  fetchImpl = fetch,
+  fetchImpl = proxyAwareFetch,
   now = Date.now(),
   deps = {},
 } = {}) {

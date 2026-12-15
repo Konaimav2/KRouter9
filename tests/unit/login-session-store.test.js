@@ -6,6 +6,7 @@ import {
   claimSession,
   cleanupExpiredSessions,
   deleteSession,
+  hasLiveSession,
   recordSessionKey,
   releaseSession,
   saveDeviceSession,
@@ -67,5 +68,19 @@ describe("OAuth login session store", () => {
     deleteSession("s4");
     expect(claimSession("s4", 1_100)).toBeNull();
     expect(_loginSessionCount()).toBe(0);
+  });
+
+  it("reports only existing, live, unclaimed sessions as live", () => {
+    expect(hasLiveSession("missing", 1_000)).toBe(false);
+    expect(hasLiveSession("", 1_000)).toBe(false);
+
+    saveSession({ state: "live", codeVerifier: "", now: 1_000 });
+    expect(hasLiveSession("live", 1_100)).toBe(true);
+    expect(hasLiveSession("live", 1_000 + OAUTH_SESSION_TTL_MS + 1)).toBe(false);
+
+    expect(claimSession("live", 1_200)).not.toBeNull();
+    expect(hasLiveSession("live", 1_300)).toBe(false);
+    releaseSession("live");
+    expect(hasLiveSession("live", 1_400)).toBe(true);
   });
 });

@@ -384,6 +384,82 @@ describe("Command Code sign-in routes and guards", () => {
   });
 });
 
+describe("OpenCode sign-in routes stay protected under /api/oauth", () => {
+  const openCodePaths = [
+    "/api/oauth/opencode/device",
+    "/api/oauth/opencode/device-code",
+    "/api/oauth/opencode/poll",
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it.each(openCodePaths)("requires dashboard auth for %s when login is required", async (pathname) => {
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response.status).toBe(401);
+  });
+
+  it.each(openCodePaths)("allows %s with a valid dashboard session", async (pathname) => {
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = request(pathname, { host: "router.example.com" });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("falls through when requireLogin is disabled, like other /api/oauth routes", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request("/api/oauth/opencode/poll", { host: "router.example.com" }));
+    expect(response).toBe(mocks.nextResponse);
+  });
+});
+
+describe("API key regenerate route stays protected", () => {
+  const pathname = "/api/keys/key-123/regenerate";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it("rejects unauthenticated requests when login is required", async () => {
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response.status).toBe(401);
+  });
+
+  it("allows the regenerate route with a valid dashboard session", async () => {
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = request(pathname, { host: "router.example.com" });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("allows the regenerate route with a valid CLI token", async () => {
+    const response = await proxy(request(pathname, {
+      host: "router.example.com",
+      "x-9r-cli-token": "cli-token",
+    }));
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("falls through to the route's strict auth when requireLogin is disabled", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response).toBe(mocks.nextResponse);
+  });
+});
+
 describe("dashboard playground is always authenticated (V2)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
