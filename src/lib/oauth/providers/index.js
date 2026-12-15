@@ -28,6 +28,8 @@ import trae from "./trae.js";
 import windsurf from "./windsurf.js";
 import zed from "./zed.js";
 import nous from "./nous.js";
+import minimaxCode from "./minimax-code.js";
+import minimaxCodeGlobal from "./minimax-code-global.js";
 import { PROVIDERS as OAUTH_PROVIDERS } from "../constants/oauth.js";
 
 // Provider configurations
@@ -56,6 +58,8 @@ const PROVIDERS = {
   windsurf,
   zed,
   [OAUTH_PROVIDERS.NOUS]: nous,
+  "minimax-code": minimaxCode,
+  "minimax-code-global": minimaxCodeGlobal,
 };
 
 export { PROVIDERS };

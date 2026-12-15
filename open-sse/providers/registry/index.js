@@ -131,6 +131,8 @@ import p126 from "./tokenharbor.js";
 import p127 from "./jina-reader-free.js";
 import p154 from "./sensenova-intl.js";
 import p155 from "./qwen.js";
+import p134 from "./minimax-code.js";
+import p135 from "./minimax-code-global.js";
 import opencodeZen from "./opencode-zen.js";
 import bedrock from "./bedrock.js";
 import bedrockXai from "./bedrock-xai.js";
@@ -266,6 +268,8 @@ export default [
   p127,
   p154,
   p155,
+  p134,
+  p135,
   opencodeZen,
   bedrock,
   bedrockXai,
