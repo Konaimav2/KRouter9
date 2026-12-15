@@ -109,7 +109,7 @@ export async function POST(req) {
                 testStatus: "unknown",
             });
         }
-        return res.json({
+        return NextResponse.json({
             ok: true,
             accountId,
             accountName,
