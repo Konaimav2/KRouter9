@@ -32,6 +32,7 @@ function parseProxyString(raw) {
 }
 import { getSettings } from "@/lib/localDb.js";
 import { getCodeBuddyAccount, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, updateCodeBuddyJobResult, updateCodeBuddyJobStatus, createProviderConnection, deleteProviderConnectionByEmailAndProvider } from "@/lib/db/index.js";
+import { SPAWN_SECRET_ENV, redactSpawnArgs, appendSpawnLog } from "@/lib/automation/spawnLog.js";
 
 export const dynamic = "force-dynamic";
 
@@ -191,10 +192,13 @@ function executeCodeBuddySignupSingle(accountId, jobId, settings) {
                             : isCloudflare
                                 ? path.resolve(process.cwd(), "profiles/cloudflare")
                                 : path.resolve(process.cwd(), "profiles/codebuddy");
+            const childEnv = { ...process.env, DISPLAY: process.env.DISPLAY || ":1" };
+            if (account.password) {
+                childEnv[SPAWN_SECRET_ENV.password] = account.password;
+            }
             const args = [
                 scriptPath,
                 `--email=${account.email}`,
-                `--password=${account.password}`,
                 `--profiles-dir=${profilesDir}`,
             ];
             if (isLeonardo) {
@@ -214,12 +218,12 @@ function executeCodeBuddySignupSingle(accountId, jobId, settings) {
                 const ammailDomain = ammailSettings.ammail_default_domain || "";
                 if (ammailBaseUrl && ammailApiKey && ammailDomain) {
                     args.push(`--ammail-base-url=${ammailBaseUrl}`);
-                    args.push(`--ammail-api-key=${ammailApiKey}`);
+                    childEnv[SPAWN_SECRET_ENV.ammailApiKey] = ammailApiKey;
                     args.push(`--ammail-domain=${ammailDomain}`);
                 }
                 const captchaKey = settings.codebuddy_2captcha_api_key || "";
                 if (captchaKey) {
-                    args.push(`--2captcha-key=${captchaKey}`);
+                    childEnv[SPAWN_SECRET_ENV.captchaKey] = captchaKey;
                 }
             }
             else if (isWeavy) {
@@ -242,7 +246,7 @@ function executeCodeBuddySignupSingle(accountId, jobId, settings) {
                             if (parsed.username)
                                 args.push(`--proxy-user=${parsed.username}`);
                             if (parsed.password)
-                                args.push(`--proxy-pass=${parsed.password}`);
+                                childEnv[SPAWN_SECRET_ENV.proxyPass] = parsed.password;
                             console.log(`[proxy] Using: ${parsed.server} (auth: ${!!parsed.username})`);
                         }
                         else {
@@ -256,15 +260,12 @@ function executeCodeBuddySignupSingle(accountId, jobId, settings) {
             }
             try {
                 const logDir = path.join(getDataDir(), "logs");
-                fs.mkdirSync(logDir, { recursive: true });
-                fs.appendFileSync(`${logDir}/automation_spawn.log`, `[${new Date().toISOString()}] [id]/route.js spawning python: ${venvPython} ${args.join(" ")}\n`);
+                appendSpawnLog(logDir, `[${new Date().toISOString()}] [id]/route.js spawning python: ${venvPython} ${redactSpawnArgs(args).join(" ")}`);
             }
             catch (err) {
                 console.error("Failed to write to automation_spawn.log:", err);
             }
-            const child = spawn(venvPython, args, {
-                env: { ...process.env, DISPLAY: process.env.DISPLAY || ":1" }
-            });
+            const child = spawn(venvPython, args, { env: childEnv });
             if (global._codebuddyState?.activeProcesses) {
                 global._codebuddyState.activeProcesses.add(child);
             }

@@ -41,6 +41,7 @@ import { getDataDir } from "@/lib/dataDir.js";
 import { getAmmailClientFromSettings } from "@/lib/automation/ammailClient.js";
 import { isMaskedSecret, maskSecretValue } from "@/lib/secretMask.js";
 import {listCodeBuddyAccounts, getCodeBuddyAccount, insertCodeBuddyAccount, bulkDeleteCodeBuddyAccounts, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, getCodeBuddyJob, updateCodeBuddyJobStatus, updateCodeBuddyJobResult, maskGatewayKey, createProviderConnection, deleteProviderConnectionByEmailAndProvider} from "@/lib/db/index.js";
+import { SPAWN_SECRET_ENV, redactSpawnArgs, appendSpawnLog } from "@/lib/automation/spawnLog.js";
 
 // ── Human-like alias generator (ported from leoapi-main/app/store.py) ──
 const _HUMAN_FIRST_NAMES = [
@@ -643,10 +644,13 @@ function executeCodeBuddySignup(accountId, jobId, idx, settings) {
                             : isCloudflare
                                 ? path.resolve(process.cwd(), "profiles/cloudflare")
                                 : path.resolve(process.cwd(), "profiles/codebuddy");
+            const childEnv = { ...process.env, DISPLAY: process.env.DISPLAY || ":1" };
+            if (account.password) {
+                childEnv[SPAWN_SECRET_ENV.password] = account.password;
+            }
             const args = [
                 scriptPath,
                 `--email=${account.email}`,
-                `--password=${account.password}`,
                 `--profiles-dir=${profilesDir}`,
             ];
             if (isLeonardo) {
@@ -673,13 +677,13 @@ function executeCodeBuddySignup(accountId, jobId, idx, settings) {
                 const ammailDomain = ammailSettings.ammail_default_domain || "";
                 if (ammailBaseUrl && ammailApiKey && ammailDomain) {
                     args.push(`--ammail-base-url=${ammailBaseUrl}`);
-                    args.push(`--ammail-api-key=${ammailApiKey}`);
+                    childEnv[SPAWN_SECRET_ENV.ammailApiKey] = ammailApiKey;
                     args.push(`--ammail-domain=${ammailDomain}`);
                 }
                 // 2Captcha for Turnstile
                 const captchaKey = settings.codebuddy_2captcha_api_key || "";
                 if (captchaKey) {
-                    args.push(`--2captcha-key=${captchaKey}`);
+                    childEnv[SPAWN_SECRET_ENV.captchaKey] = captchaKey;
                 }
                 // Stagger browser launches: each slot gets a 5s delay window
                 // so concurrent instances don't all launch at the same time
@@ -715,7 +719,7 @@ function executeCodeBuddySignup(accountId, jobId, idx, settings) {
                             if (parsed.username)
                                 args.push(`--proxy-user=${parsed.username}`);
                             if (parsed.password)
-                                args.push(`--proxy-pass=${parsed.password}`);
+                                childEnv[SPAWN_SECRET_ENV.proxyPass] = parsed.password;
                             console.log(`[proxy] Using (slot ${idx}/${pool.length}): ${parsed.server} (auth: ${!!parsed.username})`);
                         }
                         else {
@@ -729,15 +733,12 @@ function executeCodeBuddySignup(accountId, jobId, idx, settings) {
             }
             try {
                 const logDir = path.join(getDataDir(), "logs");
-                fs.mkdirSync(logDir, { recursive: true });
-                fs.appendFileSync(`${logDir}/automation_spawn.log`, `[${new Date().toISOString()}] route.js spawning python: ${venvPython} ${args.join(" ")}\n`);
+                appendSpawnLog(logDir, `[${new Date().toISOString()}] route.js spawning python: ${venvPython} ${redactSpawnArgs(args).join(" ")}`);
             }
             catch (err) {
                 console.error("Failed to write to automation_spawn.log:", err);
             }
-            const child = spawn(venvPython, args, {
-                env: { ...process.env, DISPLAY: process.env.DISPLAY || ":1" }
-            });
+            const child = spawn(venvPython, args, { env: childEnv });
             if (global._codebuddyState.activeProcesses) {
                 global._codebuddyState.activeProcesses.add(child);
             }

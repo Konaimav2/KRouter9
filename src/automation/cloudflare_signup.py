@@ -8,6 +8,7 @@ Outputs JSON lines to stdout:
 """
 
 import sys
+import os
 import json
 import argparse
 import time
@@ -513,16 +514,16 @@ def extract_global_api_key(page, password, ammail_base_url="", ammail_api_key=""
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--email", required=True)
-    parser.add_argument("--password", required=True)
+    parser.add_argument("--password", default=os.environ.get("KR9_AUTOMATION_PASSWORD", ""))
     parser.add_argument("--ammail-base-url", default="")
-    parser.add_argument("--ammail-api-key", default="")
+    parser.add_argument("--ammail-api-key", default=os.environ.get("KR9_AMMAIL_API_KEY", ""))
     parser.add_argument("--ammail-domain", default="")
     parser.add_argument("--profiles-dir", default="profiles/cloudflare")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--proxy-server")
     parser.add_argument("--proxy-user")
-    parser.add_argument("--proxy-pass")
-    parser.add_argument("--2captcha-key", default="", dest="captcha_key")
+    parser.add_argument("--proxy-pass", default=os.environ.get("KR9_PROXY_PASS", ""))
+    parser.add_argument("--2captcha-key", default=os.environ.get("KR9_2CAPTCHA_KEY", ""), dest="captcha_key")
     # ── Manual override: skip automation, paste token directly ────────────────
     parser.add_argument("--token", default="",
                         help="Paste a Cloudflare API token manually and skip all automation")
@@ -531,6 +532,9 @@ def main():
     parser.add_argument("--stagger-delay", type=int, default=0, dest="stagger_delay",
                         help="Delay in seconds before launching the browser to stagger concurrent instances")
     args = parser.parse_args()
+
+    if not args.password:
+        die("--password or KR9_AUTOMATION_PASSWORD is required")
 
     # ── Shortcut: save immediately when the user supplies a token manually ──────────────
     if args.token:
