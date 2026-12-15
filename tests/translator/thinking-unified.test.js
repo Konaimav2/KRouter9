@@ -266,3 +266,31 @@ describe("extractReasoningText (response shapes)", () => {
     expect(extractReasoningText({ content: "hello" })).toBe("");
   });
 });
+
+// A multi-endpoint provider declares, per transports[] entry, the thinking shape that
+// endpoint accepts (OpenCode Go /responses 503s on Chat-shaped fields).
+describe("transport-declared thinkingFormat (Responses endpoints)", () => {
+  const responsesBody = (effort) => ({ input: [{ role: "user", content: "hi" }], reasoning: { effort } });
+  const chatBody = (effort) => ({ messages: [{ role: "user", content: "hi" }], reasoning_effort: effort });
+
+  it("opencode-go /responses nests reasoning:{effort,summary} and drops Chat-shaped fields", () => {
+    const out = apply("openai-responses", "deepseek-v4.1-flash", responsesBody("high"), "opencode-go");
+    expect(out.reasoning).toEqual({ effort: "high", summary: "auto" });
+    expect(out.reasoning_effort).toBeUndefined();
+    expect(out.thinking).toBeUndefined();
+  });
+
+  it("opencode-go /chat/completions still gets the model's own (deepseek) shape", () => {
+    const out = apply("openai", "deepseek-v4.1-flash", chatBody("high"), "opencode-go");
+    expect(out.thinking).toEqual({ type: "enabled" });
+    expect(out.reasoning_effort).toBe("high");
+    expect(out.reasoning).toBeUndefined();
+  });
+
+  it("opencode-go /responses expresses 'none' by omitting reasoning", () => {
+    const out = apply("openai-responses", "deepseek-v4.1-flash", responsesBody("none"), "opencode-go");
+    expect(out.reasoning).toBeUndefined();
+    expect(out.reasoning_effort).toBeUndefined();
+    expect(out.thinking).toBeUndefined();
+  });
+});
