@@ -380,7 +380,7 @@ function describeLockReason(errorText, status) {
     : raw == null
       ? ""
       : String(raw).trim();
-  if (text) return text.slice(0, 100);
+  if (text) return text.slice(0, 200);
   // Cards render this verbatim. A bare "Provider error" tells the operator nothing, so
   // at minimum keep the status that caused the lock.
   return status ? `Upstream error ${status}` : "Upstream error";
