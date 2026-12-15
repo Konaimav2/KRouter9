@@ -227,6 +227,9 @@ export const PROVIDER_CAPABILITIES = {
     // context_length 1000000 and the synced catalog maxOutput 128000 for this id (the
     // provider override short-circuits before the catalog overlay, so state maxOutput here).
     "claude-haiku-5-5": { vision: true, reasoning: true, search: true, thinkingFormat: "claude-adaptive", contextWindow: 1000000, maxOutput: 128000 },
+    // OpenCode Go rejects z.ai's native `thinking` object for this relay model;
+    // its OpenAI-compatible endpoint expects reasoning_effort instead.
+    "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
   },
   "commandcode": {
     // The generic commandcode fallback gives every unlisted model 1M/384k, which happened
