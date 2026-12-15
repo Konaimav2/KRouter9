@@ -1,5 +1,15 @@
 import { NextResponse } from "next/server";
 import { pollCommandCodeSession } from "@/lib/oauth/commandcodeAuth.js";
+import { checkOAuthRateLimit } from "@/lib/oauth/oauthRateLimit.js";
+
+function rateLimitPoll(request) {
+  const rl = checkOAuthRateLimit(request, "commandcode-poll", "poll");
+  if (rl.ok) return null;
+  return NextResponse.json(
+    { error: "Too many poll requests. Try again shortly." },
+    { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+  );
+}
 
 async function readBody(request) {
   try {
@@ -64,11 +74,15 @@ async function handlePoll(state, { modalShape }) {
 }
 
 export async function GET(request) {
+  const limited = rateLimitPoll(request);
+  if (limited) return limited;
   const { searchParams } = new URL(request.url);
   return handlePoll(searchParams.get("state"), { modalShape: false });
 }
 
 export async function POST(request) {
+  const limited = rateLimitPoll(request);
+  if (limited) return limited;
   const { searchParams } = new URL(request.url);
   const body = await readBody(request);
   if (body && typeof body === "object" && ("deviceCode" in body || "codeVerifier" in body)) {

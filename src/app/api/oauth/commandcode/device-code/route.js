@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { startCommandCodeLogin } from "@/lib/oauth/commandcodeAuth.js";
+import { checkOAuthRateLimit } from "@/lib/oauth/oauthRateLimit.js";
 
 /**
  * OAuthModal device-flow entry point for the Command Code dashboard sign-in.
@@ -7,6 +8,13 @@ import { startCommandCodeLogin } from "@/lib/oauth/commandcodeAuth.js";
  * with our state token; no upstream device code exists.
  */
 export async function GET(request) {
+  const rl = checkOAuthRateLimit(request, "commandcode-device-code");
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Try again shortly." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
+  }
   try {
     const { searchParams } = new URL(request.url);
     const callbackParam = searchParams.has("callback")
