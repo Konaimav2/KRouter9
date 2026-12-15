@@ -24,7 +24,8 @@ import {
   generateRequestId,
   generateSessionId,
   generateProjectId,
-  cleanJSONSchemaForAntigravity
+  cleanJSONSchemaForAntigravity,
+  normalizeGeminiContents,
 } from "../formats/gemini.js";
 import { deriveSessionId, toNumericSessionId } from "../../utils/sessionManager.js";
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
@@ -97,24 +98,6 @@ export function sanitizeAntigravitySystemPrompt(text) {
     "You are Hermes Agent, an intelligent AI assistant created by Nous Research.",
     "You are Hermes Agent. You are an intelligent AI assistant created by Nous Research."
   );
-}
-
-function normalizeGeminiContents(contents) {
-  const out = [];
-  for (const c of contents || []) {
-    if (!c?.role || !Array.isArray(c.parts) || c.parts.length === 0) continue;
-    const last = out.at(-1);
-    if (last?.role === c.role) last.parts.push(...c.parts);
-    else out.push({ ...c, parts: [...c.parts] });
-  }
-  // Gemini/Antigravity reject a conversation whose final turn belongs to the model:
-  // "Requests ending with a model turn are not supported." Clients that prefill, or agents
-  // that replay a trailing assistant message, hit this every time. Close with a neutral
-  // user turn so the request is accepted; the model still answers the real last question.
-  if (out.at(-1)?.role === GEMINI_ROLE.MODEL) {
-    out.push({ role: GEMINI_ROLE.USER, parts: [{ text: "Continue." }] });
-  }
-  return out;
 }
 
 // Core: Convert OpenAI request to Gemini format (base for all variants)
