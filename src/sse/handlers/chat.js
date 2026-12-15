@@ -284,6 +284,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       log.warn("CHAT", `Combo "${modelStr}" drops self-referencing member(s): ${selfMembers.join(", ")}`);
     }
     if (safeModels.length === 0) {
+      saveRequestError({ provider: "combo", model: modelStr, status: 503, apiKey, endpoint: clientRawRequest?.endpoint });
       return errorResponse(503, `Combo "${modelStr}" has no usable models (all ${augmentedModels.length} member(s) reference the combo itself). Rename the member or combo.`);
     }
     const adapterAdded = safeModels.filter((m) => !comboModels.includes(m));
@@ -361,6 +362,13 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
   // that vendor's quota error). `provider/model` remains the explicit escape hatch.
   if (modelInfo.unknownProvider || modelInfo.unknownModel) {
     log.warn("CHAT", "Model not found", { model: modelStr, reason: modelInfo.unknownProvider ? "unknown-provider" : "not-in-catalog" });
+    saveRequestError({
+      provider: modelInfo.provider || "unknown",
+      model: modelInfo.model || modelStr,
+      status: HTTP_STATUS.NOT_FOUND,
+      apiKey,
+      endpoint: clientRawRequest?.endpoint,
+    });
     return errorResponse(
       HTTP_STATUS.NOT_FOUND,
       `Model "${modelStr}" not found. Use "provider/model" to target a provider explicitly.`
@@ -386,6 +394,13 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
       }
       const inj = evaluatePromptInjection(body, { block: !!gs.guardrailBlockInjection });
       if (inj.block) {
+        saveRequestError({
+          provider: modelInfo.provider || "unknown",
+          model: modelInfo.model || modelStr,
+          status: 400,
+          apiKey,
+          endpoint: clientRawRequest?.endpoint,
+        });
         return errorResponse(400, "Blocked by prompt-injection guardrail");
       }
     }
@@ -425,6 +440,13 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
         log.warn("CHAT", `Combo "${modelStr}" drops cyclic member(s): ${selfMembers.join(", ")} (chain: ${[...visitedCombos].join(" > ")})`);
       }
       if (safeModels.length === 0) {
+        saveRequestError({
+          provider: "combo",
+          model: modelInfo.model || modelStr,
+          status: 503,
+          apiKey,
+          endpoint: clientRawRequest?.endpoint,
+        });
         return errorResponse(503, `Combo cycle detected: "${modelStr}" has no usable models (all ${augmentedModels.length} member(s) revisit [${[...visitedCombos].join(" > ")}]). Rename the member or combo.`);
       }
       const adapterAdded = safeModels.filter((m) => !comboModels.includes(m));
@@ -468,6 +490,13 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
       });
     }
     log.warn("CHAT", "Invalid model format", { model: modelStr });
+    saveRequestError({
+      provider: modelInfo.provider || "unknown",
+      model: modelInfo.model || modelStr,
+      status: HTTP_STATUS.BAD_REQUEST,
+      apiKey,
+      endpoint: clientRawRequest?.endpoint,
+    });
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
   }
 
@@ -504,6 +533,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
               provider, model,
               tokens: { prompt_tokens: 0, completion_tokens: 0 },
               timestamp: new Date().toISOString(),
+              apiKey: apiKey || undefined,
               endpoint: clientRawRequest?.endpoint || null,
             }).catch(() => {});
           } catch {}
