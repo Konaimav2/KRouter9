@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/shared/utils/cn";
+import useSettingsStore from "@/store/settingsStore";
 import { APP_CONFIG, UPDATER_CONFIG } from "@/shared/constants/config";
 import { ConfirmModal } from "./Modal";
 import Icon from "./Icon";
@@ -80,8 +81,14 @@ export default function Sidebar() {
   const returnFocusRef = useRef(null);
 
   useEffect(() => {
-    fetch("/api/settings").then((response) => response.json()).then((data) => setEnableTranslator(data.enableTranslator === true)).catch(() => {});
-    fetch("/api/version").then((response) => response.json()).then((data) => { if (data.hasUpdate) setUpdateInfo(data); }).catch(() => {});
+    useSettingsStore.getState().fetchSettings().then((data) => {
+      if (data) setEnableTranslator(data.enableTranslator === true);
+    }).catch(() => {});
+    // Lazy check for new npm version in background after initial render
+    const timer = setTimeout(() => {
+      fetch("/api/version").then((response) => response.json()).then((data) => { if (data.hasUpdate) setUpdateInfo(data); }).catch(() => {});
+    }, 2500);
+    return () => clearTimeout(timer);
   }, []);
 
   // Route changes always restore the full instrument field.

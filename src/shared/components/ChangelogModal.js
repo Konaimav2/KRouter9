@@ -4,10 +4,7 @@ import Icon from "@/shared/components/Icon";
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
-import { marked } from "marked";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
-
-marked.setOptions({ gfm: true, breaks: true });
 
 const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 
@@ -26,14 +23,20 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   useEffect(() => {
     if (!isOpen || html) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setError("");
-    fetch(GITHUB_CONFIG.changelogUrl)
-      .then((res) => {
+    Promise.all([
+      fetch(GITHUB_CONFIG.changelogUrl).then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.text();
+      }),
+      import("marked"),
+    ])
+      .then(([md, { marked }]) => {
+        marked.setOptions({ gfm: true, breaks: true });
+        setHtml(marked.parse(md));
       })
-      .then((md) => setHtml(marked.parse(md)))
       .catch((err) => setError(err.message || "Failed to load"))
       .finally(() => setLoading(false));
   }, [isOpen, html]);

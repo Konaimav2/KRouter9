@@ -8,11 +8,11 @@ import LoadFailedState from "@/shared/components/LoadFailedState";
 import { CircleCheck, CircleX } from "lucide-react";
 import { AI_PROVIDERS, FREE_PROVIDERS } from "@/shared/constants/providers";
 import OverviewCards from "./OverviewCards";
-import UsageChart from "./UsageChart";
 import UsageTable, { fmt, fmtTime } from "./UsageTable";
 import dynamic from "next/dynamic";
 
 const ProviderTopology = dynamic(() => import("./ProviderTopology"), { ssr: false });
+const UsageChart = dynamic(() => import("./UsageChart"), { ssr: false });
 
 const TABLE_OPTIONS = [
   { value: "model", label: "Model" },

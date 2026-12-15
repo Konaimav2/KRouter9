@@ -86,6 +86,18 @@ const moduleMocks = {
     ),
   },
   "@/store/notificationStore": { useNotificationStore: { getState: () => ({ success: (message) => notices.push(["success", message]), error: (message) => notices.push(["error", message]) }) } },
+  "@/store/settingsStore": { __esModule: true, default: { getState: () => ({
+    fetchSettings: async () => {
+      const res = await fetch("/api/settings");
+      if (!res.ok) return null;
+      return typeof res.json === "function" ? res.json() : {};
+    },
+    patchSettings: async (patch) => {
+      const res = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      if (!res.ok) return null;
+      return typeof res.json === "function" ? res.json() : patch;
+    },
+  }) } },
   "./components/ManageKeyModal": { __esModule: true, default: () => null },
   "./components/StatusAlert": { __esModule: true, default: ({ status }) => React.createElement("p", null, status.message) },
   "./components/Tooltip": { __esModule: true, default: ({ children }) => children },
