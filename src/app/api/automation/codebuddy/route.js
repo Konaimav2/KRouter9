@@ -39,7 +39,8 @@ import crypto from "crypto";
 import { getSettings, updateSettings } from "@/lib/localDb.js";
 import { getDataDir } from "@/lib/dataDir.js";
 import { getAmmailClientFromSettings } from "@/lib/automation/ammailClient.js";
-import {listCodeBuddyAccounts, getCodeBuddyAccount, insertCodeBuddyAccount, bulkDeleteCodeBuddyAccounts, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, getCodeBuddyJob, updateCodeBuddyJobStatus, updateCodeBuddyJobResult} from "@/lib/db/index.js";
+import { isMaskedSecret, maskSecretValue } from "@/lib/secretMask.js";
+import {listCodeBuddyAccounts, getCodeBuddyAccount, insertCodeBuddyAccount, bulkDeleteCodeBuddyAccounts, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, getCodeBuddyJob, updateCodeBuddyJobStatus, updateCodeBuddyJobResult, maskGatewayKey} from "@/lib/db/index.js";
 
 // KRouter9 local helpers (provider connection by email+provider)
 async function deleteProviderConnectionByEmailAndProvider(email, provider) {
@@ -118,7 +119,10 @@ export async function GET(req) {
     _status: 200,
     status(code) { this._status = code; return this; },
     json(obj) {
-      return new Response(JSON.stringify(obj), { status: this._status, headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify(obj), {
+        status: this._status,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
     },
   };
     try {
@@ -203,7 +207,8 @@ export async function GET(req) {
             accounts: accounts.map(a => ({
                 id: a.id,
                 email: a.email,
-                api_key: a.apiKey,
+                api_key: a.apiKey ? maskGatewayKey(a.apiKey) : "",
+                has_api_key: !!a.apiKey,
                 api_key_status: a.apiKeyStatus,
                 last_error: a.lastError,
                 provider: a.provider || "codebuddy" })),
@@ -217,7 +222,8 @@ export async function GET(req) {
                 proxy_enabled: settings.codebuddy_proxy_enabled === "1",
                 proxy_pool: settings.codebuddy_proxy_pool || "[]",
                 leonardo_invite_link: settings.leonardo_invite_link || "",
-                codebuddy_2captcha_api_key: settings.codebuddy_2captcha_api_key || "" }
+                codebuddy_2captcha_api_key: settings.codebuddy_2captcha_api_key ? maskSecretValue(settings.codebuddy_2captcha_api_key) : "",
+                has_codebuddy_2captcha_api_key: !!settings.codebuddy_2captcha_api_key }
         });
     }
     catch (error) {
@@ -247,7 +253,7 @@ export async function POST_handler(req, res) {
                 updates.codebuddy_proxy_pool = proxy_pool;
             if (leonardo_invite_link !== undefined)
                 updates.leonardo_invite_link = leonardo_invite_link;
-            if (codebuddy_2captcha_api_key !== undefined)
+            if (codebuddy_2captcha_api_key !== undefined && !isMaskedSecret(codebuddy_2captcha_api_key))
                 updates.codebuddy_2captcha_api_key = codebuddy_2captcha_api_key;
             await updateSettings(updates);
             return res.json({ ok: true });
