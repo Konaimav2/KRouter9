@@ -7,6 +7,12 @@ import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -60,19 +66,22 @@ export async function GET() {
         installed: false,
         config: null,
         message: "Crush CLI is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const config = await readConfig();
 
     return NextResponse.json({
       installed: true,
-      config,
+      config: maskToolConfig(config),
       hasKRouter9: hasKRouter9Config(config),
       configPath: getCrushConfigPath(),
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to read Crush settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -81,13 +90,30 @@ export async function POST(request) {
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ error: { message: "Invalid JSON body" } }, { status: 400 });
+    return NextResponse.json(
+      { error: { message: "Invalid JSON body" } },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
   }
 
   try {
     const { baseUrl, apiKey, model } = rawBody || {};
     if (!baseUrl) {
-      return NextResponse.json({ error: { message: "baseUrl is required" } }, { status: 400 });
+      return NextResponse.json(
+        { error: { message: "baseUrl is required" } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+    ]);
+    if (invalid) {
+      return NextResponse.json(
+        { error: { message: invalid } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
     }
 
     const configPath = getCrushConfigPath();
@@ -105,7 +131,19 @@ export async function POST(request) {
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const modelId = model || "provider/model-id";
-    const keyToUse = await resolveCliApiKey(apiKey);
+    const existingProvider = existing.providers["krouter9"] || {};
+    const keyToUse = await resolveCliApiKey(apiKey, existingProvider.api_key || "");
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", keyToUse],
+      ["model", modelId],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json(
+        { error: { message: invalidResolved } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
 
     existing.providers["krouter9"] = {
       type: "openai-compat",
@@ -120,15 +158,18 @@ export async function POST(request) {
       ],
     };
 
-    await fs.writeFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+    await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
 
     return NextResponse.json({
       success: true,
       message: "Crush settings applied successfully!",
       configPath,
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to update Crush settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -140,17 +181,26 @@ export async function DELETE() {
       const raw = await fs.readFile(configPath, "utf-8");
       existing = JSON.parse(raw);
     } catch {
-      return NextResponse.json({ success: true, message: "No config file to reset" });
+      return NextResponse.json(
+        { success: true, message: "No config file to reset" },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     if (existing.providers && existing.providers["krouter9"]) {
       delete existing.providers["krouter9"];
       if (Object.keys(existing.providers).length === 0) delete existing.providers;
-      await fs.writeFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+      await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
     }
 
-    return NextResponse.json({ success: true, message: "KRouter9 removed from Crush" });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json(
+      { success: true, message: "KRouter9 removed from Crush" },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to reset Crush settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }

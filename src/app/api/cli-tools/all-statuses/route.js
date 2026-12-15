@@ -20,6 +20,7 @@ import { GET as crushGet } from "../crush-settings/route";
 import { GET as forgeGet } from "../forge-settings/route";
 import { GET as smeltGet } from "../smelt-settings/route";
 import { GET as codewhaleGet } from "../codewhale-settings/route";
+import { NO_STORE_HEADERS, maskToolConfig } from "@/lib/cliToolConfig.js";
 
 const STATUS_GETTERS = {
   claude: claudeGet,
@@ -56,5 +57,7 @@ export async function GET() {
       }
     })
   );
-  return NextResponse.json(Object.fromEntries(entries));
+  return NextResponse.json(maskToolConfig(Object.fromEntries(entries)), {
+    headers: NO_STORE_HEADERS,
+  });
 }

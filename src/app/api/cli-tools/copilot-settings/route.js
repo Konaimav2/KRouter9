@@ -5,6 +5,12 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 // Resolve chatLanguageModels.json path per OS
 const getConfigPath = () => {
@@ -49,15 +55,17 @@ export async function GET() {
 
     return NextResponse.json({
       installed: true,
-      config,
+      config: maskToolConfig(config),
       hasKRouter9: hasKRouter9Config(config),
       configPath: getConfigPath(),
       currentModel: entry?.models?.[0]?.id || null,
       currentUrl: entry?.models?.[0]?.url || null,
-    });
-  } catch (error) {
-    console.log("Error checking copilot settings:", error);
-    return NextResponse.json({ error: "Failed to check copilot settings" }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to check copilot settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -67,7 +75,32 @@ export async function POST(request) {
     const { baseUrl, apiKey, models } = await request.json();
 
     if (!baseUrl || !models?.length) {
-      return NextResponse.json({ error: "baseUrl and models are required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "baseUrl and models are required" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+    ]);
+    if (invalid) {
+      return NextResponse.json(
+        { error: invalid },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (Array.isArray(models)) {
+      for (const m of models) {
+        const modelValue = typeof m === "string" ? m : m?.id;
+        const badModel = firstUnsafeConfigValue([["models", modelValue]]);
+        if (badModel) {
+          return NextResponse.json(
+            { error: badModel },
+            { status: 400, headers: NO_STORE_HEADERS }
+          );
+        }
+      }
     }
 
     const configPath = getConfigPath();
@@ -82,7 +115,18 @@ export async function POST(request) {
     } catch { /* No existing config */ }
 
     const endpointUrl = `${baseUrl}/chat/completions#models.ai.azure.com`;
-    const keyToUse = await resolveCliApiKey(apiKey);
+    const existingEntry = config.find((e) => e?.name === "KRouter9");
+    const keyToUse = await resolveCliApiKey(apiKey, existingEntry?.apiKey || "");
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", keyToUse],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json(
+        { error: invalidResolved },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const newEntry = {
       name: "KRouter9",
@@ -107,16 +151,18 @@ export async function POST(request) {
       config.push(newEntry);
     }
 
-    await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,
       message: "Copilot settings applied! Reload VS Code to take effect.",
       configPath,
-    });
-  } catch (error) {
-    console.log("Error updating copilot settings:", error);
-    return NextResponse.json({ error: "Failed to update copilot settings" }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to update copilot settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -132,20 +178,25 @@ export async function DELETE() {
       config = Array.isArray(parsed) ? parsed : [];
     } catch (error) {
       if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file to reset" });
+        return NextResponse.json(
+          { success: true, message: "No config file to reset" },
+          { headers: NO_STORE_HEADERS }
+        );
       }
       throw error;
     }
 
     config = config.filter((e) => e.name !== "KRouter9");
-    await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,
       message: "KRouter9 removed from Copilot config",
-    });
-  } catch (error) {
-    console.log("Error resetting copilot settings:", error);
-    return NextResponse.json({ error: "Failed to reset copilot settings" }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to reset copilot settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }

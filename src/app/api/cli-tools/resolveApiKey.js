@@ -18,15 +18,22 @@
  */
 
 import { getApiKeys } from "@/lib/db";
+import { looksMaskedSecret } from "@/lib/cliToolConfig.js";
 
 const PLACEHOLDER_KEYS = new Set(["sk_9router", "sk_krouter9", "your_api_key"]);
 
 /**
  * @param {string|null|undefined} callerKey  Key sent by the frontend.
+ * @param {string} [existingKey]  Secret already stored in the tool config.
  * @returns {Promise<string>}
  */
-export async function resolveCliApiKey(callerKey) {
+export async function resolveCliApiKey(callerKey, existingKey = "") {
   const trimmed = typeof callerKey === "string" ? callerKey.trim() : "";
+  // GET responses mask secrets; a masked echo sent back must keep the stored
+  // secret instead of writing the mask or replacing it with another key.
+  if (trimmed && looksMaskedSecret(trimmed)) {
+    return typeof existingKey === "string" ? existingKey : "";
+  }
   if (trimmed && !PLACEHOLDER_KEYS.has(trimmed)) {
     return trimmed;
   }

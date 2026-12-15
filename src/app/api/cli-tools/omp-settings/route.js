@@ -7,6 +7,11 @@ import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -49,13 +54,35 @@ const hasKRouter9InYml = (content) => {
   return content.includes("krouter9:") || content.includes("localhost:20128");
 };
 
+const extractOmpApiKey = (ymlContent) => {
+  if (!ymlContent) return "";
+  const block = ymlContent.match(
+    new RegExp(`(?:^|\\n)\\s*${PROVIDER_ID}:[\\s\\S]*?(?=\\n\\s*\\w+:|$)`)
+  );
+  if (!block) return "";
+  const match = block[0].match(/^\s*apiKey:\s*(.*)$/m);
+  if (!match) return "";
+  return match[1].trim().replace(/^["']|["']$/g, "");
+};
+
+// Plain YAML scalars are fine for normal keys/URLs; quote anything that YAML
+// would treat as structure or as a comment/escape.
+const formatYamlScalar = (value) => {
+  const s = value === undefined || value === null ? "" : String(value);
+  if (s === "") return "";
+  if (/^[\s\-?:,\[\]{}&*!|>'"%@`#]|[:#]\s|[#"'\\]|:\s|^\s|\s$/.test(s)) {
+    return JSON.stringify(s);
+  }
+  return s;
+};
+
 // Build standard KRouter9 provider block for models.yml
 const buildOmpProviderYaml = (baseUrl, apiKey) => {
   const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
   const key = apiKey || "";
   return `  ${PROVIDER_ID}:
-    baseUrl: ${normalizedBaseUrl}
-    apiKey: ${key}
+    baseUrl: ${formatYamlScalar(normalizedBaseUrl)}
+    apiKey: ${formatYamlScalar(key)}
     api: openai-completions
     authHeader: true
     disableStrictTools: true
@@ -71,7 +98,7 @@ export async function GET() {
         installed: false,
         config: null,
         message: "Oh My Pi is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const ymlContent = await readModelsYml();
@@ -81,9 +108,12 @@ export async function GET() {
       installed: true,
       hasKRouter9,
       configPath: getOmpModelsYmlPath(),
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to read Oh My Pi settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -92,19 +122,46 @@ export async function POST(request) {
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ error: { message: "Invalid JSON body" } }, { status: 400 });
+    return NextResponse.json(
+      { error: { message: "Invalid JSON body" } },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
   }
 
   try {
     const { baseUrl, apiKey } = rawBody || {};
     if (!baseUrl) {
-      return NextResponse.json({ error: { message: "baseUrl is required" } }, { status: 400 });
+      return NextResponse.json(
+        { error: { message: "baseUrl is required" } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+    ]);
+    if (invalid) {
+      return NextResponse.json(
+        { error: { message: invalid } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
     }
 
     await fs.mkdir(getOmpDir(), { recursive: true });
 
-    const keyToUse = await resolveCliApiKey(apiKey);
     let ymlContent = await readModelsYml();
+    const existingKey = extractOmpApiKey(ymlContent);
+    const keyToUse = await resolveCliApiKey(apiKey, existingKey);
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", keyToUse],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json(
+        { error: { message: invalidResolved } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
     const providerBlock = buildOmpProviderYaml(baseUrl, keyToUse);
 
     // Remove existing krouter9 provider if present
@@ -119,7 +176,7 @@ export async function POST(request) {
       ymlContent = `${ymlContent.trim()}\n\nproviders:\n${providerBlock}\n`;
     }
 
-    await fs.writeFile(getOmpModelsYmlPath(), ymlContent, "utf-8");
+    await writeConfigFile(getOmpModelsYmlPath(), ymlContent, "utf-8");
 
     // Best-effort update to agent.db if better-sqlite3 or node:sqlite is present
     try {
@@ -153,9 +210,12 @@ export async function POST(request) {
       success: true,
       message: "Oh My Pi settings applied! Run 'omp' and all KRouter9 models appear under krouter9 in /model.",
       configPath: getOmpModelsYmlPath(),
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to update Oh My Pi settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -168,14 +228,17 @@ export async function DELETE() {
     if (ymlContent.trim() === "providers:") {
       await fs.rm(getOmpModelsYmlPath(), { force: true });
     } else {
-      await fs.writeFile(getOmpModelsYmlPath(), ymlContent, "utf-8");
+      await writeConfigFile(getOmpModelsYmlPath(), ymlContent, "utf-8");
     }
 
     return NextResponse.json({
       success: true,
       message: "KRouter9 removed from Oh My Pi",
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to reset Oh My Pi settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }

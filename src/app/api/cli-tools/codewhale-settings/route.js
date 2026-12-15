@@ -8,6 +8,12 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import { parseTOML, stringifyTOML } from "confbox";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -51,7 +57,7 @@ export async function GET() {
         installed: false,
         config: null,
         message: "CodeWhale CLI is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const content = await readConfig();
@@ -62,12 +68,15 @@ export async function GET() {
 
     return NextResponse.json({
       installed: true,
-      config,
+      config: maskToolConfig(config),
       hasKRouter9: hasKRouter9Config(content),
       configPath: getCodewhaleConfigPath(),
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to read CodeWhale settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -76,13 +85,30 @@ export async function POST(request) {
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ error: { message: "Invalid JSON body" } }, { status: 400 });
+    return NextResponse.json(
+      { error: { message: "Invalid JSON body" } },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
   }
 
   try {
     const { baseUrl, apiKey, model } = rawBody || {};
     if (!baseUrl) {
-      return NextResponse.json({ error: { message: "baseUrl is required" } }, { status: 400 });
+      return NextResponse.json(
+        { error: { message: "baseUrl is required" } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+    ]);
+    if (invalid) {
+      return NextResponse.json(
+        { error: { message: invalid } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
     }
 
     const configPath = getCodewhaleConfigPath();
@@ -95,26 +121,41 @@ export async function POST(request) {
     } catch {}
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const keyToUse = await resolveCliApiKey(apiKey);
+    const keyToUse = await resolveCliApiKey(apiKey, existing.openai?.api_key || "");
+    const modelId = model || "provider/model-id";
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", keyToUse],
+      ["model", modelId],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json(
+        { error: { message: invalidResolved } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
 
     existing.openai = {
       base_url: normalizedBaseUrl,
       api_key: keyToUse,
-      model: model || "provider/model-id",
+      model: modelId,
     };
 
     const header = "# CodeWhale config — managed by KRouter9\n\n";
     const content = header + stringifyTOML(existing);
 
-    await fs.writeFile(configPath, content, "utf-8");
+    await writeConfigFile(configPath, content, "utf-8");
 
     return NextResponse.json({
       success: true,
       message: "CodeWhale settings applied successfully!",
       configPath,
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to update CodeWhale settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -126,7 +167,10 @@ export async function DELETE() {
       const raw = await fs.readFile(configPath, "utf-8");
       existing = parseTOML(raw);
     } catch {
-      return NextResponse.json({ success: true, message: "No config file to reset" });
+      return NextResponse.json(
+        { success: true, message: "No config file to reset" },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     delete existing.openai;
@@ -134,11 +178,17 @@ export async function DELETE() {
     if (Object.keys(existing).length === 0) {
       await fs.rm(configPath, { force: true });
     } else {
-      await fs.writeFile(configPath, stringifyTOML(existing), "utf-8");
+      await writeConfigFile(configPath, stringifyTOML(existing), "utf-8");
     }
 
-    return NextResponse.json({ success: true, message: "KRouter9 removed from CodeWhale" });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json(
+      { success: true, message: "KRouter9 removed from CodeWhale" },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to reset CodeWhale settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
