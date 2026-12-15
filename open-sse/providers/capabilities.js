@@ -281,6 +281,8 @@ export const PROVIDER_CAPABILITIES = {
     "gpt-6-luna":                CODEX_GPT_6_CAPS,
     "gpt-6-luna-review":         CODEX_GPT_6_CAPS,
     "gpt-6-astra":               CODEX_GPT_6_CAPS,
+    "gpt-6.2-astra[1m]":         CODEX_EXTENDED_CAPS,
+    "gpt-6.2-sol[1m]":           CODEX_EXTENDED_CAPS,
     "gpt-6-astra[1m]":           CODEX_EXTENDED_CAPS,
     "gpt-6-sol[1m]":             CODEX_EXTENDED_CAPS,
     "gpt-6-luna[1m]":            CODEX_EXTENDED_CAPS,

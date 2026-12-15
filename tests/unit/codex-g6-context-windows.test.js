@@ -42,6 +42,16 @@ describe("GPT-6 family real context windows (1.05M)", () => {
     }
   );
 
+  it.each(["gpt-6.2-sol[1m]", "gpt-6.2-astra[1m]"])(
+    "reports codex %s with the extended 872k window",
+    (id) => {
+      expect(getCapabilitiesForModel("codex", id)).toMatchObject({
+        contextWindow: 872000,
+        maxOutput: REAL_OUTPUT,
+      });
+    }
+  );
+
   it("keeps the generic *gpt-6* 272k floor for unknown members", () => {
     expect(getCapabilitiesForModel("grip", "gpt-6-unknown-xyz").contextWindow).toBe(272000);
   });

@@ -183,8 +183,9 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     // scales with the request: the Responses backend echoes instructions/tools in
     // response.created (a 236 KB codex request produced a 232 KB preamble before the
     // first delta), so a fixed 64 KB rejected every large agent request before any
-    // content arrived. 2x request size, floor 64 KB, ceiling 4 MB keeps the guard
-    // meaningful for a dead stream while accommodating the echo.
+    // content arrived. 4x request size, floor 64 KB, ceiling 8 MB (1 MB fallback when
+    // the request body is absent) keeps the guard meaningful for a dead stream while
+    // accommodating the echo.
     const sizedBody = finalBody ?? translatedBody ?? body ?? null;
     const requestBytes = (() => {
       if (sizedBody == null) return 0;
