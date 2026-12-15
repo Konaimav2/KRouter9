@@ -10,6 +10,7 @@ import { getUpstreamResetCode, maskUrlSecrets } from "../utils/networkError.js";
 import { getModelTargetFormat, getModelSupportedFormats, getModelStrip, getModelUpstreamId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
+import { shouldStripContextManagement } from "../translator/formats/claude.js";
 import { upstreamResponseHeaders } from "../utils/upstreamHeaders.js";
 import { censorProxyPoolUrl } from "@/lib/proxyMask.js";
 import { HTTP_STATUS, TOKEN_SAVER_HEADER } from "../config/runtimeConfig.js";
@@ -215,6 +216,9 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     // Normalize newer Cowork/CC beta shapes (adaptive thinking, mid-conversation system) the API rejects
     if (clientTool === "claude") {
       normalizeClaudePassthrough(translatedBody, translatedBody.model, clientRawRequest?.headers || null);
+      // Same gate as the translated path: a Claude-only field must not ride through to a
+      // gateway that never receives the context-management beta.
+      if (shouldStripContextManagement(provider, translatedBody.model)) delete translatedBody.context_management;
     }
   } else {
     translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool);

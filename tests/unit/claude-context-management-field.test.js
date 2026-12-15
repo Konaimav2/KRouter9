@@ -8,7 +8,7 @@
 // Anthropic itself (the `claude` provider and anthropic-compatible-* nodes) must
 // keep receiving the block so context editing still works there.
 import { describe, it, expect } from "vitest";
-import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import { prepareClaudeRequest, shouldStripContextManagement } from "../../open-sse/translator/formats/claude.js";
 
 const body = () => ({
   model: "claude-haiku-5-5",
@@ -58,5 +58,23 @@ describe("prepareClaudeRequest — context_management field scoping", () => {
       ? out.messages[0].content
       : out.messages[0].content.map(b => b.text || "").join("");
     expect(text).toBe("hi");
+  });
+});
+
+// The native passthrough branch in chatCore rides body fields straight through, so the
+// same decision must be reachable without prepareClaudeRequest.
+describe("shouldStripContextManagement — provider matrix", () => {
+  it("keeps the field only where the beta header is actually sent", () => {
+    expect(shouldStripContextManagement("claude", "claude-opus-5")).toBe(false);
+    expect(shouldStripContextManagement("anthropic", "claude-opus-5")).toBe(false);
+    expect(shouldStripContextManagement("anthropic-compatible-x", "claude-opus-5")).toBe(false);
+  });
+
+  it("strips it for everything else", () => {
+    expect(shouldStripContextManagement("opencode-go", "claude-haiku-5-5")).toBe(true);
+    expect(shouldStripContextManagement("deepseek", "deepseek-v4-pro")).toBe(true);
+    expect(shouldStripContextManagement("anthropic-compatible-x", "kimi-k2.6")).toBe(true);
+    expect(shouldStripContextManagement(null, "claude-opus-5")).toBe(true);
+    expect(shouldStripContextManagement("glm", undefined)).toBe(true);
   });
 });

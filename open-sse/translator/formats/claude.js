@@ -477,6 +477,17 @@ export function hoistToolResultImages(body) {
   return touched ? { ...body, messages } : body;
 }
 
+// The context_management block is Anthropic-only and legal only with the
+// context-management beta. A Claude-format request rides through the native passthrough
+// untouched, so this decision is shared by both request paths: keep it only where the
+// executor actually sends that beta (the claude provider, and anthropic-compatible nodes
+// fronting a claude-* id).
+export function shouldStripContextManagement(provider, model) {
+  if (provider === "claude" || provider === "anthropic") return false;
+  if (provider?.startsWith?.("anthropic-compatible-")) return !/^claude-/.test(String(model || ""));
+  return true;
+}
+
 export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null) {
   // quirk: MiniMax's Claude-compatible endpoint rejects Anthropic's output_config (400 invalid params)
   if (PROVIDERS[provider]?.quirks?.dropOutputConfig) {
@@ -488,8 +499,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   // "context_management: Extra inputs are not permitted". Same-format claude->claude
   // requests skip body rebuilding in the translator, so the field would otherwise ride
   // through to every non-Anthropic provider on the Claude transport.
-  const isAnthropicServing = provider === "claude" || provider?.startsWith?.("anthropic-compatible-");
-  if (!isAnthropicServing) {
+  if (shouldStripContextManagement(provider, body.model)) {
     delete body.context_management;
   }
 
