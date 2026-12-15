@@ -59,7 +59,24 @@ const ALWAYS_PROTECTED = [
   // real dashboard session/CLI token even when requireLogin is disabled,
   // otherwise an internet-exposed instance becomes free inference.
   "/api/dashboard/chat/completions",
+  // Model ping route runs inference/embeddings/images/STT through the internal
+  // /v1 endpoints with the first active gateway key. Same threat as the
+  // playground: require a real dashboard session/CLI token regardless of
+  // requireLogin so a login-disabled instance cannot be used as free inference.
+  "/api/models/test",
 ];
+
+// Dynamic always-protected routes (provider-scoped test routes also call the
+// internal inference endpoints / stored upstream credentials).
+const ALWAYS_PROTECTED_PATTERNS = [
+  /^\/api\/providers\/[^/]+\/test$/,
+  /^\/api\/providers\/[^/]+\/test-models$/,
+];
+
+function isAlwaysProtected(pathname) {
+  if (ALWAYS_PROTECTED.some((p) => pathname.startsWith(p))) return true;
+  return ALWAYS_PROTECTED_PATTERNS.some((re) => re.test(pathname));
+}
 
 // Require auth, but allow through if requireLogin is disabled
 const PROTECTED_API_PATHS = [
@@ -207,6 +224,7 @@ export const __test__ = {
   extractApiKey,
   canAccessPublicLlmApi,
   canAccessLocalOnlyRoute,
+  isAlwaysProtected,
 };
 
 export async function proxy(request) {
@@ -220,7 +238,7 @@ export async function proxy(request) {
   }
 
   // Always protected - require valid JWT or local CLI token (machineId-based)
-  if (ALWAYS_PROTECTED.some((p) => pathname.startsWith(p))) {
+  if (isAlwaysProtected(pathname)) {
     if (await hasValidCliToken(request) || await hasValidToken(request))
       return NextResponse.next();
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

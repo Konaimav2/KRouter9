@@ -5,6 +5,33 @@ import { UPDATER_CONFIG } from "@/shared/constants/config";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 
 const CLI_TOKEN_SALT = "9r-cli-auth";
+const MAX_MODEL_LEN = 256;
+const PROVIDER_PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const MODEL_PART_RE = /^[^\s\x00-\x1f\x7f]+$/;
+const BARE_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+// Syntactic validation for model identifiers sent to the internal /v1 test
+// endpoints: must be a bounded string, no whitespace/control chars, and either
+// `alias/model` (alias-shaped prefix + non-empty model part) or a bare combo /
+// alias name. Callers additionally check routability against the provider
+// catalog / configured nodes where available.
+export function validateModelSpec(model) {
+  if (typeof model !== "string") return { ok: false, error: "Model must be a string" };
+  if (!model) return { ok: false, error: "Model required" };
+  if (model.length > MAX_MODEL_LEN) return { ok: false, error: `Model too long (max ${MAX_MODEL_LEN})` };
+  if (model !== model.trim()) return { ok: false, error: "Model must not contain surrounding whitespace" };
+  if (/[\x00-\x1f\x7f]/.test(model)) return { ok: false, error: "Model contains control characters" };
+  const slash = model.indexOf("/");
+  if (slash !== -1) {
+    const prefix = model.slice(0, slash);
+    const rest = model.slice(slash + 1);
+    if (!PROVIDER_PREFIX_RE.test(prefix)) return { ok: false, error: "Invalid model provider prefix" };
+    if (!rest || !MODEL_PART_RE.test(rest)) return { ok: false, error: "Invalid model identifier" };
+    return { ok: true };
+  }
+  if (!BARE_MODEL_RE.test(model)) return { ok: false, error: "Invalid model identifier" };
+  return { ok: true };
+}
 
 function createSilentWavFile() {
   const sampleRate = 16000;
@@ -53,6 +80,10 @@ async function getInternalHeaders() {
 }
 
 export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`) {
+  const validation = validateModelSpec(model);
+  if (!validation.ok) {
+    return { ok: false, latencyMs: 0, error: validation.error, status: 400 };
+  }
   const headers = await getInternalHeaders();
   const start = Date.now();
 

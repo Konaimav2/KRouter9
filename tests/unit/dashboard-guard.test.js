@@ -498,6 +498,71 @@ describe("dashboard playground is always authenticated (V2)", () => {
   });
 });
 
+describe("model/provider inference test routes are always authenticated (M3)", () => {
+  const testPaths = [
+    "/api/models/test",
+    "/api/providers/conn-1/test",
+    "/api/providers/conn-1/test-models",
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it.each(testPaths)("rejects remote %s without credentials even when requireLogin=false", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response.status).toBe(401);
+  });
+
+  it.each(testPaths)("rejects loopback %s without a session/CLI token even when requireLogin=false", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(localRequest(pathname, { host: "localhost:20128" }));
+    expect(response.status).toBe(401);
+  });
+
+  it.each(testPaths)("does not admit %s on a remote API key alone", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.validateApiKey.mockResolvedValue(true);
+    const response = await proxy(request(pathname, {
+      host: "router.example.com",
+      authorization: "Bearer sk-valid",
+    }));
+    expect(response.status).toBe(401);
+    expect(mocks.validateApiKey).not.toHaveBeenCalled();
+  });
+
+  it.each(testPaths)("allows %s with a valid dashboard session", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = request(pathname, { host: "router.example.com" });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it.each(testPaths)("allows %s with a valid CLI token", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request(pathname, {
+      host: "router.example.com",
+      "x-9r-cli-token": "cli-token",
+    }));
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("matches only exact provider test route segments", () => {
+    expect(__test__.isAlwaysProtected("/api/providers/conn-1/test")).toBe(true);
+    expect(__test__.isAlwaysProtected("/api/providers/conn-1/test-models")).toBe(true);
+    expect(__test__.isAlwaysProtected("/api/providers/conn-1/testimonials")).toBe(false);
+    expect(__test__.isAlwaysProtected("/api/providers/conn-1/test/extra")).toBe(false);
+  });
+});
+
 describe("dashboard guard helpers", () => {
   it("extracts bearer API keys before x-api-key", () => {
     const apiRequest = request("/v1/chat/completions", {
