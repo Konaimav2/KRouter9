@@ -1,4 +1,5 @@
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
+import { requiresMaxCompletionTokens } from "../formats/maxTokens.js";
 
 // Strip request params a given provider/model rejects upstream (e.g. HTTP 400).
 // Config-driven: add a rule instead of scattering `delete body.x` across executors.
@@ -28,9 +29,10 @@ const STRIP_RULES = [
   // "integer above maximum value, expected <= 32768". Pin an explicit endpoint cap;
   // min() with the model ceiling still applies if a variant's own limit is lower.
   { provider: "volcengine-ark", match: /kimi/i, maxOutputCap: 32768, clampToModelMaxOutput: true },
-  // Current OpenAI models (gpt-5.x / gpt-6.x) reject `max_tokens` with HTTP 400
-  // ("Use 'max_completion_tokens' instead"). Clients send `max_tokens`, so rename it.
-  { provider: "openai", renameParams: { max_tokens: "max_completion_tokens" } },
+  // Newer OpenAI models (gpt-5.x / gpt-6.x, o-series) reject `max_tokens` with HTTP 400
+  // ("Use 'max_completion_tokens' instead"); older models still take `max_tokens`. Scope
+  // by the repo's own model gate (formats/maxTokens.js) instead of the whole provider.
+  { provider: "openai", match: (model) => requiresMaxCompletionTokens(model), renameParams: { max_tokens: "max_completion_tokens" } },
 ];
 
 // Test a rule's match (regex or predicate) against the model id.
@@ -53,7 +55,8 @@ export function stripUnsupportedParams(provider, model, body) {
     if (!matches(rule, model)) continue;
     // Rename params (keeps an explicit target value if the client already sent one).
     for (const [from, to] of Object.entries(rule.renameParams || {})) {
-      if (body[from] === undefined) continue;
+      // null is "explicitly unset", not a value to copy under a new name.
+      if (body[from] === undefined || body[from] === null) continue;
       if (body[to] === undefined) body[to] = body[from];
       delete body[from];
     }

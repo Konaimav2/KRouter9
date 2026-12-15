@@ -102,25 +102,28 @@ const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => asyn
 };
 
 // Provider models endpoints configuration
-const PROVIDER_MODELS_CONFIG = {
+export const PROVIDER_MODELS_CONFIG = {
   [NOUS_PROVIDER_ID]: {
     ...createOpenAIModelsConfig(NOUS_MODELS_URL),
     parseResponse: (data) => normalizeNousModels(data).map((model) => ({
       ...model, id: `${NOUS_PROVIDER_ID}/${model.id}`, upstreamModelId: model.id,
     })),
   },
-  // OAuth (sk-ant-oat) token: Bearer + oauth beta header. Live list lets new Claude
-  // models show up without waiting for a gateway release.
+  // Live list lets new Claude models show up without waiting for a gateway release.
+  // Two credential shapes: an OAuth token authenticates as Bearer with the oauth beta,
+  // an API key as x-api-key (sending sk-ant-api-… as a bearer 401s).
   claude: {
     url: "https://api.anthropic.com/v1/models?limit=1000",
     method: "GET",
     headers: {
       "Anthropic-Version": "2023-06-01",
-      "Anthropic-Beta": "oauth-2025-04-20",
       "Content-Type": "application/json"
     },
-    authHeader: "Authorization",
-    authPrefix: "Bearer ",
+    resolveAuth: (connection) => (
+      connection?.accessToken
+        ? { header: "Authorization", prefix: "Bearer ", extra: { "Anthropic-Beta": "oauth-2025-04-20" } }
+        : { header: "x-api-key", prefix: "", extra: {} }
+    ),
     parseResponse: (data) => (data.data || []).map((m) => ({ id: m.id, name: m.display_name || m.id }))
   },
   gemini: {

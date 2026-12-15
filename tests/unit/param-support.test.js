@@ -107,4 +107,19 @@ describe("stripUnsupportedParams — OpenAI max_tokens rename", () => {
     stripUnsupportedParams("deepseek", "deepseek-v4-pro", body);
     expect(body.max_tokens).toBe(50);
   });
+
+  it("leaves older OpenAI models on max_tokens", () => {
+    const body = { max_tokens: 50 };
+    stripUnsupportedParams("openai", "gpt-4o", body);
+    expect(body.max_tokens).toBe(50);
+    expect(body.max_completion_tokens).toBeUndefined();
+  });
+
+  it("does not copy a null max_tokens", () => {
+    const body = { max_tokens: null };
+    stripUnsupportedParams("openai", "gpt-6-luna", body);
+    // The null key is left where the client put it; nothing is invented under the new name.
+    expect(body.max_tokens).toBeNull();
+    expect(body.max_completion_tokens).toBeUndefined();
+  });
 });

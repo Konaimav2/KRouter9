@@ -41,6 +41,6 @@ export function adjustMaxTokens(body, ceiling = DEFAULT_MAX_TOKENS) {
  * @returns {boolean} true when the request must carry max_completion_tokens
  */
 export function requiresMaxCompletionTokens(model) {
-  return /gpt-5|o[134]-/i.test(model);
+  return /gpt-5|gpt-6|o[134]-/i.test(model);
 }
 

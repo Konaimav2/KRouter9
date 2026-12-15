@@ -71,12 +71,12 @@ describe("anchorClaudeCache: a passthrough tool loop's final tool results", () =
     expect(markers(out)).toEqual(["system[0]", "tools[1]", "messages[3].1", "messages[4].1"]);
   });
 
-  it("re-anchors a client's full budget: same count, our slots", () => {
+  it("re-anchors a client's markers into our slots", () => {
     const body = loop();
     body.messages[0].content[0].cache_control = CC;
     body.messages[2].content[0].cache_control = CC;
     const out = anchorClaudeCache(body);
-    expect(markers(out).length).toBeGreaterThan(0);
-    expect(markers(out).length).toBeLessThanOrEqual(4);
+    // The client's two markers are dropped; the re-anchor places its own four.
+    expect(markers(out)).toEqual(["system[0]", "tools[1]", "messages[3].1", "messages[4].1"]);
   });
 });
