@@ -13,6 +13,37 @@ const origCreate = http.createServer.bind(http);
 const PEER_TOKEN = crypto.randomBytes(24).toString("hex");
 process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
 
+// h2c downgrade buffers the whole body in memory before the app handler runs.
+// Keep that buffer strictly bounded and time-boxed so an unauthenticated peer
+// cannot hold sockets open or OOM the process (the app's 25 MB guard runs too late).
+const H2C_MAX_BODY_BYTES = 1024 * 1024; // 1 MiB
+const H2C_BODY_TIMEOUT_MS = (() => {
+  const v = Number(process.env.H2C_BODY_TIMEOUT_MS);
+  return Number.isFinite(v) && v > 0 ? v : 10_000;
+})();
+
+function rejectH2c(socket, status, message) {
+  try {
+    socket.on("error", () => {});
+    if (!socket.destroyed) {
+      const body = JSON.stringify({ error: { message, type: "invalid_request_error" } });
+      const reason = http.STATUS_CODES[status] || "Error";
+      socket.end(
+        `HTTP/1.1 ${status} ${reason}\r\n` +
+        `Connection: close\r\n` +
+        `Content-Type: application/json\r\n` +
+        `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
+      );
+    }
+  } catch {
+    /* socket already gone */
+  }
+  const t = setTimeout(() => {
+    if (!socket.destroyed) socket.destroy();
+  }, 100);
+  if (typeof t.unref === "function") t.unref();
+}
+
 let backgroundRefreshStarted = false;
 
 function startBackgroundTokenRefreshFromCustomServer() {
@@ -84,14 +115,58 @@ http.createServer = (...args) => {
       return origEmit.call(this, event, ...eventArgs);
     }
 
-    const contentLength = Number(req.headers["content-length"] || 0);
-    if (!Number.isSafeInteger(contentLength) || contentLength < 0) {
-      socket.destroy();
+    if (req.headers["transfer-encoding"]) {
+      rejectH2c(socket, 400, "Chunked h2c upgrade body is not supported");
       return true;
     }
-    const chunks = [head];
-    let received = head.length;
+    const hasLengthHeader = req.headers["content-length"] !== undefined;
+    const contentLength = hasLengthHeader ? Number(req.headers["content-length"]) : 0;
+    if (!Number.isSafeInteger(contentLength) || contentLength < 0) {
+      rejectH2c(socket, 400, "Invalid Content-Length");
+      return true;
+    }
+    if (contentLength > H2C_MAX_BODY_BYTES) {
+      rejectH2c(socket, 413, `Request body too large: h2c downgrade limit is ${H2C_MAX_BODY_BYTES} bytes`);
+      return true;
+    }
+    const headBuf = Buffer.isBuffer(head) ? head : Buffer.alloc(0);
+    if (headBuf.length > contentLength || (!hasLengthHeader && headBuf.length > 0)) {
+      rejectH2c(socket, 400, "Unexpected h2c request body bytes");
+      return true;
+    }
+
+    delete req.headers.upgrade;
+    delete req.headers["http2-settings"];
+    req.headers.connection = "close";
+
+    const chunks = [];
+    let received = 0;
+    if (headBuf.length > 0) {
+      chunks.push(headBuf);
+      received = headBuf.length;
+    }
+    let settled = false;
+    let timer = null;
+
+    const cleanup = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      socket.off("data", onData);
+      socket.off("end", onEnd);
+      socket.off("error", onError);
+      socket.off("close", onClose);
+      socket.off("timeout", onTimeout);
+      socket.setTimeout(0);
+    };
+    const fail = (status, message) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectH2c(socket, status, message);
+    };
     const serve = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       // Replay the upgraded request through the existing HTTP/1.1 handler.
       const replay = new http.IncomingMessage(socket);
       Object.assign(replay, { method: req.method, url: req.url, headers: req.headers, complete: true });
@@ -106,20 +181,51 @@ http.createServer = (...args) => {
         socket.destroy();
       });
     };
-    if (received >= contentLength) serve();
-    else {
-      socket.on("data", function readBody(chunk) {
-        chunks.push(chunk);
-        received += chunk.length;
-        if (received < contentLength) return;
-        socket.off("data", readBody);
-        serve();
-      });
-      socket.resume();
+    const onData = (chunk) => {
+      if (settled) return;
+      if (received + chunk.length > contentLength) {
+        fail(400, "h2c request body exceeds Content-Length");
+        return;
+      }
+      if (received + chunk.length > H2C_MAX_BODY_BYTES) {
+        fail(413, `Request body too large: h2c downgrade limit is ${H2C_MAX_BODY_BYTES} bytes`);
+        return;
+      }
+      chunks.push(chunk);
+      received += chunk.length;
+      if (received >= contentLength) serve();
+    };
+    const onEnd = () => {
+      if (!settled) fail(400, "Incomplete h2c request body");
+    };
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.destroy();
+    };
+    const onClose = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+    };
+    const onTimeout = () => fail(408, "h2c request body timeout");
+
+    if (received >= contentLength) {
+      serve();
+      return true;
     }
-    delete req.headers.upgrade;
-    delete req.headers["http2-settings"];
-    req.headers.connection = "close";
+    socket.on("data", onData);
+    socket.on("end", onEnd);
+    socket.on("error", onError);
+    socket.on("close", onClose);
+    socket.on("timeout", onTimeout);
+    socket.setTimeout(H2C_BODY_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      if (!settled) fail(408, "h2c request body timeout");
+    }, H2C_BODY_TIMEOUT_MS);
+    if (typeof timer.unref === "function") timer.unref();
+    socket.resume();
     return true;
   };
   return server;
