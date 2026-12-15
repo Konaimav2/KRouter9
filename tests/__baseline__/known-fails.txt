@@ -116,3 +116,9 @@ tests/unit/windsurf-executor.test.js :: WindsurfExecutor class constructor wires
 tests/unit/xai-video-handler.test.js :: handleVideoCreate returns the serving connection id in x-9router-connection-id
 tests/unit/xai-video-handler.test.js :: handleVideoCreate rotates to the next account on 401 (auth errors cannot have created a job)
 tests/unit/cursor-models.test.js :: Cursor live model catalog fails open when the Cursor catalog request fails
+tests/unit/combo-semantic-commit.test.js :: actual combo handler semantic commit accepts tool-only split arguments without fallback or duplicate tool bytes
+tests/unit/opencode-free-status.test.js :: getOpencodeRetirement returns the migration hint for a retired free-lane model
+tests/unit/opencode-free-status.test.js :: getOpencodeRetirement normalizes the alias, vendor prefix and thinking suffix
+tests/unit/opencode-retired-free-models.test.js :: FR-8 retired OpenCode free models filters retired ids out of a stale upstream catalog
+tests/unit/playground-custom-source.test.js :: isComboShadowed (F04) flags prefixed combo tails
+tests/unit/xai-video-handler.test.js :: handleVideoCreate forwards the original raw JSON bytes when no rewrite is needed
