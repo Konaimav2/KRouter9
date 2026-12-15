@@ -34,6 +34,10 @@ function sanitize(headers) {
       out[k] = "<VER>";
       continue;
     }
+    // MiniMax Code mints a random session UUID and a machine-local timezone
+    // offset per header set — normalize both or the golden churns every run.
+    if (/^X-Mavis-Session-Id$/i.test(k)) { out[k] = "<UUID>"; continue; }
+    if (/^X-Mavis-Timezone-Offset$/i.test(k)) { out[k] = "<TZ>"; continue; }
     out[k] = typeof v === "string"
       ? v.replace(/Bearer .+/, "Bearer <TOK>")
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")
