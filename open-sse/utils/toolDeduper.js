@@ -30,20 +30,52 @@ function matches(name, pattern) {
   return pattern instanceof RegExp ? pattern.test(name) : false;
 }
 
-function dedupeTools(tools) {
+// "model(level)" is a 9router thinking override; strip before matching.
+function isDeepSeekModel(model) {
+  if (typeof model !== "string") return false;
+  return /^deepseek-/.test(model.replace(/\([^()]+\)\s*$/, "").trim());
+}
+
+/**
+ * @param {Array} tools - translated tools array
+ * @param {Object} [opts]
+ * @param {string|null} [opts.clientTool] - detected client ("claude" | "codex" | ...)
+ * @param {string|null} [opts.model] - model id, may carry a (level) thinking suffix
+ * @returns {{ tools: Array, stripped: Array<string> }}
+ */
+function dedupeTools(tools, opts = {}) {
   if (!Array.isArray(tools) || tools.length === 0) return { tools, stripped: [] };
   const names = tools.map(getToolName);
   const toStrip = new Set();
-  for (const rule of DEDUP_RULES) {
-    const hasTrigger = names.some((n) => rule.triggers.some((p) => matches(n, p)));
-    if (!hasTrigger) continue;
-    for (const n of names) {
-      if (rule.strip.some((p) => matches(n, p))) toStrip.add(n);
+  const toDrop = new Set(); // indices of duplicate same-name tools
+
+  // MCP-based built-in dedup: Claude clients only (existing behavior).
+  if (opts.clientTool === "claude") {
+    for (const rule of DEDUP_RULES) {
+      const hasTrigger = names.some((n) => rule.triggers.some((p) => matches(n, p)));
+      if (!hasTrigger) continue;
+      for (const n of names) {
+        if (rule.strip.some((p) => matches(n, p))) toStrip.add(n);
+      }
     }
   }
-  if (toStrip.size === 0) return { tools, stripped: [] };
-  const out = tools.filter((t) => !toStrip.has(getToolName(t)));
-  return { tools: out, stripped: Array.from(toStrip) };
+
+  // Exact-name dedup: DeepSeek upstream rejects duplicate tool names. Applies to every
+  // client/provider serving a deepseek-* model; non-DeepSeek models are untouched.
+  if (isDeepSeekModel(opts.model)) {
+    const seen = new Set();
+    for (let i = 0; i < tools.length; i++) {
+      const n = getToolName(tools[i]);
+      if (!n) continue;
+      if (seen.has(n)) toDrop.add(i);
+      else seen.add(n);
+    }
+  }
+
+  if (toStrip.size === 0 && toDrop.size === 0) return { tools, stripped: [] };
+  const out = tools.filter((t, i) => !toDrop.has(i) && !toStrip.has(getToolName(t)));
+  const stripped = Array.from(toDrop).map((i) => getToolName(tools[i])).concat(Array.from(toStrip));
+  return { tools: out, stripped };
 }
 
 export { dedupeTools };

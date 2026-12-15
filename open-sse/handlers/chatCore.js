@@ -32,7 +32,7 @@ import { getCapabilitiesForModel, withDeclaredCapabilities } from "../providers/
 import { getDeclaredModelCaps } from "../providers/declaredCaps.js";
 import { stripUnsupportedModalities } from "../translator/concerns/modality.js";
 import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
-import { defaultClaudeToolType } from "../translator/concerns/toolCall.js";
+import { defaultClaudeToolType, shouldDefaultClaudeToolType } from "../translator/concerns/toolCall.js";
 import { clientRequestedStreaming } from "./chatCore/streamMode.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { normalizeToolSchemasForProvider } from "../utils/toolSchemaCompatibility.js";
@@ -229,9 +229,10 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     stripContinuityFields(translatedBody);
   }
 
-  // Dedupe duplicate built-in tools when equivalent MCP tools are present (Claude clients only).
-  if (clientTool === "claude" && Array.isArray(translatedBody.tools)) {
-    const { tools: deduped, stripped } = dedupeTools(translatedBody.tools);
+  // Tool normalization: MCP-equivalent built-in dedup (Claude clients) + same-name
+  // dedup for DeepSeek models (upstream rejects duplicate tool names).
+  if (Array.isArray(translatedBody.tools)) {
+    const { tools: deduped, stripped } = dedupeTools(translatedBody.tools, { clientTool, model });
     if (stripped.length > 0) {
       translatedBody.tools = deduped;
       log?.debug?.("TOOLDEDUP", `stripped ${stripped.length}: ${stripped.slice(0, 3).join(", ")}${stripped.length > 3 ? "..." : ""}`);
@@ -272,8 +273,9 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   }
 
   // Claude tool schema requires `type` to be explicitly set; strict gateways (e.g. MiniMax)
-  // reject legacy payloads that omit it with HTTP 400. Default to "custom" when missing.
-  if (finalFormat === "claude" && Array.isArray(translatedBody.tools)) {
+  // reject legacy payloads that omit it with HTTP 400. Only those gateways declare the quirk:
+  // applying the default globally breaks DeepSeek's Anthropic-compatible endpoint (#3905).
+  if (shouldDefaultClaudeToolType(provider, finalFormat, translatedBody.tools, PROVIDERS)) {
     translatedBody.tools = defaultClaudeToolType(translatedBody.tools);
   }
 

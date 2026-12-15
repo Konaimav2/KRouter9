@@ -1,5 +1,7 @@
 // Tool call helper functions for translator
 
+import { FORMATS } from "../formats.js";
+
 // Anthropic tool_use.id must match: ^[a-zA-Z0-9_-]+$
 const TOOL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
@@ -165,3 +167,14 @@ export function defaultClaudeToolType(tools) {
   return tools.map(tool => tool?.type ? tool : { ...tool, type: "custom" });
 }
 
+// Whether Claude-format tools need explicit `type` defaulting before dispatch.
+// Only gateways declaring the requireClaudeToolType quirk (MiniMax) reject typeless tools;
+// applying the default globally breaks endpoints that only accept the legacy shape —
+// DeepSeek's Anthropic-compatible endpoint answers 400 "unknown variant `custom`" (#3905).
+export function shouldDefaultClaudeToolType(provider, finalFormat, tools, PROVIDERS) {
+  return (
+    finalFormat === FORMATS.CLAUDE
+    && Array.isArray(tools)
+    && PROVIDERS?.[provider]?.quirks?.requireClaudeToolType === true
+  );
+}

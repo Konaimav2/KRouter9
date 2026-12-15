@@ -3,6 +3,38 @@ import { describe, it, expect } from "vitest";
 import { stripUnsupportedParams } from "../../open-sse/translator/concerns/paramSupport.js";
 
 describe("stripUnsupportedParams", () => {
+  it("drops replayed reasoning fields from assistant messages for strict providers", () => {
+    const makeBody = () => ({
+      messages: [
+        { role: "user", content: "hi" },
+        {
+          role: "assistant",
+          content: "hello",
+          reasoning_content: "thinking...",
+          reasoning: "thinking...",
+          reasoning_details: [{ text: "thinking..." }],
+          tool_calls: [{ id: "c1", type: "function", function: { name: "f", arguments: "{}" } }],
+        },
+        { role: "user", content: "again", reasoning_content: "user-side field stays" },
+      ],
+    });
+
+    for (const [provider, model] of [
+      ["groq", "openai/gpt-oss-120b"],
+      ["mistral", "codestral-latest"],
+      ["cerebras", "gpt-oss-120b"],
+    ]) {
+      const body = makeBody();
+      stripUnsupportedParams(provider, model, body);
+      expect(body.messages[1].reasoning_content).toBeUndefined();
+      expect(body.messages[1].reasoning).toBeUndefined();
+      expect(body.messages[1].reasoning_details).toBeUndefined();
+      expect(body.messages[1].tool_calls).toHaveLength(1);
+      expect(body.messages[2].reasoning_content).toBe("user-side field stays");
+    }
+  });
+
+
   it("flattens Cloudflare AI OpenAI content-part arrays", () => {
     const body = {
       messages: [
