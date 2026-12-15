@@ -75,6 +75,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   // Detect if running on localhost (client-side only)
   useEffect(() => {
     if (typeof window !== "undefined") {
+      // Client-only host detection after mount: server render has no window.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsLocalhost(
         window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
       );
@@ -304,6 +306,15 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         setStep("waiting");
 
         const deviceCodeUrl = new URL(`/api/oauth/${provider}/device-code`, window.location.origin);
+        if (provider === "commandcode") {
+          const host = window.location.hostname;
+          const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+          if (!loopback) {
+            // The studio only posts its key to a loopback callback; this is the
+            // operator-machine relay started from the command shown in the modal.
+            deviceCodeUrl.searchParams.set("callback", "http://127.0.0.1:5959/api/oauth/commandcode/callback");
+          }
+        }
         if (provider === "kiro" && idcConfig?.startUrl) {
           deviceCodeUrl.searchParams.set("start_url", idcConfig.startUrl);
           if (idcConfig.region) {
@@ -754,6 +765,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const isXaiProvider = provider === "xai";
   const isKimchiProvider = provider === "kimchi";
   const deviceLoginUrl = deviceData?.verification_uri_complete || deviceData?.verification_uri || "";
+  const commandCodeHost = typeof window !== "undefined" ? window.location.hostname : "";
+  const commandCodeLoopback = commandCodeHost === "localhost" || commandCodeHost === "127.0.0.1" || commandCodeHost === "[::1]" || commandCodeHost === "::1";
+  const commandCodeRelayCommand = provider === "commandcode" && typeof window !== "undefined" && !commandCodeLoopback
+    ? `curl -fsSL ${window.location.origin}/api/oauth/commandcode/relay.mjs | node --input-type=module - ${window.location.origin}`
+    : null;
   const modalTitle = isXaiProvider ? "Connect Grok Build OAuth" : `Connect ${providerInfo.name}`;
   const manualPlaceholder = isXaiProvider
     ? "http://127.0.0.1:56121/callback?code=... or copied code"
@@ -932,18 +948,30 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                   </Button>
                 </div>
               </div>
-              <div className="bg-primary/10 p-4 rounded-lg">
-                <p className="text-xs text-text-muted mb-1">Your Code</p>
-                <div className="flex items-center justify-center gap-2">
-                  <p className="text-2xl font-mono font-bold text-primary">{deviceData.user_code}</p>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={copied === "user_code" ? "check" : "content_copy"}
-                    onClick={() => copy(deviceData.user_code, "user_code")}
-                  />
+              {deviceData.user_code && (
+                <div className="bg-primary/10 p-4 rounded-lg">
+                  <p className="text-xs text-text-muted mb-1">Your Code</p>
+                  <div className="flex items-center justify-center gap-2">
+                    <p className="text-2xl font-mono font-bold text-primary">{deviceData.user_code}</p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={copied === "user_code" ? "check" : "content_copy"}
+                      onClick={() => copy(deviceData.user_code, "user_code")}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
+              {commandCodeRelayCommand && (
+                <div className="mb-4 rounded-lg border border-border bg-surface-2 p-3 text-left">
+                  <p className="text-xs text-text-muted mb-2">
+                    Command Code only hands the key to your own machine. Run this relay first, leave it open, then finish the sign-in:
+                  </p>
+                  <code className="block break-all rounded border border-border bg-surface p-2 font-mono text-xs">
+                    {commandCodeRelayCommand}
+                  </code>
+                </div>
+              )}
             </div>
             {polling && (
               <div className="flex items-center justify-center gap-2 text-sm text-text-muted">
