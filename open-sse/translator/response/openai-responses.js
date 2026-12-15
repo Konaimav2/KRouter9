@@ -150,7 +150,11 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
     // can fill it — but only on the direct route; as a pivot's second hop the
     // terminal null chunk is dropped and flushEvents never runs.
     const flushReachesUs = state.targetFormat === FORMATS.OPENAI;
-    if (state.responsesUsage || !flushReachesUs) sendCompleted(state, emit);
+    // A usage chunk with 0 output tokens is a placeholder some upstreams send before the
+    // real trailer (judge M1): completing on it freezes output_tokens at 0. Defer, and
+    // let the trailer (or the [DONE] flush) fill the final numbers.
+    const usageIsFinal = state.responsesUsage && state.responsesUsage.output_tokens > 0;
+    if (usageIsFinal || !flushReachesUs) sendCompleted(state, emit);
     else state.completionPending = true;
   }
 
