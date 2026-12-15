@@ -1136,6 +1136,11 @@
     "clientId": "mcode-public",
     "tokenUrl": "https://account.minimax.io/oauth2/token"
   },
+  "runcrate": {
+    "baseUrl": "https://api.runcrate.ai/v1/chat/completions",
+    "validateUrl": "https://www.runcrate.ai/api/v1/billing/balance",
+    "format": "openai"
+  },
   "opencode-zen": {
     "baseUrl": "https://opencode.ai/zen/v1/chat/completions",
     "headers": {},
