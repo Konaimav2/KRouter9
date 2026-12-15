@@ -204,7 +204,7 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
           const args = tryParseJSON(tc.function?.arguments || "{}");
           const { rawId, thoughtSignature } = splitToolCallId(tc.id);
           // Signature precedence: embedded-in-id (Zen) > session store cache (upstream c08efdb) > first-call fallback
-          const cachedSig = rawId ? getGeminiThoughtSignatureSync(rawId, sessionId) : null;
+          const cachedSig = rawId ? getGeminiThoughtSignatureSync(rawId, sessionId, model) : null;
           const callSig = thoughtSignature || cachedSig || (!firstFunctionCallSeen ? signature : undefined);
           firstFunctionCallSeen = true;
 
@@ -444,7 +444,7 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
           if (block.type === CLAUDE_BLOCK.TEXT) {
             parts.push({ text: block.text });
           } else if (block.type === CLAUDE_BLOCK.TOOL_USE) {
-            const cachedSig = block.id ? getGeminiThoughtSignatureSync(block.id, credentials?._clientSessionId) : null;
+            const cachedSig = block.id ? getGeminiThoughtSignatureSync(block.id, credentials?._clientSessionId, model) : null;
             const callSig = cachedSig || (!firstToolUseSeen ? signature : undefined);
             firstToolUseSeen = true;
 

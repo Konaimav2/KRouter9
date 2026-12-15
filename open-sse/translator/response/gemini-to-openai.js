@@ -35,7 +35,7 @@ function emitFunctionCall(functionCall, state, signature = null) {
   // Server-side backup store (upstream c08efdb): request side reads the embedded sig
   // first (splitToolCallId), falls back to this store when the id was rewritten.
   if (thoughtSignature) {
-    storeGeminiThoughtSignature(toolCall.id, thoughtSignature, null);
+    storeGeminiThoughtSignature(toolCall.id, thoughtSignature, state.sessionId ?? null, state.model ?? null);
   }
   // Keep Gemini bookkeeping separate from the shared translator state.toolCalls map.
   // The downstream OpenAI→Claude translator uses state.toolCalls for Claude block
