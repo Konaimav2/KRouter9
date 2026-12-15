@@ -185,10 +185,17 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     // first delta), so a fixed 64 KB rejected every large agent request before any
     // content arrived. 2x request size, floor 64 KB, ceiling 4 MB keeps the guard
     // meaningful for a dead stream while accommodating the echo.
+    const sizedBody = finalBody ?? translatedBody ?? body ?? null;
     const requestBytes = (() => {
-      try { return JSON.stringify(finalBody ?? translatedBody ?? body ?? "")?.length || 0; } catch { return 0; }
+      if (sizedBody == null) return 0;
+      try { return JSON.stringify(sizedBody)?.length || 0; } catch { return 0; }
     })();
-    const probeMaxBytes = Math.min(4 * 1024 * 1024, Math.max(64 * 1024, requestBytes * 2));
+    // 4x the request: the Responses backend echoes instructions/tools in response.created
+    // and a real 233 KB agent request gets a ~1.2x echo before the first delta. requestBytes 0
+    // (no body handed to this layer) assumes 1 MB rather than the 64 KB floor.
+    const probeMaxBytes = requestBytes > 0
+      ? Math.min(8 * 1024 * 1024, Math.max(64 * 1024, requestBytes * 4))
+      : 1024 * 1024;
     const probeMaxChunks = Math.min(4096, Math.max(256, Math.ceil(probeMaxBytes / 512)));
     let timeoutTimer;
     try {
@@ -220,7 +227,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
         const { done, value } = await Promise.race([readPromise, timeout]);
         if (done) throw new Error("upstream stream ended before a usable event");
         byteCount += value.byteLength;
-        if (byteCount > probeMaxBytes) throw new Error("upstream precommit byte limit exceeded");
+        if (byteCount > probeMaxBytes) throw new Error(`upstream precommit byte limit exceeded (${byteCount}/${probeMaxBytes} bytes, request ${requestBytes})`);
         chunks.push(value);
         buffer += decoder.decode(value);
         // Ollama is NDJSON; every other normalized executor returns SSE events.

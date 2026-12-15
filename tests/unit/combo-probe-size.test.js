@@ -53,7 +53,7 @@ function streamWithEcho(echoBytes) {
   });
 }
 
-function options({ comboName, finalBody, stream }) {
+function options({ comboName, finalBody, stream, body = { model: "", stream: true, messages: [{ role: "user", content: "fixture" }] } }) {
   const model = `${provider}/size-probe`;
   const streamController = createStreamController({ provider, model, log });
   return {
@@ -62,7 +62,7 @@ function options({ comboName, finalBody, stream }) {
     model,
     sourceFormat: FORMATS.OPENAI,
     targetFormat: FORMATS.OPENAI_RESPONSES,
-    body: { model, stream: true, messages: [{ role: "user", content: "fixture" }] },
+    body,
     finalBody,
     stream: true,
     requestStartTime: Date.now(),
