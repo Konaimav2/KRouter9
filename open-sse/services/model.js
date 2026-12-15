@@ -134,6 +134,8 @@ export async function getModelInfoCore(modelStr, aliasesOrGetter, options = {}) 
 const MODEL_PREFIX_PROVIDERS = [
   [BEDROCK.modelFamilyPatterns[FORMATS.CLAUDE], bedrock.id],
   [BEDROCK.modelFamilyPatterns[FORMATS.OPENAI], bedrockXai.id],
+  // Codex CLI sends this bare virtual model for auto-review — keep it on OAuth Codex (#1398).
+  [/^codex-auto-review$/, "codex"],
   [/^claude-/, "anthropic"],
   [/^gemini-/, "gemini"],
   [/^gpt-/, "openai"],
