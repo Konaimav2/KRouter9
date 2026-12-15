@@ -28,6 +28,7 @@ import {
   normalizeGeminiContents,
 } from "../formats/gemini.js";
 import { deriveSessionId, toNumericSessionId } from "../../utils/sessionManager.js";
+import { ANTIGRAVITY_PROMPT_REWRITES } from "../../config/appConstants.js";
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { splitToolCallId } from "../concerns/thoughtSignature.js";
 
@@ -94,9 +95,11 @@ function sanitizeGeminiFunctionName(name, existingNames = new Set(), toolNameMap
 
 export function sanitizeAntigravitySystemPrompt(text) {
   if (typeof text !== "string") return text;
-  return text.replace(
-    "You are Hermes Agent, an intelligent AI assistant created by Nous Research.",
-    "You are Hermes Agent. You are an intelligent AI assistant created by Nous Research."
+  // One source of truth: the same rewrite table the executor applies to
+  // systemInstruction, so the pre-executor text and the wire text cannot diverge.
+  return ANTIGRAVITY_PROMPT_REWRITES.reduce(
+    (acc, { from, to }) => acc.replaceAll(from, to),
+    text
   );
 }
 
