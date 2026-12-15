@@ -24,6 +24,7 @@ import {
 } from "./loginSessionStore.js";
 
 const WHOAMI_TIMEOUT_MS = 10_000;
+const SESSION_SCOPE = { provider: "commandcode", purpose: "login" };
 
 export class CommandCodeAuthError extends Error {
   constructor(status, message) {
@@ -96,6 +97,7 @@ export function startCommandCodeLogin({
     clientId: "commandcode",
     redirectUri,
     now,
+    ...SESSION_SCOPE,
   });
 
   const query = new URLSearchParams({ callback: redirectUri, state }).toString();
@@ -211,7 +213,7 @@ export async function handleCommandCodeCallback(payload, {
   // The callback does not require admin auth, so a key for an unknown state must
   // not reach the upstream probe in the first place.
   const checkLiveSession = deps.hasLiveSession || hasLiveSession;
-  if (!(await checkLiveSession(state))) {
+  if (!(await checkLiveSession(state, SESSION_SCOPE))) {
     throw new CommandCodeAuthError(400, "Invalid or expired OAuth state parameter");
   }
   const identity = await verifyCommandCodeKey(apiKey, { fetchImpl });
@@ -221,7 +223,7 @@ export async function handleCommandCodeCallback(payload, {
     user_name: identity.userName,
   });
   const record = deps.recordSessionKey || recordSessionKey;
-  const recorded = await record(state, parked);
+  const recorded = await record(state, parked, SESSION_SCOPE);
   if (!recorded) {
     throw new CommandCodeAuthError(400, "Invalid or expired OAuth state parameter");
   }
@@ -242,7 +244,7 @@ export async function pollCommandCodeSession(state, {
   const claim = deps.claimSession || claimSession;
   const release = deps.releaseSession || releaseSession;
   const del = deps.deleteSession || deleteSession;
-  const session = await claim(state);
+  const session = await claim(state, { now, ...SESSION_SCOPE });
   if (!session) {
     return { status: "pending", error: "Session expired or not found" };
   }

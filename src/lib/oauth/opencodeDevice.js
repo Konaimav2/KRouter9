@@ -25,6 +25,7 @@ import {
 const DEVICE_REQUEST_TIMEOUT_MS = 30_000;
 const IDENTITY_REQUEST_TIMEOUT_MS = 10_000;
 const OPENCODE_IDENTITY_UA = "opencode/latest/2.0.15/cli";
+const SESSION_SCOPE = { provider: "opencode", purpose: "device" };
 
 export { OPENCODE_BASE_CONSOLE_URL, OPENCODE_CLIENT_ID };
 
@@ -143,6 +144,7 @@ export async function startOpenCodeDeviceFlow({
     deviceCode: challenge.device_code,
     clientId: OPENCODE_CLIENT_ID,
     now,
+    ...SESSION_SCOPE,
   });
   return {
     authorize_url: challenge.authorize_url,
@@ -342,7 +344,7 @@ export async function pollOpenCodeDeviceSession(state, {
   const claim = deps.claimSession || claimSession;
   const release = deps.releaseSession || releaseSession;
   const del = deps.deleteSession || deleteSession;
-  const session = await claim(state, now);
+  const session = await claim(state, { now, ...SESSION_SCOPE });
   if (!session) {
     throw new OpenCodeAuthError(400, "Session expired or not found");
   }
@@ -377,7 +379,7 @@ export async function pollOpenCodeProviderToken(state, {
   const claim = deps.claimSession || claimSession;
   const release = deps.releaseSession || releaseSession;
   const del = deps.deleteSession || deleteSession;
-  const session = await claim(state, now);
+  const session = await claim(state, { now, ...SESSION_SCOPE });
   if (!session) {
     return {
       ok: true,

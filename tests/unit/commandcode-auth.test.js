@@ -47,6 +47,7 @@ import {
   OAUTH_SESSION_TTL_MS,
   _resetLoginSessions,
   claimSession,
+  saveDeviceSession,
   saveSession,
 } from "../../src/lib/oauth/loginSessionStore.js";
 import { GET as loginGET } from "../../src/app/api/oauth/commandcode/login/route.js";
@@ -160,6 +161,8 @@ describe("POST /api/oauth/commandcode/callback", () => {
     saveSession({
       state: "expired-state",
       clientId: "commandcode",
+      provider: "commandcode",
+      purpose: "login",
       now: Date.now() - OAUTH_SESSION_TTL_MS - 5_000,
     });
     const fetcher = okWhoami();
@@ -173,9 +176,29 @@ describe("POST /api/oauth/commandcode/callback", () => {
     expect(store.createProviderConnection).not.toHaveBeenCalled();
   });
 
+  it("rejects a state minted by another provider's flow", async () => {
+    saveDeviceSession({
+      state: "opencode_foreign_state",
+      deviceCode: "dev",
+      provider: "opencode",
+      purpose: "device",
+      now: Date.now(),
+    });
+    const fetcher = okWhoami();
+    const response = await callbackPOST(new Request("http://localhost:3000/api/oauth/commandcode/callback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "opencode_foreign_state", apiKey: "fixture-key" }),
+    }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("state");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(store.createProviderConnection).not.toHaveBeenCalled();
+  });
+
   it("rejects an already-claimed session before any whoami probe", async () => {
     const { body: session } = await login();
-    expect(claimSession(session.state)).not.toBeNull();
+    expect(claimSession(session.state, { provider: "commandcode", purpose: "login" })).not.toBeNull();
     const fetcher = okWhoami();
     const response = await callbackPOST(new Request("http://localhost:3000/api/oauth/commandcode/callback", {
       method: "POST",
