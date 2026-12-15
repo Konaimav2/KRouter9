@@ -140,7 +140,7 @@ describe("CommandCode catalog — live models reach the dashboard", () => {
     expect(stub.calls).toHaveLength(1);
     expect(stub.calls[0].url).toBe(CATALOG_URL);
     expect(stub.calls[0].headers["x-command-code-version"]).toBeTruthy();
-    expect(stub.calls[0].headers["x-cli-environment"]).toBe("cli");
+    expect(stub.calls[0].headers["x-cli-surface"]).toBe("cli");
 
     expect(JSON.stringify(data)).not.toContain(conn.apiKey);
     expect(JSON.stringify(data)).not.toContain("user_live");
