@@ -36,10 +36,13 @@ describe("Claude → Claude streaming passthrough (OAuth tool cloak)", () => {
     expect(outText).toBe(textChunk);
   });
 
-  it("is a no-op when no cloak map is present", () => {
+  it("strips the cloak suffix when no cloak map is present", () => {
+    // W6 `3f3721101`: a map can be lost across a retry/reconnect while the model still
+    // answers with the cloaked name, so the literal suffix is stripped as a fallback
+    // instead of forwarding an unresolvable "<tool>_ide" to the client.
     const chunk = toolUseStart(CLOAKED);
     const [out] = translateResponse(FORMATS.CLAUDE, FORMATS.CLAUDE, chunk, {});
-    expect(out).toBe(chunk);
+    expect(out.content_block.name).toBe("run_code");
   });
 
   it("tolerates the null flush chunk", () => {
