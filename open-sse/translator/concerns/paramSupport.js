@@ -33,6 +33,8 @@ const STRIP_RULES = [
   // ("Use 'max_completion_tokens' instead"); older models still take `max_tokens`. Scope
   // by the repo's own model gate (formats/maxTokens.js) instead of the whole provider.
   { provider: "openai", match: (model) => requiresMaxCompletionTokens(model), renameParams: { max_tokens: "max_completion_tokens" } },
+  // OpenCode Go's DeepSeek relay rejects both structured-output response formats.
+  { provider: "opencode-go", match: /^deepseek/i, drop: ["response_format"] },
 ];
 
 // Test a rule's match (regex or predicate) against the model id.
