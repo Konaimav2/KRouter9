@@ -31,21 +31,7 @@ function parseProxyString(raw) {
     return null;
 }
 import { getSettings } from "@/lib/localDb.js";
-import { getCodeBuddyAccount, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, updateCodeBuddyJobResult, updateCodeBuddyJobStatus } from "@/lib/db/index.js";
-
-// KRouter9 local helpers (provider connection by email+provider)
-async function deleteProviderConnectionByEmailAndProvider(email, provider) {
-  const db = await getAdapter();
-  db.run("DELETE FROM providerConnections WHERE provider = ? AND email = ?", [provider, email]);
-}
-async function createProviderConnection(data) {
-  const db = await getAdapter();
-  const now = new Date().toISOString();
-  const id = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString("hex");
-  db.run("INSERT INTO providerConnections (id, provider, authType, name, email, data, isActive, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [id, data.provider || "codebuddy", data.authType || "apikey", data.name || email, data.email || "", JSON.stringify(data.data || {}), 1, now, now]);
-  return id;
-}
+import { getCodeBuddyAccount, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, updateCodeBuddyJobResult, updateCodeBuddyJobStatus, createProviderConnection, deleteProviderConnectionByEmailAndProvider } from "@/lib/db/index.js";
 
 export const dynamic = "force-dynamic";
 

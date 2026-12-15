@@ -12,7 +12,7 @@ export {
   getProviderConnections, getProviderConnectionById,
   getProviderConnectionCount, getProviderConnectionStats,
   createProviderConnection, updateProviderConnection,
-  deleteProviderConnection, deleteProviderConnectionsByProvider,
+  deleteProviderConnection, deleteProviderConnectionByEmailAndProvider, deleteProviderConnectionsByProvider,
   reorderProviderConnections, cleanupProviderConnections,
   timingSafeApiKeyEqual, findDuplicateApiKeyConnection, DuplicateApiKeyError,
 } from "./repos/connectionsRepo.js";

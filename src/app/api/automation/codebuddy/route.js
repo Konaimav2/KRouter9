@@ -40,21 +40,7 @@ import { getSettings, updateSettings } from "@/lib/localDb.js";
 import { getDataDir } from "@/lib/dataDir.js";
 import { getAmmailClientFromSettings } from "@/lib/automation/ammailClient.js";
 import { isMaskedSecret, maskSecretValue } from "@/lib/secretMask.js";
-import {listCodeBuddyAccounts, getCodeBuddyAccount, insertCodeBuddyAccount, bulkDeleteCodeBuddyAccounts, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, getCodeBuddyJob, updateCodeBuddyJobStatus, updateCodeBuddyJobResult, maskGatewayKey} from "@/lib/db/index.js";
-
-// KRouter9 local helpers (provider connection by email+provider)
-async function deleteProviderConnectionByEmailAndProvider(email, provider) {
-  const db = await getAdapter();
-  db.run("DELETE FROM providerConnections WHERE provider = ? AND email = ?", [provider, email]);
-}
-async function createProviderConnection(data) {
-  const db = await getAdapter();
-  const now = new Date().toISOString();
-  const id = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString("hex");
-  db.run("INSERT INTO providerConnections (id, provider, authType, name, email, data, isActive, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [id, data.provider || "codebuddy", data.authType || "apikey", data.name || email, data.email || "", JSON.stringify(data.data || {}), 1, now, now]);
-  return id;
-}
+import {listCodeBuddyAccounts, getCodeBuddyAccount, insertCodeBuddyAccount, bulkDeleteCodeBuddyAccounts, deleteCodeBuddyAccount, markCodeBuddyRunning, markCodeBuddySuccess, markCodeBuddyError, markCanvaEnrolled, createCodeBuddyJob, getCodeBuddyJob, updateCodeBuddyJobStatus, updateCodeBuddyJobResult, maskGatewayKey, createProviderConnection, deleteProviderConnectionByEmailAndProvider} from "@/lib/db/index.js";
 
 // ── Human-like alias generator (ported from leoapi-main/app/store.py) ──
 const _HUMAN_FIRST_NAMES = [

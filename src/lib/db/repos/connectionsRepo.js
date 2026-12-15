@@ -6,9 +6,10 @@ import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 const OPTIONAL_FIELDS = [
   "displayName", "email", "globalPriority", "defaultModel",
   "accessToken", "refreshToken", "expiresAt", "tokenType",
-  "scope", "projectId", "apiKey", "testStatus",
+  "scope", "projectId", "apiKey", "cookie", "testStatus",
   "lastTested", "lastError", "lastErrorAt", "rateLimitedUntil", "expiresIn", "errorCode",
   "consecutiveUseCount", "idToken", "lastRefreshAt",
+  "last_balance", "cached_jwt", "jwt_expires_at",
 ];
 
 const MODEL_LOCK_PREFIX = "modelLock_";
@@ -330,6 +331,24 @@ export async function deleteProviderConnection(id) {
     ok = true;
   });
   return ok;
+}
+
+export async function deleteProviderConnectionByEmailAndProvider(email, provider) {
+  if (!email || !provider) return 0;
+  const db = await getAdapter();
+  let deleted = 0;
+  db.transaction(() => {
+    const rows = db.all(
+      `SELECT id FROM providerConnections WHERE provider = ? AND email = ?`,
+      [provider, email]
+    );
+    for (const row of rows) {
+      db.run(`DELETE FROM providerConnections WHERE id = ?`, [row.id]);
+    }
+    if (rows.length > 0) reorderInTx(db, provider);
+    deleted = rows.length;
+  });
+  return deleted;
 }
 
 export async function deleteProviderConnectionsByProvider(providerId) {

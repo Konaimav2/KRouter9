@@ -7,6 +7,7 @@ export {
   createProviderConnection,
   updateProviderConnection,
   deleteProviderConnection,
+  deleteProviderConnectionByEmailAndProvider,
   timingSafeApiKeyEqual, findDuplicateApiKeyConnection, DuplicateApiKeyError,
   getProviderNodes,
   getProviderNodeById,
