@@ -117,7 +117,13 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     const sanitizedTitle = (titleMatch?.[1] || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
     const shortMsg = sanitizedTitle
       || (bodyText.length < 200 ? bodyText.replace(/<[^>]*>/g, '').trim().slice(0, 160) : `Upstream returned non-SSE response (${upstreamContentType})`);
-    const status = providerResponse.status || 502;
+    // Preserve a real upstream error status (4xx/5xx); a non-SSE HTML body
+    // served with 2xx is still an upstream failure and maps to 502.
+    const upstreamStatus = Number(providerResponse.status);
+    const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
+      ? upstreamStatus
+      : 502;
+    const failureMessage = `[${provider}/${model}] upstream non-SSE (${upstreamContentType || "unknown"}): ${shortMsg}`;
     if (log?.errorLine) log.errorLine(reqTag, "✗", `BLOCKED ${status} · ${provider}/${model} · non-SSE (${upstreamContentType})\n    ${shortMsg}`);
     else console.warn(`[STREAM] ${provider} | ${model} | blocked pipe: ${shortMsg} [${status}]`);
     streamController?.handleError?.(new Error(`upstream non-SSE: ${status}`));
@@ -136,7 +142,12 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     }
     return {
       success: false,
-      response: new Response(JSON.stringify({ error: { message: `[${status}]: ${shortMsg}` } }), {
+      // Same failure-result contract as the precommit failure path: the account
+      // loop needs the real status + message for cooldown classification and
+      // the final/combo error response.
+      status,
+      error: failureMessage,
+      response: new Response(JSON.stringify({ error: { message: failureMessage } }), {
         status,
         headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
       }),
