@@ -1,15 +1,26 @@
-// Codex (ChatGPT Plus/Pro) image generation via Responses API + SSE
+// Codex (ChatGPT Plus/Pro) image generation via Responses API + SSE.
 import { randomUUID } from "node:crypto";
 import { nowSec } from "./_base.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { CODEX_CLI_VERSION, CODEX_USER_AGENT } from "../../config/codexIdentity.js";
 
 const CODEX_RESPONSES_URL = PROVIDERS["codex"].baseUrl;
+const CODEX_IMAGES_GENERATIONS_URL = CODEX_RESPONSES_URL.replace(/\/responses$/, "/images/generations");
+const CODEX_IMAGES_EDITS_URL = CODEX_IMAGES_GENERATIONS_URL.replace(/\/generations$/, "/edits");
 const CODEX_ORIGINATOR = "codex_cli_rs";
 const CODEX_MODEL_SUFFIX = "-image";
 const CODEX_REF_DETAIL = "high";
 const CODEX_IMAGES_FALLBACK_MAIN_MODEL = "gpt-5.6-terra";
 const CODEX_MODEL_UNSUPPORTED_RE = /model is not supported when using Codex/i;
+const CODEX_TOOL_IMAGE_MODELS = new Set([
+  "gpt-image-1.5",
+  "gpt-image-2",
+  "gpt-image-2.5",
+  "gpt-image-2.5-flare",
+  "gpt-image-2.5-sunburst",
+  "gpt-image-2.6-flare",
+  "gpt-image-2.6-sunburst",
+]);
 
 function decodeAccountId(idToken) {
   try {
@@ -32,6 +43,47 @@ function toDataUrl(input) {
   if (!input || typeof input !== "string") return null;
   if (/^data:image\//i.test(input) || /^https?:\/\//i.test(input)) return input;
   return `data:image/png;base64,${input}`;
+}
+
+function hasImageRefs(body) {
+  return Boolean(body?.image || (Array.isArray(body?.images) && body.images.length > 0));
+}
+
+function hasNativeOutputControls(model, body = {}) {
+  return CODEX_TOOL_IMAGE_MODELS.has(model)
+    && (body.n == null || body.n === 1)
+    && (!body.size || body.size === "auto")
+    && (!body.output_format || body.output_format.toLowerCase() === "png")
+    && (!body.background || ["auto", "opaque"].includes(body.background))
+    && (!body.quality || ["auto", "low", "medium", "high"].includes(body.quality))
+    && body.output_compression == null;
+}
+
+function shouldUseNativeEdit(model, body = {}) {
+  return hasImageRefs(body) && hasNativeOutputControls(model, body);
+}
+
+function collectImageRefs(body) {
+  const refs = [];
+  if (Array.isArray(body.images)) body.images.forEach((image) => {
+    const url = toDataUrl(image);
+    if (url) refs.push(url);
+  });
+  const single = toDataUrl(body.image);
+  if (single) refs.push(single);
+  return refs;
+}
+
+function buildNativeEditBody(model, body) {
+  return {
+    model,
+    prompt: body.prompt,
+    images: collectImageRefs(body).map((image_url) => ({ image_url })),
+    n: 1,
+    size: "auto",
+    quality: body.quality || "auto",
+    background: body.background || "auto",
+  };
 }
 
 function buildContent(prompt, refs, detail = CODEX_REF_DETAIL) {
@@ -185,13 +237,27 @@ function buildSseResponse(providerResponse, log, onSuccess) {
   });
 }
 
+function nativeImageSseResponse(result) {
+  return new Response(`event: done\ndata: ${JSON.stringify(result)}\n\n`, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      "Access-Control-Allow-Origin": "*",
+    },
+  });
+}
+
 export default {
   stream: true,
-  buildUrl: () => CODEX_RESPONSES_URL,
-  buildHeaders: (creds) => {
+  buildUrl: (model, creds, body) => shouldUseNativeEdit(model, body)
+    ? CODEX_IMAGES_EDITS_URL
+    : CODEX_RESPONSES_URL,
+  buildHeaders: (creds, requestBody) => {
     const accountId = creds?.providerSpecificData?.chatgptAccountId || decodeAccountId(creds?.idToken);
     return {
-      "accept": "text/event-stream, application/json",
+      "accept": requestBody?.prompt && !requestBody?.input
+        ? "application/json"
+        : "text/event-stream, application/json",
       "authorization": `Bearer ${creds?.accessToken || ""}`,
       "chatgpt-account-id": accountId || "",
       "content-type": "application/json",
@@ -203,10 +269,9 @@ export default {
     };
   },
   buildBody: (model, body) => {
-    const refs = [];
-    if (Array.isArray(body.images)) body.images.forEach((i) => { const u = toDataUrl(i); if (u) refs.push(u); });
-    const single = toDataUrl(body.image);
-    if (single) refs.push(single);
+    if (shouldUseNativeEdit(model, body)) return buildNativeEditBody(model, body);
+
+    const refs = collectImageRefs(body);
     const detail = body.image_detail || CODEX_REF_DETAIL;
     const imgTool = { type: "image_generation", output_format: (body.output_format || "png").toLowerCase() };
     if (body.size && body.size !== "") imgTool.size = body.size;
@@ -232,7 +297,26 @@ export default {
     return { ...requestBody, model: CODEX_IMAGES_FALLBACK_MAIN_MODEL };
   },
   // Custom: codex parses SSE → either pipe to client or collect b64
-  async parseResponse(response, { log, streamToClient, onRequestSuccess }) {
+  async parseResponse(response, { log, streamToClient, onRequestSuccess, requestBody }) {
+    if (requestBody?.prompt && !requestBody?.input) {
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new Error("Codex Images API returned invalid JSON.");
+      }
+      const data = Array.isArray(payload?.data) ? payload.data : [];
+      if (!data.some((item) => item?.b64_json || item?.url)) {
+        throw new Error(payload?.error?.message || "Codex Images API returned no image.");
+      }
+      const result = { created: payload.created || nowSec(), data };
+      if (streamToClient) {
+        if (onRequestSuccess) await onRequestSuccess();
+        return { sseResponse: nativeImageSseResponse(result) };
+      }
+      return result;
+    }
+
     if (streamToClient) {
       return { sseResponse: buildSseResponse(response, log, onRequestSuccess) };
     }
