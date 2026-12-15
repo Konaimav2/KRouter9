@@ -296,6 +296,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "grok-cli",
         "minimax-code",
         "minimax-code-global",
+        "opencode",
       ];
       if (deviceCodeProviders.includes(provider)) {
         setIsDeviceCode(true);

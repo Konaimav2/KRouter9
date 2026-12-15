@@ -216,6 +216,15 @@ export const NOUS_CONFIG = {
   inferenceBaseUrl: NOUS_INFERENCE_BASE_URL,
 };
 
+// OpenCode Console device flow (opencode.ai/console). The CLI client id is the
+// same one the Rust fork's OpenCode provider sign-in uses.
+export const OPENCODE_CONFIG = {
+  clientId: "opencode-cli",
+  baseConsoleUrl: "https://opencode.ai/console",
+  deviceCodeUrl: "https://opencode.ai/console/auth/device/code",
+  tokenUrl: "https://opencode.ai/console/auth/device/token",
+};
+
 // OAuth timeout (5 minutes)
 export const OAUTH_TIMEOUT = 300000;
 
@@ -246,4 +255,5 @@ export const PROVIDERS = {
   WINDSURF: "windsurf",
   ZED: "zed",
   NOUS: NOUS_PROVIDER_ID,
+  OPENCODE: "opencode",
 };

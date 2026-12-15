@@ -12,6 +12,9 @@ export default {
   },
   category: "free",
   noAuth: true,
+  // OpenCode Console device sign-in can be connected for authenticated routing;
+  // Bearer public remains the fallback when no connection exists.
+  hasOAuth: true,
   transport: {
     baseUrl: "https://opencode.ai",
     headers: {
