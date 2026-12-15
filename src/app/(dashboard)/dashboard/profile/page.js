@@ -822,21 +822,20 @@ export default function ProfilePage() {
     setDbStatus({ type: "", message: "" });
     try {
       const res = await fetch("/api/settings/database", {
-        headers: { "x-9r-password": password },
+        headers: { "x-9r-password": password, "Accept": "application/gzip, application/json" },
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Failed to export database");
       }
 
-      const payload = await res.json();
-      const content = JSON.stringify(payload, null, 2);
-      const blob = new Blob([content], { type: "application/json" });
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       const stamp = new Date().toISOString().replace(/[.:]/g, "-");
+      const isGzip = (res.headers.get("content-type") || blob.type || "").includes("gzip");
       anchor.href = url;
-      anchor.download = `krouter9-backup-${stamp}.json`;
+      anchor.download = `krouter9-backup-${stamp}.json${isGzip ? ".gz" : ""}`;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
@@ -867,7 +866,18 @@ export default function ProfilePage() {
     if (!file) return;
     setDbLoading(true);
     try {
-      const raw = await file.text();
+      const fileBuffer = await file.arrayBuffer();
+      const fileBytes = new Uint8Array(fileBuffer);
+      let raw;
+      if (fileBytes.length >= 2 && fileBytes[0] === 0x1f && fileBytes[1] === 0x8b) {
+        if (typeof DecompressionStream === "undefined") {
+          throw new Error("This browser cannot read gzip backups");
+        }
+        const stream = new Blob([fileBuffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+        raw = await new Response(stream).text();
+      } else {
+        raw = new TextDecoder().decode(fileBuffer);
+      }
       const payload = JSON.parse(raw);
 
       const res = await fetch("/api/settings/database", {
@@ -1100,7 +1110,7 @@ export default function ProfilePage() {
                 <input
                   ref={importFileRef}
                   type="file"
-                  accept="application/json,.json"
+                  accept="application/json,.json,application/gzip,.gz"
                   className="hidden"
                   onChange={handleImportDatabase}
                 />
