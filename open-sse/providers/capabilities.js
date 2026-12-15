@@ -259,6 +259,12 @@ export const PROVIDER_CAPABILITIES = {
     // its OpenAI-compatible endpoint expects reasoning_effort instead.
     "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
   },
+  // deepseek-v4.1-flash-free: the backend rejects requests above ~330k prompt
+  // tokens (issue #5097). Cap the published context window at 330000 so clients
+  // (VS Code Copilot etc.) compact correctly instead of hard-failing mid-session.
+  "opencode": {
+    "deepseek-v4.1-flash-free": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 330000, maxOutput: 128000 },
+  },
   "commandcode": {
     // The generic commandcode fallback gives every unlisted model 1M/384k, which happened
     // to fit haiku-5-5 by accident. Pin it to the catalog values: the provider's /models
