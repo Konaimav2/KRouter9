@@ -5,7 +5,7 @@ import { APP_CONFIG } from "./config.js";
 
 export const UA_PRESET_OPTIONS = [
   { value: "default", label: "Default (no override)" },
-  { value: "claude_code", label: "Claude Code", ua: "claude-cli/2.1.258 (external, sdk-cli)" },
+  { value: "claude_code", label: "Claude Code", ua: "claude-cli/2.1.322 (external, sdk-cli)" },
   { value: "codex_cli_rs", label: "OpenAI Codex CLI", ua: "codex_cli_rs/0.149.1" },
   { value: "copilot", label: "GitHub Copilot Chat", ua: "GitHubCopilotChat/0.63.0" },
   { value: "antigravity", label: "Antigravity IDE", ua: "antigravity/ide/2.11.0 darwin/arm64" },
