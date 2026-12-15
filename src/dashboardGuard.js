@@ -64,6 +64,9 @@ const ALWAYS_PROTECTED = [
   // playground: require a real dashboard session/CLI token regardless of
   // requireLogin so a login-disabled instance cannot be used as free inference.
   "/api/models/test",
+  // Batch provider test runs stored-credential probes and mutates testStatus /
+  // refreshed tokens in the DB. Same threat as the provider-scoped test routes.
+  "/api/providers/test-batch",
 ];
 
 // Dynamic always-protected routes (provider-scoped test routes also call the

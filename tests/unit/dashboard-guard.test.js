@@ -501,6 +501,7 @@ describe("dashboard playground is always authenticated (V2)", () => {
 describe("model/provider inference test routes are always authenticated (M3)", () => {
   const testPaths = [
     "/api/models/test",
+    "/api/providers/test-batch",
     "/api/providers/conn-1/test",
     "/api/providers/conn-1/test-models",
   ];
@@ -556,6 +557,7 @@ describe("model/provider inference test routes are always authenticated (M3)", (
   });
 
   it("matches only exact provider test route segments", () => {
+    expect(__test__.isAlwaysProtected("/api/providers/test-batch")).toBe(true);
     expect(__test__.isAlwaysProtected("/api/providers/conn-1/test")).toBe(true);
     expect(__test__.isAlwaysProtected("/api/providers/conn-1/test-models")).toBe(true);
     expect(__test__.isAlwaysProtected("/api/providers/conn-1/testimonials")).toBe(false);
