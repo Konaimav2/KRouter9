@@ -19,23 +19,23 @@ export default {
   },
   category: "apikey",
   transport: {
-    baseUrl: "https://opencode.ai/zen/go/v1/chat/completions",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1/chat/completions",
     headers: {},
     usage: {
-      url: "https://opencode.ai/zen/go/v1/usage",
+      url: "https://opencode.ai/inference/go/v1/usage",
     },
   },
   // Multi-endpoint: pick the transport matching the client sourceFormat to skip
   // translation. Guarded per-model by `supportedFormats` (see chatCore) because
   // opencode-go models differ in endpoint support.
   transports: [
-    { format: "openai", baseUrl: "https://opencode.ai/zen/go/v1/chat/completions", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
+    { format: "openai", baseUrl: "https://opencode.ai/inference/go/openai/v1/chat/completions", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
     // /messages uses adaptive thinking and output_config.effort for DeepSeek.
     // Its reasoning_effort extension requires a native Anthropic target.
-    { format: "claude", baseUrl: "https://opencode.ai/zen/go/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true }, thinkingFormat: "claude-adaptive" },
+    { format: "claude", baseUrl: "https://opencode.ai/inference/go/anthropic/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true }, thinkingFormat: "claude-adaptive" },
     // /responses rejects Chat-shaped thinking fields (reasoning_effort, thinking:{type}) with
     // 503; it accepts nested reasoning:{effort,summary}.
-    { format: "openai-responses", baseUrl: "https://opencode.ai/zen/go/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" }, thinkingFormat: "openai-responses" },
+    { format: "openai-responses", baseUrl: "https://opencode.ai/inference/go/openai/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" }, thinkingFormat: "openai-responses" },
   ],
   models: [
     { id: "glm-5.3-flash", name: "GLM 5.3 Flash (Vision)", supportedFormats: ["openai"] },
@@ -54,11 +54,11 @@ export default {
     { id: "qwen3.7-max", name: "Qwen 3.7 Max", supportedFormats: ["openai", "claude"] },
     { id: "qwen3.7-plus", name: "Qwen 3.7 Plus", supportedFormats: ["openai", "claude"] },
     { id: "qwen3.6-plus", name: "Qwen 3.6 Plus", supportedFormats: ["openai", "claude"] },
-    // Served by /zen/go/v1/messages only: /chat/completions answers
+    // Served by /inference/go/anthropic/v1/messages only: /chat/completions answers
     // "ModelProtocolUnsupported". Declaring targetFormat lets clients on the OpenAI
     // wire translate to Claude and land on the matched transport (chatCore guard).
     { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", targetFormat: "claude", supportedFormats: ["claude"] },
-    // Muse Spark is served by /zen/go/v1/responses only — responses-only entry forces
+    // Muse Spark is served by /inference/go/openai/v1/responses only — responses-only entry forces
     // chatCore past the sourceFormat-matched transports into translation (see chatCore guard).
     { id: "muse-spark-1.2-contributor", name: "Muse Spark 1.2 Contributor", targetFormat: "openai-responses", supportedFormats: ["openai-responses"] },
     { id: "muse-spark-1.3-contributor", name: "Muse Spark 1.3 Contributor", targetFormat: "openai-responses", supportedFormats: ["openai-responses"] },

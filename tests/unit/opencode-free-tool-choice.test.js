@@ -36,7 +36,7 @@ describe("OpenCode free v2 tool choice and keyed isolation", () => {
     expect(zen.buildUrl("muse-spark-1.3-contributor-free")).toBe("https://opencode.ai/zen/v1/responses");
     expect(zen.buildHeaders({ apiKey: "test-key" }, true, undefined, "deepseek-v4-pro").Authorization).toBe("Bearer test-key");
     const go = getExecutor("opencode-go");
-    expect(go.buildUrl("glm-5", true, 0, {})).toBe("https://opencode.ai/zen/go/v1/chat/completions");
+    expect(go.buildUrl("glm-5", true, 0, {})).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions");
     expect(go.buildHeaders({ apiKey: "test-go" }, true).Authorization).toBe("Bearer test-go");
   });
 });
