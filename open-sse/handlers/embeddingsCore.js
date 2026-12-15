@@ -1,5 +1,6 @@
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
 import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
+import { buildTimeoutSignal } from "../utils/fetchTimeout.js";
 import { getExecutor } from "../executors/index.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { getEmbeddingAdapter } from "./embeddingProviders/index.js";
@@ -15,6 +16,7 @@ export async function handleEmbeddingsCore({
   modelInfo,
   credentials,
   log,
+  signal,
   onCredentialsRefreshed,
   onRequestSuccess,
 }) {
@@ -61,13 +63,12 @@ export async function handleEmbeddingsCore({
 
   let providerResponse;
   try {
+    const fetchSignal = buildTimeoutSignal(FETCH_CONNECT_TIMEOUT_MS, signal);
     providerResponse = await fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
-      ...(typeof AbortSignal?.timeout === "function"
-        ? { signal: AbortSignal.timeout(FETCH_CONNECT_TIMEOUT_MS) }
-        : {}),
+      ...(fetchSignal ? { signal: fetchSignal } : {}),
     });
   } catch (error) {
     const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
@@ -96,10 +97,12 @@ export async function handleEmbeddingsCore({
       try {
         const retryHeaders = adapter.buildHeaders(credentials, ctx);
         const retryUrl = adapter.buildUrl(model, credentials, ctx);
+        const retrySignal = buildTimeoutSignal(FETCH_CONNECT_TIMEOUT_MS, signal);
         providerResponse = await fetch(retryUrl, {
           method: "POST",
           headers: retryHeaders,
           body: JSON.stringify(requestBody),
+          ...(retrySignal ? { signal: retrySignal } : {}),
         });
       } catch {
         log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`);

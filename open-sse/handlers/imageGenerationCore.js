@@ -1,5 +1,6 @@
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
-import { HTTP_STATUS } from "../config/runtimeConfig.js";
+import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
+import { buildTimeoutSignal } from "../utils/fetchTimeout.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { getExecutor } from "../executors/index.js";
 import { getImageAdapter } from "./imageProviders/index.js";
@@ -33,6 +34,7 @@ export async function handleImageGenerationCore({
   log,
   streamToClient = false,
   binaryOutput = false,
+  signal = null,
   onCredentialsRefreshed,
   onRequestSuccess,
 }) {
@@ -63,7 +65,7 @@ export async function handleImageGenerationCore({
         const first = finalBody.data?.[0];
         let b64 = first?.b64_json;
         if (!b64 && first?.url) {
-          try { b64 = await urlToBase64(first.url); } catch {}
+          try { b64 = await urlToBase64(first.url, signal ? { signal } : {}); } catch {}
         }
         if (b64) {
           const buf = Buffer.from(b64, "base64");
@@ -107,10 +109,12 @@ export async function handleImageGenerationCore({
 
   let providerResponse;
   try {
+    const reqSignal = buildTimeoutSignal(FETCH_CONNECT_TIMEOUT_MS, signal);
     providerResponse = await fetch(url, {
       method: "POST",
       headers,
       body: serializeRequestBody(requestBody),
+      ...(reqSignal ? { signal: reqSignal } : {}),
     });
   } catch (error) {
     const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
@@ -141,10 +145,12 @@ export async function handleImageGenerationCore({
         const retryBody = await adapter.buildBody(model, body);
         const retryHeaders = adapter.buildHeaders(credentials, retryBody, model, body);
         const retryUrl = adapter.buildUrl(model, credentials, body);
+        const retrySignal = buildTimeoutSignal(FETCH_CONNECT_TIMEOUT_MS, signal);
         providerResponse = await fetch(retryUrl, {
           method: "POST",
           headers: retryHeaders,
           body: serializeRequestBody(retryBody),
+          ...(retrySignal ? { signal: retrySignal } : {}),
         });
       } catch {
         log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`);
@@ -162,10 +168,12 @@ export async function handleImageGenerationCore({
       log?.warn?.("IMAGE", `${provider.toUpperCase()} | ${model} | retrying with fallback request`);
       try {
         const fallbackHeaders = adapter.buildHeaders(credentials, fallbackBody, model, body);
+        const fallbackSignal = buildTimeoutSignal(FETCH_CONNECT_TIMEOUT_MS, signal);
         providerResponse = await fetch(url, {
           method: "POST",
           headers: fallbackHeaders,
           body: serializeRequestBody(fallbackBody),
+          ...(fallbackSignal ? { signal: fallbackSignal } : {}),
         });
         requestBody = fallbackBody;
         headers = fallbackHeaders;
@@ -195,6 +203,7 @@ export async function handleImageGenerationCore({
         requestBody,
         model,
         body,
+        signal,
       });
       // Codex streaming case: returns an SSE Response directly
       if (parsed?.sseResponse) {
@@ -220,7 +229,7 @@ export async function handleImageGenerationCore({
     const first = finalBody.data?.[0];
     let b64 = first?.b64_json;
     if (!b64 && first?.url) {
-      try { b64 = await urlToBase64(first.url); } catch {}
+      try { b64 = await urlToBase64(first.url, signal ? { signal } : {}); } catch {}
     }
     if (b64) {
       const buf = Buffer.from(b64, "base64");

@@ -137,6 +137,7 @@ async function handleEmbeddingsInner(request, body, { settings, apiKey }) {
       modelInfo: { provider, model },
       credentials: refreshedCredentials,
       log,
+      signal: request?.signal,
       onCredentialsRefreshed: async (newCreds) => {
         await updateProviderCredentials(credentials.connectionId, {
           ...newCreds,
