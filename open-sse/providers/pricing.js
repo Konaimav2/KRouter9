@@ -74,6 +74,13 @@ export const MODEL_PRICING = {
   "o1-mini":                      { input: 3.00,  output: 12.00, cached: 1.50,  reasoning: 18.00,  cache_creation: 3.00  },
 
   // === Gemini ===
+  // Gemini 4 Hydrogen: flat $1.50 / $7.50 across the 1M window. Implicit caching only
+  // (95% off input -> $0.075); no explicit cache writes, so cache_creation bills as input.
+  "gemini-4-hydrogen":             { input: 1.50,  output: 7.50,  cached: 0.075, reasoning: 7.50,   cache_creation: 1.50 },
+  "gemini-4-hydrogen-xhigh":       { input: 1.50,  output: 7.50,  cached: 0.075, reasoning: 7.50,   cache_creation: 1.50 },
+  "gemini-4-hydrogen-high":        { input: 1.50,  output: 7.50,  cached: 0.075, reasoning: 7.50,   cache_creation: 1.50 },
+  "gemini-4-hydrogen-medium":      { input: 1.50,  output: 7.50,  cached: 0.075, reasoning: 7.50,   cache_creation: 1.50 },
+  "gemini-4-hydrogen-low":         { input: 1.50,  output: 7.50,  cached: 0.075, reasoning: 7.50,   cache_creation: 1.50 },
   "gemini-3.8-flash":              { input: 1.50,  output: 7.50,  cached: 0.15,  reasoning: 11.25,  cache_creation: 1.875 },
   "gemini-3.8-flash-high":         { input: 1.50,  output: 7.50,  cached: 0.15,  reasoning: 11.25,  cache_creation: 1.875 },
   "gemini-3.8-flash-medium":       { input: 1.50,  output: 7.50,  cached: 0.15,  reasoning: 11.25,  cache_creation: 1.875 },

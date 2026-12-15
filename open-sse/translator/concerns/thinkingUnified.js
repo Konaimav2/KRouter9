@@ -273,10 +273,14 @@ function normalizeOpenAILevel(level, supportedLevels) {
   return clampThinkingLevel(level, supportedLevels);
 }
 
-function toGeminiThinkingLevel(cfg) {
+function toGeminiThinkingLevel(cfg, supportedLevels) {
   const raw = cfg.mode === "auto" ? null : (toLevel(cfg) || null);
   if (!raw || raw === "auto") return null;
-  return effortToThinkingLevel(raw);
+  const level = raw === "ultra" ? "max" : raw;
+  // Models that serve "xhigh" natively (Gemini 4 Hydrogen) keep it, and max caps there
+  // instead of collapsing to "high" like the rest of the gemini-level family.
+  if ((level === "xhigh" || level === "max") && supportedLevels?.includes("xhigh")) return "xhigh";
+  return effortToThinkingLevel(level);
 }
 
 function toKimiReasoningEffort(cfg) {
@@ -293,6 +297,7 @@ const GEMINI_LEVEL_OUTPUT_FLOOR = {
   low: 8192,
   medium: 16384,
   high: 65535,
+  xhigh: 65535,
 };
 
 function geminiBudgetOutputFloor(budget) {
@@ -408,7 +413,7 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display, model = "",
     }
     case "gemini-level": {
       if (eff.mode === "auto") break; // pass through: omit level, provider decides
-      let level = none ? "minimal" : toGeminiThinkingLevel(eff);
+      let level = none ? "minimal" : toGeminiThinkingLevel(eff, supportedLevels);
       if (!level) break;
       const lowest = supportedLevels?.find(l => l !== "none");
       if (lowest && !supportedLevels.includes(level)) level = lowest;

@@ -43,6 +43,8 @@ const CLAUDE_NO_XHIGH = ["none", "low", "medium", "high", "max"];
 const PATTERN_THINKING = [
   { pattern: "*claude*4.6*", levels: CLAUDE_NO_XHIGH },
   { pattern: "*claude*4-6*", levels: CLAUDE_NO_XHIGH },
+  // Gemini 4 Hydrogen supports xhigh in addition to low/medium/high (no minimal/none).
+  { pattern: "*gemini-4-hydrogen*", levels: ["low", "medium", "high", "xhigh"] },
   { pattern: "*gemini-4*", levels: ["low", "medium", "high"] },
   { provider: "codex", pattern: "*gpt-6.1-sol*", levels: [...CODEX_GPT_5_6_LEVELS, "ultra"] },
   { provider: "codex", pattern: "*gpt-6-sol*", levels: [...CODEX_GPT_5_6_LEVELS, "ultra"] },
