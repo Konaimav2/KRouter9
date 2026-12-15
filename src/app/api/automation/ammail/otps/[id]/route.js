@@ -33,7 +33,8 @@ export async function POST(req, ctx) {
   try {
     const b = await req.json();
     if (b.action === "delete") {
-      getDb().prepare("DELETE FROM ammailOtps WHERE id = ?").run(params.id);
+      const db = await getDb();
+      db.run("DELETE FROM ammailOtps WHERE id = ?", [params.id]);
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });

@@ -94,7 +94,10 @@ export async function POST(req) {
     }
     if (action === "otps-delete-bulk") {
       const ids = Array.isArray(body.ids) ? body.ids : [];
-      if (ids.length) getDb().prepare(`DELETE FROM ammailOtps WHERE id IN (${ids.map(() => "?").join(",")})`).run(...ids);
+      if (ids.length) {
+        const db = await getDb();
+        db.run(`DELETE FROM ammailOtps WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
+      }
       return NextResponse.json({ ok: true, deleted: ids.length });
     }
     // auto-deploy / webhook-register / webhook-test need CF worker env — not ported (see docs)
