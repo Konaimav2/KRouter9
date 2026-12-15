@@ -49,6 +49,7 @@ const ALWAYS_PROTECTED = [
   "/api/oauth/cursor/auto-import",
   "/api/oauth/kiro/auto-import",
   "/api/oauth/commandcode/auto-import",
+  "/api/oauth/zed/auto-import",
   // Dashboard playground runs inference with the server's own provider
   // credentials and skips the end-user API-key requirement. It MUST require a
   // real dashboard session/CLI token even when requireLogin is disabled,
@@ -91,6 +92,7 @@ const LOCAL_ONLY_PATHS = [
   "/api/oauth/cursor/auto-import",
   "/api/oauth/kiro/auto-import",
   "/api/oauth/commandcode/auto-import",
+  "/api/oauth/zed/auto-import",
   "/api/auth/reset-password",
   "/api/headroom/start",
   "/api/headroom/stop",
