@@ -75,3 +75,33 @@ describe("/api/models — custom-model shadow dedupe", () => {
     expect(kept.caps.contextWindow).toBeGreaterThan(0);
   });
 });
+
+describe("/api/models — thinking_levels", () => {
+  it("publishes the picker's levels on registry rows", async () => {
+    vi.mocked(getCustomModels).mockResolvedValueOnce([]);
+    const models = await fetchModels();
+    const m = models.find((x) => x.fullModel === "claude/claude-opus-5-5") || models.find((x) => x.thinking_levels);
+    expect(m).toBeDefined();
+    expect(Array.isArray(m.thinking_levels)).toBe(true);
+    expect(m.thinking_levels.length).toBeGreaterThan(0);
+  });
+
+  it("omits the field for rows with no reasoning levels", async () => {
+    vi.mocked(getCustomModels).mockResolvedValueOnce([
+      { providerAlias: "totally-unknown", id: "no-reasoning-here", type: "llm", name: "x", caps: {} },
+    ]);
+    const models = await fetchModels();
+    const kept = models.find((x) => x.fullModel === "totally-unknown/no-reasoning-here");
+    expect(kept).toBeDefined();
+    expect(kept).not.toHaveProperty("thinking_levels");
+  });
+
+  it("resolves levels through the provider id for custom rows", async () => {
+    vi.mocked(getCustomModels).mockResolvedValueOnce([
+      { providerAlias: "cmc", id: "claude-haiku-5-5", type: "llm", name: "x", caps: {} },
+    ]);
+    const models = await fetchModels();
+    const kept = models.find((x) => x.fullModel === "cmc/claude-haiku-5-5");
+    expect(kept.thinking_levels).toEqual(["none", "low", "medium", "high", "xhigh", "max"]);
+  });
+});
