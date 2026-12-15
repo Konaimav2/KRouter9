@@ -43,12 +43,26 @@ function buildContent(prompt, refs, detail = CODEX_REF_DETAIL) {
   return content;
 }
 
+function extractStreamError(data) {
+  if (!data) return null;
+  if (typeof data === "string") return data;
+  if (data.error?.message) return data.error.message;
+  if (data.response?.error?.message) return data.response.error.message;
+  if (data.item?.error?.message) return data.item.error.message;
+  if (data.response?.status_details?.error?.message) return data.response.status_details.error.message;
+  if (typeof data.error === "string") return data.error;
+  if (typeof data.message === "string") return data.message;
+  return null;
+}
+
 // Parse Codex SSE stream → final base64 image. Optional callbacks for client streaming.
 async function parseStream(response, log, callbacks = {}) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let imageB64 = null;
+  let upstreamError = null;
+  let assistantText = "";
   let lastEvent = null;
   let bytesReceived = 0;
   let lastProgressLogMs = 0;
@@ -83,6 +97,17 @@ async function parseStream(response, log, callbacks = {}) {
         callbacks.onProgress({ stage: eventName, bytesReceived });
       }
 
+      if ((eventName === "error" || eventName === "response.failed") && dataStr) {
+        let data;
+        try { data = JSON.parse(dataStr); } catch {}
+        const error = data?.error || data?.response?.error || data;
+        const err = new Error(error?.message || `Codex upstream failed (${eventName})`);
+        for (const key of ["code", "type", "param"]) {
+          if (typeof error?.[key] === "string") err[key] = error[key];
+        }
+        throw err;
+      }
+
       if (eventName === "response.image_generation_call.partial_image" && dataStr) {
         try {
           const data = JSON.parse(dataStr);
@@ -92,18 +117,33 @@ async function parseStream(response, log, callbacks = {}) {
         } catch {}
       }
 
+      if (eventName === "response.output_text.delta" && dataStr) {
+        try {
+          assistantText += JSON.parse(dataStr)?.delta || "";
+        } catch {}
+      }
+
       if (eventName === "response.output_item.done" && dataStr) {
         try {
           const data = JSON.parse(dataStr);
           const item = data?.item;
-          if (item?.type === "image_generation_call" && item.result) {
-            imageB64 = item.result;
+          if (item?.type === "image_generation_call") {
+            if (item.result) imageB64 = item.result;
+            else upstreamError = extractStreamError(item) || upstreamError;
+          } else if (item?.type === "message") {
+            assistantText = item.content
+              ?.map((part) => (typeof part === "string" ? part : part?.text || part?.output_text))
+              .filter(Boolean)
+              .join(" ") || assistantText;
           }
         } catch {}
       }
     }
   }
-  return imageB64;
+  if (!imageB64 && !upstreamError && assistantText) {
+    upstreamError = `Codex returned text instead of an image: "${assistantText.trim().slice(0, 300)}"`;
+  }
+  return { imageB64, error: upstreamError };
 }
 
 // SSE Response that pipes codex progress + partial + done events to client
@@ -115,12 +155,12 @@ function buildSseResponse(providerResponse, log, onSuccess) {
         controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       };
       try {
-        const b64 = await parseStream(providerResponse, log, {
+        const { imageB64: b64, error: upstreamError } = await parseStream(providerResponse, log, {
           onProgress: (info) => send("progress", info),
           onPartialImage: (info) => send("partial_image", info),
         });
         if (!b64) {
-          send("error", { message: "Codex did not return an image. Account may not be entitled (Plus/Pro required)." });
+          send("error", { message: upstreamError || "Codex did not return an image. Account may not be entitled (Plus/Pro required)." });
         } else {
           if (onSuccess) await onSuccess();
           send("done", { created: nowSec(), data: [{ b64_json: b64 }] });
@@ -188,9 +228,9 @@ export default {
     if (streamToClient) {
       return { sseResponse: buildSseResponse(response, log, onRequestSuccess) };
     }
-    const b64 = await parseStream(response, log);
+    const { imageB64: b64, error: upstreamError } = await parseStream(response, log);
     if (!b64) {
-      throw new Error("Codex did not return an image. Account may not be entitled (Plus/Pro required).");
+      throw new Error(upstreamError || "Codex did not return an image. Account may not be entitled (Plus/Pro required).");
     }
     return { created: nowSec(), data: [{ b64_json: b64 }] };
   },
