@@ -77,6 +77,14 @@ export function selectAnthropicBeta(model = "", body = null) {
   return flags.join(",");
 }
 
+// Union of beta-flag lists (ours + the client's), deduped, order-stable. A client's
+// unknown flags must reach the upstream instead of being silently dropped, and the
+// pinned set must not be duplicated.
+export function mergeAnthropicBeta(...values) {
+  const flags = values.flatMap((v) => (typeof v === "string" ? v.split(",") : [])).map((f) => f.trim()).filter(Boolean);
+  return [...new Set(flags)].join(",");
+}
+
 // Shared baseUrls
 export const KIMI_CODING_BASE_URL = "https://api.kimi.com/coding/v1/messages";
 

@@ -14,6 +14,7 @@ import { getCachedSettings, getCombos } from "@/lib/localDb";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
+import { upstreamResponseHeaders } from "open-sse/utils/upstreamHeaders.js";
 import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
@@ -513,6 +514,9 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
   const excludeConnectionIds = new Set();
   let lastError = null;
   let lastStatus = null;
+  // Upstream rate-limit hints from the last failed attempt, replayed on the final
+  // gateway error so clients can honour the provider's retry-after.
+  let lastHeaders = null;
   const rotationStartedAt = Date.now();
   let rotationAttempts = 0;
 
@@ -528,7 +532,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
         deadlineMs: ACCOUNT_ROTATION_DEADLINE_MS,
       });
       saveRequestError({ provider, model, status, endpoint: clientRawRequest?.endpoint });
-      return errorResponse(status, lastError || "All accounts unavailable");
+      return errorResponse(status, lastError || "All accounts unavailable", lastHeaders);
     }
     rotationAttempts++;
 
@@ -551,7 +555,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
           : HTTP_STATUS.SERVICE_UNAVAILABLE;
         log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`, { status });
         saveRequestError({ provider, model, status, endpoint: clientRawRequest?.endpoint });
-        return unavailableResponse(status, `[${provider}/${model}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman);
+        return unavailableResponse(status, `[${provider}/${model}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman, lastHeaders);
       }
       if (excludeConnectionIds.size === 0) {
         log.warn("AUTH", `No active credentials for provider: ${provider}`);
@@ -560,7 +564,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
       }
       log.warn("CHAT", "No more accounts available", { provider });
       saveRequestError({ provider, model, status: lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, endpoint: clientRawRequest?.endpoint });
-      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable");
+      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable", lastHeaders);
     }
 
     // Account selection shown in the unified "▶" line (acc:...)
@@ -703,6 +707,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
       excludeConnectionIds.add(credentials.connectionId);
       lastError = result.error;
       lastStatus = result.status;
+      lastHeaders = upstreamResponseHeaders(result.response?.headers);
       continue;
     }
 

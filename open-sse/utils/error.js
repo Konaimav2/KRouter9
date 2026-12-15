@@ -27,12 +27,13 @@ export function buildErrorBody(statusCode, message) {
  * @param {string} message - Error message
  * @returns {Response} HTTP Response object
  */
-export function errorResponse(statusCode, message) {
+export function errorResponse(statusCode, message, extraHeaders = null) {
   return new Response(JSON.stringify(buildErrorBody(statusCode, message)), {
     status: statusCode,
     headers: {
       "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*"
+      "Access-Control-Allow-Origin": "*",
+      ...extraHeaders
     }
   });
 }
@@ -101,7 +102,7 @@ export async function parseUpstreamError(response, executor = null) {
  * @param {number} [resetsAtMs] - Optional precise cooldown expiry (ms epoch) for provider-specific quota errors
  * @returns {{ success: false, status: number, error: string, response: Response, resetsAtMs?: number }}
  */
-export function createErrorResult(statusCode, message, resetsAtMs) {
+export function createErrorResult(statusCode, message, resetsAtMs, extraHeaders = null) {
   // F7: error.message must never be empty/null — clients (e.g. OpenCode retry
   // banner) render it verbatim and show "<none>" otherwise.
   const safeMessage = (typeof message === "string" && message.trim())
@@ -112,7 +113,7 @@ export function createErrorResult(statusCode, message, resetsAtMs) {
     status: statusCode,
     error: safeMessage,
     resetsAtMs,
-    response: errorResponse(statusCode, safeMessage)
+    response: errorResponse(statusCode, safeMessage, extraHeaders)
   };
 }
 
@@ -124,7 +125,7 @@ export function createErrorResult(statusCode, message, resetsAtMs) {
  * @param {string} retryAfterHuman - Human-readable retry info e.g. "reset after 30s"
  * @returns {Response}
  */
-export function unavailableResponse(statusCode, message, retryAfter, retryAfterHuman) {
+export function unavailableResponse(statusCode, message, retryAfter, retryAfterHuman, extraHeaders = null) {
   const retryAfterSec = Math.max(Math.ceil((new Date(retryAfter).getTime() - Date.now()) / 1000), 1);
   const base = (typeof message === "string" && message.trim())
     ? message
@@ -135,8 +136,11 @@ export function unavailableResponse(statusCode, message, retryAfter, retryAfterH
     {
       status: statusCode,
       headers: {
+        ...extraHeaders,
         "Content-Type": "application/json",
-        "Retry-After": String(retryAfterSec)
+        // Intentionally mis-cased to prevent duplicate headers when the upstream's
+        // own retry-after (already lower-case) rides along in extraHeaders.
+        "retry-after": String(retryAfterSec)
       }
     }
   );
