@@ -1,16 +1,25 @@
 import { NextResponse } from "next/server";
-import { assertPublicUrl } from "@/shared/utils/ssrfGuard.js";
+import { assertPublicUrlResolved, fetchPublic } from "@/shared/utils/ssrfGuard.js";
 import { isLocalRequest } from "@/dashboardGuard";
 
-// Fetch with timeout wrapper
-const fetchWithTimeout = (url, options, timeout = 10000) => {
-  return Promise.race([
-    fetch(url, options),
-    new Promise((_, reject) => 
-      setTimeout(() => reject(new Error("Request timeout")), timeout)
-    )
-  ]);
+// Fetch with timeout wrapper. Remote callers go through fetchPublic so every
+// redirect hop is DNS-resolved and re-validated by the SSRF guard.
+const fetchWithTimeout = async (url, options, timeout = 10000, guarded = false) => {
+  let timer;
+  try {
+    return await Promise.race([
+      guarded ? fetchPublic(url, options) : fetch(url, options),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Request timeout")), timeout);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 };
+
+const isBlockedUrlError = (error) =>
+  String(error?.message || "").startsWith("Blocked URL");
 
 // Validate URL format
 const isValidUrl = (url) => {
@@ -66,10 +75,12 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
     }
 
-    // SSRF guard for remote callers; local host keeps self-hosted nodes (e.g. ollama-local)
-    if (!isLocalRequest(request)) {
+    // SSRF guard for remote callers; local host keeps self-hosted nodes (e.g. ollama-local).
+    // DNS resolution catches hostnames that merely resolve to loopback/private ranges.
+    const remoteCaller = !isLocalRequest(request);
+    if (remoteCaller) {
       try {
-        assertPublicUrl(baseUrl);
+        await assertPublicUrlResolved(baseUrl);
       } catch {
         return NextResponse.json({ error: "URL not allowed" }, { status: 400 });
       }
@@ -88,7 +99,7 @@ export async function POST(request) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({ model: modelId.trim(), input: "ping" })
-      });
+      }, 10000, remoteCaller);
       if (embedRes.ok) {
         const data = await embedRes.json().catch(() => null);
         const dims = Array.isArray(data?.data?.[0]?.embedding) ? data.data[0].embedding.length : null;
@@ -97,7 +108,8 @@ export async function POST(request) {
       if (embedRes.status === 401 || embedRes.status === 403) {
         return NextResponse.json({ valid: false, error: "API key unauthorized" });
       }
-      const errBody = await embedRes.text().catch(() => "");
+      // Remote responses stay generic — upstream error bodies can leak internal data.
+      const errBody = remoteCaller ? "" : await embedRes.text().catch(() => "");
       return NextResponse.json({
         valid: false,
         error: `Embeddings request failed (${embedRes.status})${errBody ? `: ${errBody.slice(0, 200)}` : ""}`,
@@ -120,7 +132,7 @@ export async function POST(request) {
           "anthropic-version": "2023-06-01",
           "Authorization": `Bearer ${apiKey}`
         }
-      });
+      }, 10000, remoteCaller);
 
       if (res.ok) return NextResponse.json({ valid: true });
 
@@ -144,7 +156,7 @@ export async function POST(request) {
             messages: [{ role: "user", content: "ping" }],
             max_tokens: 1
           })
-        });
+        }, 10000, remoteCaller);
         if (chatRes.ok) {
           return NextResponse.json({ valid: true, method: "chat" });
         }
@@ -162,7 +174,7 @@ export async function POST(request) {
     const modelsUrl = `${baseUrl.replace(/\/$/, "")}/models`;
     const res = await fetchWithTimeout(modelsUrl, {
       headers: { "Authorization": `Bearer ${apiKey}` },
-    });
+    }, 10000, remoteCaller);
 
     if (res.ok) return NextResponse.json({ valid: true });
 
@@ -184,7 +196,7 @@ export async function POST(request) {
           messages: [{ role: "user", content: "ping" }],
           max_tokens: 1
         })
-      });
+      }, 10000, remoteCaller);
       if (chatRes.ok) {
         return NextResponse.json({ valid: true, method: "chat" });
       }
@@ -197,6 +209,9 @@ export async function POST(request) {
 
     return NextResponse.json({ valid: false, error: getModelsErrorMessage(res.status) });
   } catch (error) {
+    if (isBlockedUrlError(error)) {
+      return NextResponse.json({ valid: false, error: "URL not allowed" }, { status: 400 });
+    }
     const errorMessage = getErrorMessage(error);
     console.error("Error validating provider node:", {
       message: error.message,
