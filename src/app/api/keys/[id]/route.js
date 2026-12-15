@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { deleteApiKey, getApiKeyById, updateApiKey, sanitizeApiKeyRow } from "@/lib/localDb";
+import { validateApiKeyUpdate } from "@/lib/db/repos/apiKeysRepo.js";
 import { hasValidDashboardSession, REVEAL_NO_STORE_HEADERS } from "@/lib/proxyRevealGuard.js";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { getClientIp } from "@/lib/auth/loginLimiter.js";
@@ -128,10 +129,34 @@ export async function PUT(request, { params }) {
       }
       updateData.modelPolicy = modelPolicy;
     }
-    if (allowedModels !== undefined) updateData.allowedModels = allowedModels;
-    if (blockedModels !== undefined) updateData.blockedModels = blockedModels;
+    if (allowedModels !== undefined) {
+      if (allowedModels !== null && !Array.isArray(allowedModels)) {
+        return NextResponse.json(
+          { error: "allowedModels must be an array of model-id strings or null" },
+          { status: 400, headers: REVEAL_NO_STORE_HEADERS }
+        );
+      }
+      updateData.allowedModels = allowedModels;
+    }
+    if (blockedModels !== undefined) {
+      if (blockedModels !== null && !Array.isArray(blockedModels)) {
+        return NextResponse.json(
+          { error: "blockedModels must be an array of model-id strings or null" },
+          { status: 400, headers: REVEAL_NO_STORE_HEADERS }
+        );
+      }
+      updateData.blockedModels = blockedModels;
+    }
     if (creditLimit !== undefined) updateData.creditLimit = creditLimit;
     if (quotaLimit !== undefined) updateData.quotaLimit = quotaLimit;
+
+    const validationError = validateApiKeyUpdate(updateData);
+    if (validationError) {
+      return NextResponse.json(
+        { error: validationError },
+        { status: 400, headers: REVEAL_NO_STORE_HEADERS }
+      );
+    }
 
     const updated = await updateApiKey(id, updateData);
 

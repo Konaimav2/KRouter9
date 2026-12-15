@@ -99,14 +99,63 @@ export async function createApiKey(name, machineId, expiresAt = null) {
 
 const MANAGEABLE_FIELDS = ["name", "machineId", "isActive", "rpmLimit", "tpmLimit", "modelPolicy", "allowedModels", "blockedModels", "creditLimit", "quotaLimit"];
 
-function normalizeModelList(v) {
-  if (v === null || v === undefined) return null;
-  if (Array.isArray(v)) return JSON.stringify(v);
-  if (typeof v === "string") return v;
+export const API_KEY_LIMIT_MAX = 1_000_000_000;
+export const API_KEY_MODEL_LIST_MAX = 500;
+export const API_KEY_MODEL_ID_MAX = 256;
+
+const LIMIT_FIELDS = ["rpmLimit", "tpmLimit", "creditLimit", "quotaLimit"];
+const MODEL_LIST_FIELDS = ["allowedModels", "blockedModels"];
+
+function isValidLimit(v) {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= API_KEY_LIMIT_MAX;
+}
+
+// Returns an error string when the patch violates the bounds; null when valid.
+export function validateApiKeyUpdate(data = {}) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return "Invalid update payload";
+  for (const field of LIMIT_FIELDS) {
+    if (data[field] !== undefined && !isValidLimit(data[field])) {
+      return `${field} must be a finite number between 0 and ${API_KEY_LIMIT_MAX}`;
+    }
+  }
+  for (const field of MODEL_LIST_FIELDS) {
+    if (data[field] === undefined) continue;
+    let list = data[field];
+    if (list === null) continue;
+    if (typeof list === "string") {
+      try {
+        list = JSON.parse(list);
+      } catch {
+        return `${field} must be an array of model-id strings`;
+      }
+    }
+    if (!Array.isArray(list)) return `${field} must be an array of model-id strings`;
+    if (list.length > API_KEY_MODEL_LIST_MAX) {
+      return `${field} has too many entries (max ${API_KEY_MODEL_LIST_MAX})`;
+    }
+    for (const item of list) {
+      if (typeof item !== "string") return `${field} entries must be strings`;
+      if (item.length > API_KEY_MODEL_ID_MAX) {
+        return `${field} entry too long (max ${API_KEY_MODEL_ID_MAX})`;
+      }
+      if (!item.trim()) return `${field} entries must be non-empty strings`;
+      if (/[\x00-\x1f\x7f]/.test(item)) return `${field} entries must not contain control characters`;
+    }
+  }
   return null;
 }
 
+function normalizeModelList(v) {
+  if (v === null || v === undefined) return null;
+  let list = v;
+  if (typeof list === "string") list = JSON.parse(list);
+  if (!Array.isArray(list)) return null;
+  return JSON.stringify(list.map((item) => item.trim()));
+}
+
 export async function updateApiKey(id, data) {
+  const validationError = validateApiKeyUpdate(data);
+  if (validationError) throw new Error(validationError);
   const db = await getAdapter();
   let result = null;
   db.transaction(() => {
@@ -121,10 +170,6 @@ export async function updateApiKey(id, data) {
     if (patch.modelPolicy !== undefined && !["off", "whitelist", "blacklist"].includes(patch.modelPolicy)) {
       patch.modelPolicy = "off";
     }
-    if (patch.rpmLimit !== undefined) patch.rpmLimit = Math.max(0, Number(patch.rpmLimit) || 0);
-    if (patch.tpmLimit !== undefined) patch.tpmLimit = Math.max(0, Number(patch.tpmLimit) || 0);
-    if (patch.creditLimit !== undefined) patch.creditLimit = Math.max(0, Number(patch.creditLimit) || 0);
-    if (patch.quotaLimit !== undefined) patch.quotaLimit = Math.max(0, Math.floor(Number(patch.quotaLimit) || 0));
     const merged = { ...rowToKey(row), ...patch };
     db.run(
       `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, rpmLimit = ?, tpmLimit = ?, modelPolicy = ?, allowedModels = ?, blockedModels = ?, creditLimit = ?, quotaLimit = ? WHERE id = ?`,
