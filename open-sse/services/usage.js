@@ -17,6 +17,7 @@ import { getKimiUsage } from "./usage/kimi.js";
 import { getDeepseekUsage } from "./usage/deepseek.js";
 import { getOpenCodeGoUsage } from "./usage/opencode-go.js";
 import { getGroqUsage } from "./usage/groq.js";
+import { getClinepassUsage } from "./usage/clinepass.js";
 import { getZedUsage } from "./usage/zed.js";
 import { getSyntheticUsage } from "./usage/synthetic.js";
 import { resolveQoderCredentials } from "./qoderModels.js";
@@ -66,6 +67,8 @@ const USAGE_HANDLERS = {
   synthetic: (c) => getSyntheticUsage(c.apiKey, c.proxyOptions),
   cursor: (c) => getCursorUsage(c.accessToken, c.providerSpecificData, c.proxyOptions),
   commandcode: (c) => getCommandCodeUsage(c.apiKey, c.proxyOptions),
+  // OAuth WorkOS JWT (workos: prefix) or plain ClinePass API key — same usage-limits URL.
+  clinepass: (c) => getClinepassUsage(c.accessToken, c.apiKey, c.proxyOptions),
 };
 
 // Qoder intl/CN share one usage path: PATs must be exchanged to a job token
