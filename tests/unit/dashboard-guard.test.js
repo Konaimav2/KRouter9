@@ -565,6 +565,88 @@ describe("model/provider inference test routes are always authenticated (M3)", (
   });
 });
 
+describe("spawn-capable routes are local-only (BH-APP-02)", () => {
+  const spawnPaths = [
+    "/api/headroom/restart",
+    "/api/headroom/extras",
+    "/api/pxpipe/install",
+    "/api/pxpipe/start",
+    "/api/pxpipe/restart",
+    "/api/automation/codebuddy/test-proxy",
+    "/api/automation/codebuddy/1",
+    "/api/automation/codebuddy",
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it.each(spawnPaths)("blocks remote %s with 403 even when requireLogin=false", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe("Local only: CLI token required");
+  });
+
+  it.each(spawnPaths)("blocks remote %s even with a valid dashboard JWT", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = request(pathname, { host: "router.example.com" });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+    expect(response.status).toBe(403);
+  });
+
+  it("keeps loopback access working when requireLogin=false", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    for (const pathname of ["/api/pxpipe/start", "/api/headroom/extras", "/api/automation/codebuddy/test-proxy"]) {
+      const response = await proxy(localRequest(pathname, {
+        host: "localhost:20128",
+        origin: "http://localhost:20128",
+      }));
+      expect(response, pathname).toBe(mocks.nextResponse);
+    }
+  });
+
+  it("still allows CLI token from a remote host", async () => {
+    const response = await proxy(request("/api/automation/codebuddy/1", {
+      host: "router.example.com",
+      "x-9r-cli-token": "cli-token",
+    }));
+    expect(response).toBe(mocks.nextResponse);
+  });
+});
+
+describe("signed ammail webhook is public at the dashboard guard (BH-APP-09)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true, ammail_webhook_secret: "whsec" });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it("lets an external signed webhook POST reach the route even when login is required", async () => {
+    const req = request("/api/automation/ammail/webhook", {
+      host: "router.example.com",
+      "x-tempmail-signature": "sha256=deadbeef",
+    });
+    const response = await proxy(req);
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("keeps sibling ammail management routes authenticated", async () => {
+    const response = await proxy(request("/api/automation/ammail", { host: "router.example.com" }));
+    expect(response.status).toBe(401);
+  });
+});
+
 describe("dashboard guard helpers", () => {
   it("extracts bearer API keys before x-api-key", () => {
     const apiRequest = request("/v1/chat/completions", {

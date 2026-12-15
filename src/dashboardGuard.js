@@ -38,6 +38,9 @@ const PUBLIC_API_PATHS = [
   // without a session cookie, and the relay script is fetched by `curl | node`.
   "/api/oauth/commandcode/callback",
   "/api/oauth/commandcode/relay.mjs",
+  // Signed ammail inbox webhook — external worker authenticates with the
+  // configured HMAC secret inside the route, not a dashboard cookie.
+  "/api/automation/ammail/webhook",
 ];
 
 // Public top-level prefixes (LLM API endpoints with their own API key auth).
@@ -121,6 +124,12 @@ const LOCAL_ONLY_PATHS = [
   "/api/headroom/start",
   "/api/headroom/stop",
   "/api/headroom/proxy",
+  "/api/headroom/restart",
+  "/api/headroom/extras",
+  // PXPIPE install/start/restart spawn package installs and host processes.
+  "/api/pxpipe/",
+  // CodeBuddy automation spawns Python browser processes (and test-proxy is spawnSync).
+  "/api/automation/codebuddy",
 ];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
