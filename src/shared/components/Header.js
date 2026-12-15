@@ -321,8 +321,8 @@ export default function Header() {
               {breadcrumbs.map((crumb, index) => {
                 const label = crumb.raw ? crumb.label : translate(crumb.label);
                 return (
-                  <div key={`${crumb.href || "current"}-${index}`} className={crumb.href ? "flex shrink-0 items-center gap-2" : "flex min-w-0 items-center gap-2"}>
-                    {index > 0 ? <span aria-hidden="true" className="text-[var(--color-text-subtle)]">/</span> : null}
+                  <div key={`${crumb.href || "current"}-${index}`} className={`items-center gap-1.5 sm:gap-2 min-w-0 ${index < breadcrumbs.length - 1 ? "hidden sm:flex shrink-0" : "flex flex-1"}`}>
+                    {index > 0 ? <span aria-hidden="true" className="hidden text-[var(--color-text-subtle)] sm:inline">/</span> : null}
                     {crumb.href ? <Link href={crumb.href} className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link> : <h1 className="min-w-0 truncate" title={label}>{label}</h1>}
                   </div>
                 );
