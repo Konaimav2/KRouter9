@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { PROVIDERS } from "open-sse/config/providers.js";
 import { resolveProviderAlias } from "open-sse/services/model.js";
+import { RESERVED_CUSTOM_HEADERS } from "open-sse/utils/customHeaders.js";
 
 export const dynamic = "force-dynamic";
 
@@ -10,22 +11,9 @@ const MAX_HEADERS = 20;
 const MAX_HEADER_VALUE_LENGTH = 8192;
 // RFC 7230 token subset: letters, digits, hyphen (no spaces, no unicode)
 const HEADER_NAME_RE = /^[A-Za-z0-9-]+$/;
-// Request-structure / auth headers a user override must never touch.
-// Keep in parity with the runtime sanitizer's RESERVED set in
-// open-sse/utils/customHeaders.js (API-key auth headers included).
-const BLOCKED_HEADERS = new Set([
-  "host",
-  "content-length",
-  "content-type",
-  "connection",
-  "transfer-encoding",
-  "authorization",
-  "cookie",
-  "set-cookie",
-  "x-api-key",
-  "api-key",
-  "x-goog-api-key",
-]);
+// Request-structure / auth headers a user override must never touch. Uses the
+// runtime sanitizer's shared RESERVED_CUSTOM_HEADERS set so the API boundary
+// and the dispatch-time sanitizer cannot diverge.
 
 /**
  * Validate + normalize an override payload. Returns { override } or { error }.
@@ -53,7 +41,7 @@ function normalizeOverride({ headers }) {
       if (value.length > MAX_HEADER_VALUE_LENGTH) {
         return { error: `Header ${name} value too long (max ${MAX_HEADER_VALUE_LENGTH})` };
       }
-      if (BLOCKED_HEADERS.has(name.toLowerCase())) {
+      if (RESERVED_CUSTOM_HEADERS.has(name.toLowerCase())) {
         return { error: `Header ${name} cannot be overridden` };
       }
       clean[name] = value;

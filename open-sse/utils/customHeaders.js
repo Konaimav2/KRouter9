@@ -7,13 +7,20 @@ const MAX_HEADERS = 50;
 const MAX_NAME_LEN = 128;
 const MAX_VALUE_LEN = 8192;
 const TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
-const RESERVED = new Set([
+// Shared reserved set: request-structure / auth / hop-by-hop headers that
+// neither per-connection customHeaders nor provider header overrides may set.
+// The provider overrides API route imports this same set (single source of truth).
+export const RESERVED_CUSTOM_HEADERS = new Set([
   "authorization",
+  "proxy-authorization",
   "cookie",
   "set-cookie",
   "host",
   "content-length",
   "content-type",
+  "connection",
+  "transfer-encoding",
+  "upgrade",
   "x-api-key",
   "api-key",
   "x-goog-api-key",
@@ -34,7 +41,7 @@ export function applyCustomHeaders(target, customHeaders) {
     if (!name || name.length > MAX_NAME_LEN) continue;
     if (!TOKEN_RE.test(name)) continue;
     if (/[\r\n]/.test(val)) continue;
-    if (RESERVED.has(name)) continue;
+    if (RESERVED_CUSTOM_HEADERS.has(name)) continue;
     target[name] = val.slice(0, MAX_VALUE_LEN);
     applied++;
   }
