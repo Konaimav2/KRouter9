@@ -519,7 +519,7 @@ export async function testApiKeyConnection(connection, effectiveProxy = null) {
       return { valid: false, error: err.message };
     }
   }
-  if (isOpenAICompatibleProvider(connection.provider) || isRegistryOpenAIProvider(connection.provider)) {
+  if (isOpenAICompatibleProvider(connection.provider) || (isRegistryOpenAIProvider(connection.provider) && connection.provider !== "sensenova")) {
     // Registry providers (e.g. tokenharbor) carry baseUrl in the registry transport;
     // migrated connections may lack psd.baseUrl — fall back to it (P-SUG).
     // Prefer validateUrl when present: registry baseUrl is the full chat-completions
@@ -855,6 +855,23 @@ case "llm7": {
           headers: { Authorization: `Bearer ${connection.apiKey}` },
         }, effectiveProxy);
         return { valid: res.ok, error: res.ok ? null : "Invalid API key or base URL" };
+      }
+      case "sensenova": {
+        const validateUrl = PROVIDERS.sensenova?.validateUrl || "https://token.sensenova.cn/v1/models";
+        const res = await fetchWithConnectionProxy(validateUrl, {
+          method: "GET",
+          headers: {
+            Authorization: "Bearer " + connection.apiKey,
+            Accept: "application/json",
+          },
+        }, effectiveProxy);
+        const valid = res.ok;
+        return {
+          valid,
+          error: valid ? null : res.status === 401 || res.status === 403
+            ? "Invalid API key"
+            : `SenseNova API error (${res.status})`,
+        };
       }
       case "kimchi": {
         // Dual-auth: same validation endpoint as the OAuth flow — the token (API key
