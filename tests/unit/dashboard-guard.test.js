@@ -287,6 +287,54 @@ describe("dashboard guard local-only access", () => {
   });
 });
 
+describe("host-secret auto-import routes are local-only", () => {
+  const autoImportPaths = [
+    "/api/oauth/cursor/auto-import",
+    "/api/oauth/kiro/auto-import",
+    "/api/oauth/commandcode/auto-import",
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it.each(autoImportPaths)("rejects %s from remote host with no credentials when requireLogin=false", async (pathname) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe("Local only: CLI token required");
+  });
+
+  it.each(autoImportPaths)("rejects %s from remote host even with a valid JWT", async (pathname) => {
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = request(pathname, { host: "router.example.com" });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe("Local only: CLI token required");
+  });
+
+  it("allows commandcode auto-import on loopback with a valid JWT", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = localRequest("/api/oauth/commandcode/auto-import", {
+      host: "localhost:20128",
+      origin: "http://localhost:20128",
+    });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+
+    expect(response).toBe(mocks.nextResponse);
+  });
+});
+
 describe("dashboard playground is always authenticated (V2)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
