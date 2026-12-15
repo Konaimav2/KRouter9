@@ -214,7 +214,10 @@ export async function createProviderConnection(data) {
     const all = db.all(`SELECT * FROM providerConnections WHERE provider = ?`, [data.provider]).map(rowToConn);
 
     let existing = null;
-    if (data.authType === "oauth" && data.email) {
+    if (typeof data.id === "string" && data.id.trim()) {
+      existing = all.find(c => c.id === data.id) || null;
+    }
+    if (!existing && data.authType === "oauth" && data.email) {
       const incomingUsername = data.providerSpecificData?.username;
       const incomingWs = data.providerSpecificData?.chatgptAccountId;
       existing = all.find(c => {
@@ -274,7 +277,7 @@ export async function createProviderConnection(data) {
     }
 
     const conn = {
-      id: uuidv4(),
+      id: typeof data.id === "string" && data.id.trim() ? data.id.trim() : uuidv4(),
       provider: data.provider,
       authType: data.authType || "oauth",
       name: connectionName,
