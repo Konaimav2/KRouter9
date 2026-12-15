@@ -129,6 +129,7 @@ import p124 from "./agentrouter.js";
 import p125 from "./bai-api.js";
 import p126 from "./tokenharbor.js";
 import p127 from "./jina-reader-free.js";
+import p154 from "./sensenova-intl.js";
 import opencodeZen from "./opencode-zen.js";
 import bedrock from "./bedrock.js";
 import bedrockXai from "./bedrock-xai.js";
@@ -262,6 +263,7 @@ export default [
   p125,
   p126,
   p127,
+  p154,
   opencodeZen,
   bedrock,
   bedrockXai,

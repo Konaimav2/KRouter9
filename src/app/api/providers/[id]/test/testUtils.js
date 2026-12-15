@@ -519,7 +519,7 @@ export async function testApiKeyConnection(connection, effectiveProxy = null) {
       return { valid: false, error: err.message };
     }
   }
-  if (isOpenAICompatibleProvider(connection.provider) || (isRegistryOpenAIProvider(connection.provider) && connection.provider !== "sensenova")) {
+  if (isOpenAICompatibleProvider(connection.provider) || (isRegistryOpenAIProvider(connection.provider) && !["sensenova", "sensenova-intl"].includes(connection.provider))) {
     // Registry providers (e.g. tokenharbor) carry baseUrl in the registry transport;
     // migrated connections may lack psd.baseUrl — fall back to it (P-SUG).
     // Prefer validateUrl when present: registry baseUrl is the full chat-completions
@@ -856,8 +856,11 @@ case "llm7": {
         }, effectiveProxy);
         return { valid: res.ok, error: res.ok ? null : "Invalid API key or base URL" };
       }
-      case "sensenova": {
-        const validateUrl = PROVIDERS.sensenova?.validateUrl || "https://token.sensenova.cn/v1/models";
+      case "sensenova":
+      case "sensenova-intl": {
+        // China and international sites are separate providers; each registry entry owns its host.
+        const validateUrl = PROVIDERS[connection.provider]?.validateUrl;
+        if (!validateUrl) return { valid: false, error: "Provider test not supported" };
         const res = await fetchWithConnectionProxy(validateUrl, {
           method: "GET",
           headers: {
