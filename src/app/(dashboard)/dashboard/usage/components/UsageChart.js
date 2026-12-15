@@ -12,11 +12,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-const fmtTokens = (n) => {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n || 0);
-};
+import { fmtCompactTokens } from "./tokenDisplay";
 
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 
@@ -107,7 +103,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
               tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={chartMode === "tokens" ? fmtTokens : fmtCost}
+              tickFormatter={chartMode === "tokens" ? fmtCompactTokens : fmtCost}
               width={50}
             />
             <Tooltip
@@ -118,7 +114,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
                 fontSize: "12px",
               }}
               formatter={(value, name) =>
-                name === "tokens" ? [fmtTokens(value), "Tokens"] : [fmtCost(value), "Cost"]
+                name === "tokens" ? [fmtCompactTokens(value), "Tokens"] : [fmtCost(value), "Cost"]
               }
             />
             {chartMode === "tokens" ? (
@@ -148,7 +144,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
       {hasData && (() => {
         const metric = chartMode === "tokens" ? "tokens" : "cost";
         const peak = data.reduce((best, point) => (Number(point[metric]) > Number(best[metric]) ? point : best), data[0]);
-        const peakValue = chartMode === "tokens" ? fmtTokens(peak[metric]) : fmtCost(peak[metric]);
+        const peakValue = chartMode === "tokens" ? fmtCompactTokens(peak[metric]) : fmtCost(peak[metric]);
         return <p className="sr-only">{`Usage trend, ${data.length} points. Peak ${chartMode === "tokens" ? "tokens" : "cost"} ${peakValue} at ${peak.label}.`}</p>;
       })()}
     </div>
