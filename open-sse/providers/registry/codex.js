@@ -70,7 +70,6 @@ export default {
     { id: "gpt-6-sol-review", name: "GPT 6 Sol Review", upstreamModelId: "gpt-6-sol", quotaFamily: "review" },
     { id: "gpt-6-luna", name: "GPT 6 Luna", responsesLite: true, thinkingLevels: GPT_6_LITE_THINKING_LEVELS },
     { id: "gpt-6-luna-review", name: "GPT 6 Luna Review", upstreamModelId: "gpt-6-luna", quotaFamily: "review" },
-    { id: "gpt-5.5", name: "GPT 5.5" },
     { id: "gpt-5.6-sol", name: "GPT 5.6 Sol" },
     { id: "gpt-5.6-sol-review", name: "GPT 5.6 Sol Review", upstreamModelId: "gpt-5.6-sol", quotaFamily: "review" },
     { id: "gpt-5.6-terra", name: "GPT 5.6 Terra" },

@@ -4,9 +4,9 @@ const ids = () => codex.models.map((m) => m.id);
 const byId = (id) => codex.models.find((m) => m.id === id);
 
 describe("codex GPT-6 family catalog", () => {
-  it("exposes CLI version 0.159.2", () => {
-    expect(codex.transport.cliVersion).toBe("0.159.2");
-    expect(codex.transport.headers["User-Agent"]).toContain("0.159.2");
+  it("exposes CLI version 0.167.1", () => {
+    expect(codex.transport.cliVersion).toBe("0.167.1");
+    expect(codex.transport.headers["User-Agent"]).toContain("0.167.1");
   });
 
   it.each([

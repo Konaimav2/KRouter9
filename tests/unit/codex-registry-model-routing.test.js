@@ -53,9 +53,6 @@ describe("Codex registry — new models added (#4202)", () => {
 });
 
 describe("Codex registry — still-live models kept (#4202 regression guard)", () => {
-  it("gpt-5.5 still present", () => {
-    expect(codexSrc).toContain('"gpt-5.5"');
-  });
 
   it("gpt-5.6-terra still present", () => {
     expect(codexSrc).toContain('"gpt-5.6-terra"');
