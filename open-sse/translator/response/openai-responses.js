@@ -51,7 +51,9 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
   const responseUsage = toResponsesUsage(chunk.usage);
   if (responseUsage) state.responsesUsage = responseUsage;
   
-  if (!chunk.choices?.length) return [];
+  if (!chunk.choices?.length) {
+    return state.completionPending && state.responsesUsage ? flushEvents(state) : [];
+  }
   
   const events = [];
   const nextSeq = () => ++state.seq;
@@ -149,6 +151,7 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
     // terminal null chunk is dropped and flushEvents never runs.
     const flushReachesUs = state.targetFormat === FORMATS.OPENAI;
     if (state.responsesUsage || !flushReachesUs) sendCompleted(state, emit);
+    else state.completionPending = true;
   }
 
   return events;
@@ -416,19 +419,30 @@ function closeToolCall(state, emit, idx) {
 // response.completed carries the finished Response object, so response.output has to
 // repeat the items already delivered in response.output_item.done; clients that build
 // their result from the terminal event otherwise treat the turn as empty (#4307).
-// Keyed by output_index (a repeated close overwrites) and sorted on read.
+//
+// Ordered by first emission, upserted by item id: the output_index sources differ per
+// block (reasoning index, choice index, tool index) and collide on a single-choice
+// stream, which dropped items when this was an index-keyed Map.
 function recordCompletedOutputItem(state, outputIndex, item) {
-  state.completedOutputItems ??= new Map();
+  if (!item) return;
+  state.completedOutputItems ??= [];
   const index = Number.isInteger(outputIndex) ? outputIndex : Number.parseInt(outputIndex, 10) || 0;
-  state.completedOutputItems.set(index, item);
+  const id = item.id;
+  const existing = id ? state.completedOutputItems.findIndex((entry) => entry.item?.id === id) : -1;
+  if (existing >= 0) {
+    state.completedOutputItems[existing] = { ...state.completedOutputItems[existing], item };
+    return;
+  }
+  state.completedOutputSeq ??= 0;
+  state.completedOutputItems.push({ index, seq: state.completedOutputSeq++, item });
 }
 
 function collectCompletedOutputItems(state) {
   const recorded = state.completedOutputItems;
-  if (!(recorded instanceof Map) || recorded.size === 0) return [];
-  return [...recorded.entries()]
-    .sort((left, right) => left[0] - right[0])
-    .map(([, item]) => item);
+  if (!Array.isArray(recorded) || recorded.length === 0) return [];
+  return [...recorded]
+    .sort((left, right) => (left.index - right.index) || (left.seq - right.seq))
+    .map((entry) => entry.item);
 }
 
 function sendCompleted(state, emit) {

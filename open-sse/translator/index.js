@@ -5,6 +5,7 @@ import { cloakClaudeTools, decloakStreamChunk } from "../utils/claudeCloaking.js
 import { restoreToolNames } from "../utils/opencodeFingerprint.js";
 import { compressToolNames, decloakOpenAIChunk } from "../utils/toolCompressor.js";
 import { filterToOpenAIFormat } from "./formats/openai.js";
+import { ensureStreamToolCallIds } from "../utils/streamHelpers.js";
 import { normalizeThinkingConfig } from "../services/provider.js";
 import { applyThinking, captureThinking } from "./concerns/thinkingUnified.js";
 import { captureSessionId } from "../utils/sessionManager.js";
@@ -176,6 +177,12 @@ export function translateResponse(targetFormat, sourceFormat, chunk, state) {
   // be decloaked here or the client sees an unknown ("_ide"-suffixed) tool.
   if (sourceFormat === targetFormat) {
     if (sourceFormat === FORMATS.OPENAI || sourceFormat === FORMATS.OPENAI_RESPONSES) {
+      // A fragment that opens a new tool-call index without an id aborts strict
+      // OpenAI-compatible clients (#4992) — mint/reuse one before the chunk ships.
+      if (state && chunk && typeof chunk === "object") {
+        if (!state.streamToolCallIds) state.streamToolCallIds = new Map();
+        ensureStreamToolCallIds(chunk, state.streamToolCallIds);
+      }
       return [restoreToolNames(decloakOpenAIChunk(chunk, state?.toolNameMap), state?.toolNameMap)];
     }
     return [restoreToolNames(decloakStreamChunk(chunk, state?.toolNameMap), state?.toolNameMap)];
@@ -247,6 +254,10 @@ export function initState(sourceFormat) {
     inThinkingBlock: false,
     currentBlockIndex: null,
     toolCalls: new Map(),
+    // Tool-call ids already emitted to the client, keyed by index (#4992).
+    streamToolCallIds: new Map(),
+    // Direct chat→Responses deferred completion until usage arrives.
+    completionPending: false,
     finishReason: null,
     finishReasonSent: false,
     usage: null,

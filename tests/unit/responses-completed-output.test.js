@@ -115,6 +115,27 @@ describe("response.completed output (issue #4307)", () => {
     expect(response.output[1].content[0]).toMatchObject({ type: "output_text", text: "answer" });
   });
 
+  it("keeps every item when block indexes collide on one choice stream", () => {
+    // Reasoning, message and tool items all report index 0 on a single-choice stream;
+    // an index-keyed record dropped two of them.
+    const { events } = runChunks([
+      textChunk("answer", 0),
+      {
+        id: "chatcmpl-2",
+        choices: [{
+          index: 0,
+          delta: {
+            tool_calls: [{ index: 0, id: "call_2", function: { name: "get_weather", arguments: "{}" } }],
+          },
+        }],
+      },
+      finishChunk({ prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 }),
+    ]);
+    const response = completedResponse(events);
+
+    expect(response.output.map((item) => item.type).sort()).toEqual(["function_call", "message"]);
+  });
+
   it("reports an empty output array when nothing was produced", () => {
     const state = newState();
     const response = completedResponse(openaiToOpenAIResponsesResponse(null, state));
@@ -146,6 +167,6 @@ describe("response.completed output (issue #4307)", () => {
     const second = openaiToOpenAIResponsesResponse(null, state);
 
     expect(second).toEqual([]);
-    expect(state.completedOutputItems.size).toBe(1);
+    expect(state.completedOutputItems.length).toBe(1);
   });
 });
