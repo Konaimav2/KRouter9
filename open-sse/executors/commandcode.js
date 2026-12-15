@@ -143,6 +143,35 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
   let buffer = "";
   const rawChunks = [];
   let detectedError = null;
+  let sawContent = false;
+  let sawFinish = false;
+  let stoppedEarly = false;
+
+  const CONTENT_EVENTS = new Set([
+    "text-delta",
+    "reasoning-delta",
+    "tool-input-start",
+    "tool-input-delta",
+    "tool-call",
+  ]);
+  const STOP_EVENTS = new Set([
+    "text-delta",
+    "reasoning-delta",
+    "tool-input-start",
+    "tool-call",
+    "finish",
+    "finish-step",
+  ]);
+
+  const observeEvent = (event) => {
+    if (!event || typeof event !== "object") return;
+    if (event.type === "error") {
+      detectedError = event;
+      return;
+    }
+    if (CONTENT_EVENTS.has(event.type)) sawContent = true;
+    if (event.type === "finish") sawFinish = true;
+  };
 
   try {
     while (true) {
@@ -153,9 +182,7 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
           try {
             const jsonStr = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
             const parsed = JSON.parse(jsonStr);
-            if (parsed?.type === "error") {
-              detectedError = parsed;
-            }
+            observeEvent(parsed);
           } catch {
             /* ignore */
           }
@@ -185,26 +212,22 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
           continue;
         }
 
+        observeEvent(event);
         if (event?.type === "error") {
-          detectedError = event;
           stopLoop = true;
           break;
         }
 
-        if (
-          event?.type === "text-delta" ||
-          event?.type === "reasoning-delta" ||
-          event?.type === "tool-input-start" ||
-          event?.type === "tool-call" ||
-          event?.type === "finish" ||
-          event?.type === "finish-step"
-        ) {
+        if (STOP_EVENTS.has(event?.type)) {
           stopLoop = true;
           break;
         }
       }
 
-      if (stopLoop) break;
+      if (stopLoop) {
+        stoppedEarly = true;
+        break;
+      }
     }
   } catch {
     try { reader.releaseLock(); } catch { /* ignore */ }
@@ -225,6 +248,27 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
       {
         status: statusCode,
         statusText: statusCode === 503 ? "Service Unavailable" : (statusCode === 429 ? "Too Many Requests" : "Bad Gateway"),
+        headers: {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+        },
+      }
+    );
+  }
+
+  if (!sawContent && (sawFinish || !stoppedEarly)) {
+    try { await reader.cancel(); } catch { /* ignore */ }
+    return new Response(
+      JSON.stringify({
+        error: {
+          message: "Command Code returned an empty or incomplete stream",
+          type: "server_error",
+          code: 502,
+        },
+      }),
+      {
+        status: 502,
+        statusText: "Bad Gateway",
         headers: {
           "Content-Type": "application/json",
           "Access-Control-Allow-Origin": "*",

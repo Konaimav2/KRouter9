@@ -242,6 +242,7 @@ export function openaiToCommandCodeRequest(model, body, stream, credentials) {
     taste: null,
     skills: null,
     permissionMode: "standard",
+    mode: "agent",
     config: {
       workingDir: COMMAND_CODE_WORKING_DIR,
       date: today,
