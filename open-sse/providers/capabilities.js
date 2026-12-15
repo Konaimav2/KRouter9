@@ -170,10 +170,12 @@ const KIRO_GPT_5_6_CAPABILITIES = { vision: true, reasoning: true, search: true,
 // (lower than OpenAI API's 1.05M). Sol differs from Terra/Luna. #2720
 const CODEX_GPT_56_SOL_CAPS  = { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 372000, maxOutput: 128000 };
 const CODEX_GPT_56_DEFAULT_CAPS = { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 272000, maxOutput: 128000 };
+const CODEX_EXTENDED_CAPS = { ...CODEX_GPT_56_DEFAULT_CAPS, contextWindow: 872000 };
 
 // GPT-6 family real upstream window is 1.05M (DevDay + llm-stats for
 // 6.1-sol/Luna/Astra) — applies to codex seats and canonical bare ids alike.
 const CODEX_GPT_6_CAPS = { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 1050000, maxOutput: 128000 };
+
 
 /**
  * Provider-specific capability overrides. Keyed by provider alias/id.
@@ -231,6 +233,12 @@ export const PROVIDER_CAPABILITIES = {
     "gpt-6-luna":                CODEX_GPT_6_CAPS,
     "gpt-6-luna-review":         CODEX_GPT_6_CAPS,
     "gpt-6-astra":               CODEX_GPT_6_CAPS,
+    "gpt-6-astra[1m]":           CODEX_EXTENDED_CAPS,
+    "gpt-6-sol[1m]":             CODEX_EXTENDED_CAPS,
+    "gpt-6-luna[1m]":            CODEX_EXTENDED_CAPS,
+    "gpt-5.6-sol[1m]":           CODEX_EXTENDED_CAPS,
+    "gpt-5.6-terra[1m]":         CODEX_EXTENDED_CAPS,
+    "gpt-5.6-luna[1m]":          CODEX_EXTENDED_CAPS,
     "gpt-5.6-sol":               CODEX_GPT_56_SOL_CAPS,
     "gpt-5.6-sol-review":        CODEX_GPT_56_SOL_CAPS,
     "gpt-5.6-terra":             CODEX_GPT_56_DEFAULT_CAPS,
@@ -645,3 +653,6 @@ export function aggregateComboCapabilities(comboModels, comboLookup = null, _dep
     maxOutput:     Math.max(...allCaps.map((c) => c.maxOutput)),
   };
 }
+
+// The Codex provider is addressed by both `codex` and its alias `cx`.
+PROVIDER_CAPABILITIES.cx = PROVIDER_CAPABILITIES.codex;
