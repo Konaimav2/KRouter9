@@ -30,7 +30,9 @@ export default {
   // opencode-go models differ in endpoint support.
   transports: [
     { format: "openai", baseUrl: "https://opencode.ai/zen/go/v1/chat/completions", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
-    { format: "claude", baseUrl: "https://opencode.ai/zen/go/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true } },
+    // /messages uses adaptive thinking and output_config.effort for DeepSeek.
+    // Its reasoning_effort extension requires a native Anthropic target.
+    { format: "claude", baseUrl: "https://opencode.ai/zen/go/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true }, thinkingFormat: "claude-adaptive" },
     // /responses rejects Chat-shaped thinking fields (reasoning_effort, thinking:{type}) with
     // 503; it accepts nested reasoning:{effort,summary}.
     { format: "openai-responses", baseUrl: "https://opencode.ai/zen/go/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" }, thinkingFormat: "openai-responses" },
