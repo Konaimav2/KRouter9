@@ -10,6 +10,7 @@ import { saveRequestDetail } from "@/lib/usageDb.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { createStreamDecoder } from "../../utils/streamTextDecoder.js";
+import { withSseHeartbeat } from "../../utils/sseHeartbeat.js";
 import { extractReasoningText } from "../../translator/concerns/reasoning.js";
 import { getUpstreamResetCode, maskUrlSecrets } from "../../utils/networkError.js";
 import { CLAUDE_BLOCK, RESPONSES_ITEM } from "../../translator/schema/index.js";
@@ -352,9 +353,13 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     console.error("[RequestDetail] Failed to save streaming request:", err.message);
   });
 
+  // Keep long-lived streams alive across idle edges with SSE comment frames.
+  // The wrapper sits after the translator/decoder so heartbeats never enter it.
+  const responseBody = withSseHeartbeat(transformedBody);
+
   return {
     success: true,
-    response: new Response(transformedBody, { headers: { ...SSE_HEADERS, ...upstreamResponseHeaders(providerResponse.headers) } })
+    response: new Response(responseBody, { headers: { ...SSE_HEADERS, ...upstreamResponseHeaders(providerResponse.headers) } })
   };
 }
 
