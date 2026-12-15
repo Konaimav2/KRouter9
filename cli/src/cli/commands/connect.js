@@ -178,7 +178,23 @@ async function getOrCreateApiKey(server, cookie, keyName) {
   if (list.status !== 200) throw new Error(`Failed to list API keys (${list.status}): ${list.data?.error || ""}`);
   const keys = (list.data?.keys || []).filter((k) => k.isActive !== false);
   const existing = keys.find((k) => k.name === keyName);
-  if (existing) return { key: existing.key, created: false };
+  if (existing) {
+    if (!existing.id) {
+      throw new Error(`Cannot reuse API key "${keyName}": server returned no id to reveal its value — pass --api-key or use a different --key-name`);
+    }
+    // The key list is masked (no raw key). Fetch the raw value through the
+    // guarded single-record reveal endpoint.
+    const reveal = await request(
+      `${server}/api/keys/${encodeURIComponent(existing.id)}/reveal?confirm=true`,
+      { cookie }
+    );
+    if (reveal.status !== 200 || typeof reveal.data?.key !== "string" || !reveal.data.key) {
+      throw new Error(
+        `Failed to reveal existing API key "${keyName}" (${reveal.status}): ${reveal.data?.error || "no key in response"} — pass --api-key or use a different --key-name`
+      );
+    }
+    return { key: reveal.data.key, created: false };
+  }
 
   const created = await request(`${server}/api/keys`, { method: "POST", cookie, body: { name: keyName } });
   if (created.status !== 201 || !created.data?.key) {

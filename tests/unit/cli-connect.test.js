@@ -211,14 +211,24 @@ describe("connect run()", () => {
   // and its cli-tools config carries ITS own API key (must never be copied here).
   const SERVER_KEY = "sk-server-side-key-9999";
   const MY_KEY = "sk-mine-0000000000000";
-  function mockServer() {
-    const json = (body) => Promise.resolve(new Response(JSON.stringify(body), {
-      status: 200, headers: { "content-type": "application/json", "set-cookie": "auth_token=t; Path=/" },
+  const KEY_NAME = `cli-${os.hostname()}`.slice(0, 64);
+  const KEY_ID = "key-cli-1";
+  function mockServer({ keys, revealStatus = 200, createStatus = 201, createdKey = MY_KEY } = {}) {
+    const json = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), {
+      status, headers: { "content-type": "application/json", "set-cookie": "auth_token=t; Path=/" },
     }));
-    return vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+    return vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
       const u = String(url);
       if (u.endsWith("/api/auth/login")) return json({ success: true });
-      if (u.endsWith("/api/keys")) return json({ keys: [{ name: `cli-${os.hostname()}`, key: MY_KEY, isActive: true }] });
+      if (u.includes(`/api/keys/${KEY_ID}/reveal`)) {
+        if (revealStatus !== 200) return json({ error: "Unauthorized" }, revealStatus);
+        return json({ id: KEY_ID, name: KEY_NAME, key: MY_KEY });
+      }
+      if (u.endsWith("/api/keys")) {
+        if (init?.method === "POST") return json({ id: "key-created", name: KEY_NAME, key: createdKey }, createStatus);
+        // This fork's list route returns sanitized rows: no raw `key`.
+        return json({ keys: keys ?? [{ id: KEY_ID, name: KEY_NAME, maskedKey: "sk-min…0000", isActive: true }] });
+      }
       if (u.endsWith("/api/cli-tools/claude-settings")) {
         return json({ installed: true, settings: { env: {
           ANTHROPIC_BASE_URL: "http://127.0.0.1:20128/v1",
@@ -334,12 +344,54 @@ describe("connect run()", () => {
     await expect(connect.run(["http://gw.test", "--no-inherit"])).rejects.toThrow(/Unknown option/);
   });
 
+  it("reuses an existing key by revealing it through the guarded single-record endpoint", async () => {
+    const fetchSpy = mockServer();
+    expect(await connect.run(["http://gw.test", "--password", "x", "--tools", "claude"])).toBe(0);
+
+    const revealCalls = fetchSpy.mock.calls.filter(([u]) => String(u).includes("/reveal"));
+    expect(revealCalls).toHaveLength(1);
+    expect(String(revealCalls[0][0])).toBe(`http://gw.test/api/keys/${KEY_ID}/reveal?confirm=true`);
+    expect(revealCalls[0][1].headers.Cookie).toBe("auth_token=t");
+    expect(revealCalls[0][1].method).toBe("GET");
+    // No POST /api/keys: the existing key is reused.
+    expect(fetchSpy.mock.calls.some(([u, init]) => String(u).endsWith("/api/keys") && init?.method === "POST")).toBe(false);
+
+    const env = readJson(path.join(home, ".claude", "settings.json")).env;
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBe(MY_KEY);
+  });
+
+  it("creates a new key when no active key with that name exists", async () => {
+    const NEW_KEY = "sk-created-1111111111";
+    const fetchSpy = mockServer({ keys: [], createdKey: NEW_KEY });
+    expect(await connect.run(["http://gw.test", "--password", "x", "--tools", "claude"])).toBe(0);
+    expect(fetchSpy.mock.calls.some(([u, init]) => String(u).endsWith("/api/keys") && init?.method === "POST")).toBe(true);
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("/reveal"))).toBe(false);
+    expect(readJson(path.join(home, ".claude", "settings.json")).env.ANTHROPIC_AUTH_TOKEN).toBe(NEW_KEY);
+  });
+
+  it("fails clearly when revealing an existing key fails and never writes an undefined key", async () => {
+    mockServer({ revealStatus: 401 });
+    await expect(connect.run(["http://gw.test", "--password", "x", "--tools", "claude"]))
+      .rejects.toThrow(/Failed to reveal existing API key/);
+    const f = path.join(home, ".claude", "settings.json");
+    expect(fs.existsSync(f)).toBe(false);
+    if (fs.existsSync(f)) expect(fs.readFileSync(f, "utf8")).not.toMatch(/undefined/);
+  });
+
+  it("fails clearly when the existing key row has no id to reveal", async () => {
+    mockServer({ keys: [{ name: KEY_NAME, maskedKey: "sk-min…0000", isActive: true }] });
+    await expect(connect.run(["http://gw.test", "--password", "x", "--tools", "claude"]))
+      .rejects.toThrow(/no id/);
+    expect(fs.existsSync(path.join(home, ".claude", "settings.json"))).toBe(false);
+  });
+
   function unreadableServer() {
     return mockServer().mockImplementation((url) => {
       const u = String(url);
       const json = (b, h) => Promise.resolve(new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json", ...h } }));
       if (u.endsWith("/api/auth/login")) return json({ success: true }, { "set-cookie": "auth_token=t" });
-      if (u.endsWith("/api/keys")) return json({ keys: [{ name: `cli-${os.hostname()}`, key: MY_KEY, isActive: true }] });
+      if (u.includes(`/api/keys/${KEY_ID}/reveal`)) return json({ id: KEY_ID, name: KEY_NAME, key: MY_KEY });
+      if (u.endsWith("/api/keys")) return json({ keys: [{ id: KEY_ID, name: KEY_NAME, maskedKey: "sk-min…0000", isActive: true }] });
       if (u.includes("/api/cli-tools/")) return Promise.resolve(new Response("nope", { status: 500 }));
       return json({ data: [] });
     });

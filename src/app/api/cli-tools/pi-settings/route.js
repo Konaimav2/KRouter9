@@ -6,6 +6,7 @@ import path from "path";
 import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { resolveCliApiKey } from "../resolveApiKey.js";
 
 const execAsync = promisify(exec);
 
@@ -167,7 +168,7 @@ export async function POST(request) {
     existing.providers["krouter9"] = {
       ...existingProvider,
       baseUrl: normalizedBaseUrl,
-      apiKey: apiKey || "sk_krouter9",
+      apiKey: await resolveCliApiKey(apiKey),
       api: "openai-completions",
       models: modelList,
     };

@@ -7,6 +7,7 @@ import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { parseTOML, stringifyTOML } from "confbox";
+import { resolveCliApiKey } from "../resolveApiKey.js";
 
 const execAsync = promisify(exec);
 
@@ -94,9 +95,10 @@ export async function POST(request) {
     } catch {}
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    const keyToUse = await resolveCliApiKey(apiKey);
 
     existing.openai = {
-      api_key: apiKey || "sk_krouter9",
+      api_key: keyToUse,
       base_url: normalizedBaseUrl,
       model: model || "provider/model-id",
     };
