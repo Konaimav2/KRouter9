@@ -23,6 +23,7 @@ export const CLAUDE_BLOCK = {
   SERVER_TOOL_USE: "server_tool_use",
   WEB_SEARCH_TOOL_RESULT: "web_search_tool_result",
   // Files API reference; a user turn may legally contain only this block.
+  TOOL_REFERENCE: "tool_reference",
   CONTAINER_UPLOAD: "container_upload",
 };
 
