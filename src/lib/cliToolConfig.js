@@ -1,6 +1,6 @@
 // Shared helpers for CLI tool settings routes: secret masking on reads,
 // masked-echo detection on writes, config value validation and 0600 writes.
-import fs from "node:fs/promises";
+import fs from "fs/promises";
 import { maskGatewayKey } from "@/lib/db/repos/apiKeysRepo.js";
 
 export const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
@@ -40,11 +40,33 @@ function maskSecretValue(value) {
   return maskGatewayKey(value);
 }
 
+// Mask every string leaf inside a secret-named container while preserving its
+// object/array shape (e.g. credentials: { apiKey: "sk-..." }).
+function maskAllStringsDeep(value) {
+  if (Array.isArray(value)) return value.map((item) => maskAllStringsDeep(item));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, entry] of Object.entries(value)) {
+      out[key] = maskAllStringsDeep(entry);
+    }
+    return out;
+  }
+  if (typeof value === "string" && value) {
+    return looksMaskedSecret(value) ? value : maskGatewayKey(value);
+  }
+  return value;
+}
+
+const RAW_SECRET_KEY_RE = /key|token|secret|password|authorization/i;
+
 // Best-effort masking of raw config text (e.g. codex TOML config strings) so
-// batch status responses cannot carry inline Authorization/api_key values.
-function maskRawConfigText(text) {
+// responses cannot carry inline Authorization/api_key values. Catches any
+// assignment whose key contains key/token/secret/password/authorization,
+// including inline-table entries such as `http_headers = { api_key = "..." }`.
+export function maskRawConfigText(text) {
   if (typeof text !== "string" || !text) return text;
-  const maskedAssignment = (match, prefix, dq, sq, bare) => {
+  const maskedAssignment = (match, boundary, key, separator, dq, sq, bare) => {
+    if (!RAW_SECRET_KEY_RE.test(key)) return match;
     const raw = dq ?? sq ?? bare ?? "";
     const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : "";
     let safe = raw;
@@ -56,17 +78,12 @@ function maskRawConfigText(text) {
     } else {
       safe = maskGatewayKey(raw);
     }
-    return `${prefix}${quote}${safe}${quote}`;
+    return `${boundary}${key}${separator}${quote}${safe}${quote}`;
   };
-  return text
-    .replace(
-      /^(\s*(?:api[_-]?key|apiKey|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|authorization)\s*[=:]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s#,\r\n]+))/gim,
-      maskedAssignment
-    )
-    .replace(
-      /(\bAuthorization\s*[=:]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s,}\r\n]+))/gi,
-      maskedAssignment
-    );
+  return text.replace(
+    /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]+)(\s*[=:]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\r\n#,\[\]{}]+))/gim,
+    maskedAssignment
+  );
 }
 
 // Recursively mask secret-valued fields in a config object/array returned to
@@ -77,7 +94,9 @@ export function maskToolConfig(value, { key = "" } = {}) {
     const out = {};
     for (const [entryKey, entryValue] of Object.entries(value)) {
       if (isSecretConfigKey(entryKey)) {
-        out[entryKey] = maskSecretValue(entryValue);
+        out[entryKey] = entryValue && typeof entryValue === "object"
+          ? maskAllStringsDeep(entryValue)
+          : maskSecretValue(entryValue);
       } else if (normalizeKey(entryKey) === "config" && typeof entryValue === "string") {
         out[entryKey] = maskRawConfigText(entryValue);
       } else {
