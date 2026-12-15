@@ -42,9 +42,12 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1h, same as the Kiro catalog
 const PAT_PREFIX = "pt-";
 
 // PAT → job-token cache: a job token is short-lived (24h), so we keep it per
-// PAT and re-exchange once it is within 5 minutes of expiry.
+// PAT (hashed, never raw) and re-exchange once it is within 5 minutes of expiry.
 const PAT_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 const PAT_DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
+const PAT_MIN_TTL_MS = 60 * 1000;
+const PAT_MAX_TTL_MS = 24 * 60 * 60 * 1000;
+export const QODER_PAT_CACHE_MAX_ENTRIES = 100;
 
 export function isQoderPat(token) {
   return typeof token === "string" && token.startsWith(PAT_PREFIX);
@@ -52,6 +55,31 @@ export function isQoderPat(token) {
 
 /** @type {Map<string, { accessToken: string, userId: string, expiresAt: number }>} */
 const patJobCache = new Map();
+
+function patCacheKey(region, pat) {
+  return createHash("sha256").update(`qoder-pat:${region}:${pat}`).digest("hex");
+}
+
+function clampPatTtlMs(ms) {
+  return Math.min(PAT_MAX_TTL_MS, Math.max(PAT_MIN_TTL_MS, Math.trunc(ms)));
+}
+
+function prunePatJobCache(now = Date.now()) {
+  for (const [key, entry] of patJobCache) {
+    if (entry.expiresAt <= now) patJobCache.delete(key);
+  }
+}
+
+function cachePatCredential(key, resolved) {
+  prunePatJobCache(Date.now());
+  if (patJobCache.has(key)) patJobCache.delete(key);
+  while (patJobCache.size >= QODER_PAT_CACHE_MAX_ENTRIES) {
+    const oldest = patJobCache.keys().next().value;
+    if (oldest === undefined) break;
+    patJobCache.delete(oldest);
+  }
+  patJobCache.set(key, resolved);
+}
 
 /** @type {Map<string, { expiresAt: number, models: any[], rawConfigs: Map<string, object>, fetched: boolean }>} */
 const catalogCache = new Map();
@@ -96,10 +124,15 @@ async function exchangeJobToken(pat, proxyOptions = null, signal = null, region 
   if (data.expires_at) {
     const parsed = Date.parse(data.expires_at);
     if (!Number.isNaN(parsed)) expiresAt = parsed;
-  } else if (typeof data.expires_in === "number" && data.expires_in > 0) {
-    expiresAt = Date.now() + data.expires_in;
+  } else if (Number.isFinite(data.expires_in) && data.expires_in > 0) {
+    // `expires_in` is seconds; convert to ms and clamp so a bogus value can't
+    // pin a job token in memory forever (or expire it almost immediately).
+    expiresAt = Date.now() + clampPatTtlMs(data.expires_in * 1000);
   }
-  return { jobToken: data.token, jobRefreshToken: data.refresh_token || "", expiresAt };
+  // The upstream job refresh_token is intentionally dropped: the job token is
+  // re-derived from the stored PAT, and keeping another refresh secret in
+  // process memory would have no consumer.
+  return { jobToken: data.token, expiresAt };
 }
 
 /**
@@ -133,14 +166,15 @@ async function fetchUserIdForJobToken(jobToken, proxyOptions = null, signal = nu
  * Resolve a PAT to a job-token credential, cached per-PAT-per-region.
  */
 async function resolvePatCredential(pat, proxyOptions = null, signal = null, region = "intl") {
-  const cacheKey = `${region}:${pat}`;
+  const cacheKey = patCacheKey(region, pat);
+  const now = Date.now();
   const cached = patJobCache.get(cacheKey);
-  if (cached && cached.expiresAt - Date.now() > PAT_REFRESH_BUFFER_MS) return cached;
+  if (cached && cached.expiresAt - now > PAT_REFRESH_BUFFER_MS) return cached;
 
   const { jobToken, expiresAt } = await exchangeJobToken(pat, proxyOptions, signal, region);
   const userId = await fetchUserIdForJobToken(jobToken, proxyOptions, signal, region);
   const resolved = { accessToken: jobToken, userId, expiresAt };
-  patJobCache.set(cacheKey, resolved);
+  cachePatCredential(cacheKey, resolved);
   return resolved;
 }
 
@@ -402,4 +436,13 @@ export function invalidateQoderCatalog(credentials) {
 
 export function clearQoderCatalog() {
   catalogCache.clear();
+}
+
+/** Test helpers: inspect/clear the PAT job-token cache without raw PAT keys. */
+export function _qoderPatCacheKeysForTests() {
+  return [...patJobCache.keys()];
+}
+
+export function _resetQoderPatCacheForTests() {
+  patJobCache.clear();
 }
