@@ -74,3 +74,33 @@ describe("getCapabilitiesForModel", () => {
     });
   });
 });
+
+describe("getCapabilitiesForModel — provider-scoped claude-haiku-5-5 entries", () => {
+  it("opencode-go uses adaptive thinking and the model's real 1M/128k limits", () => {
+    // OpenCode Go rejects thinking.type.enabled for this model (400) and asks for
+    // thinking.type.adaptive + output_config.effort, which claude-adaptive emits.
+    const haiku55 = getCapabilitiesForModel("opencode-go", "claude-haiku-5-5");
+    expect(haiku55.thinkingFormat).toBe("claude-adaptive");
+    expect(haiku55.reasoning).toBe(true);
+    expect(haiku55.vision).toBe(true);
+    // The override short-circuits before the catalog overlay, so contextWindow and
+    // maxOutput must be stated on the entry: without them the model reads 200k/64k.
+    expect(haiku55.contextWindow).toBe(1000000);
+    expect(haiku55.maxOutput).toBe(128000);
+  });
+
+  it("the override is provider-scoped: every other lookup keeps the haiku budget pattern", () => {
+    expect(getCapabilitiesForModel(undefined, "claude-haiku-5-5").thinkingFormat).toBe("claude-budget");
+    expect(getCapabilitiesForModel("claude", "claude-haiku-5-5").thinkingFormat).toBe("claude-budget");
+    expect(getCapabilitiesForModel("opencode-go", "claude-haiku-4-5-20251001").thinkingFormat).toBe("claude-budget");
+    expect(getCapabilitiesForModel("ocg", "claude-haiku-5-5").thinkingFormat).toBe("claude-budget");
+  });
+
+  it("commandcode pins the same id to the catalog limits", () => {
+    const caps = getCapabilitiesForModel("commandcode", "claude-haiku-5-5");
+    expect(caps.contextWindow).toBe(1000000);
+    expect(caps.maxOutput).toBe(128000);
+    expect(caps.thinkingFormat).toBe("commandcode");
+    expect(caps.vision).toBe(true);
+  });
+});

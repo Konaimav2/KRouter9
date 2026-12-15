@@ -185,6 +185,23 @@ export const PROVIDER_CAPABILITIES = {
     "deepseek-ai/deepseek-v4-pro": { reasoning: true, thinkingFormat: "openai", contextWindow: 1000000, maxOutput: 65536 },
     "deepseek-ai/deepseek-v4-flash": { reasoning: true, thinkingFormat: "openai", contextWindow: 1000000, maxOutput: 65536 },
   },
+  "opencode-go": {
+    // OpenCode Go's claude-haiku-5-5 rejects thinking.type.enabled (the shape the global
+    // *claude*haiku* -> claude-budget pattern sends) with 400: "thinking.type.enabled is
+    // not supported for this model. Use thinking.type.adaptive and output_config.effort".
+    // claude-adaptive emits exactly that, so override the global haiku pattern for this
+    // provider only. Limits follow the model, not the pattern: upstream reports
+    // context_length 1000000 and the synced catalog maxOutput 128000 for this id (the
+    // provider override short-circuits before the catalog overlay, so state maxOutput here).
+    "claude-haiku-5-5": { vision: true, reasoning: true, search: true, thinkingFormat: "claude-adaptive", contextWindow: 1000000, maxOutput: 128000 },
+  },
+  "commandcode": {
+    // The generic commandcode fallback gives every unlisted model 1M/384k, which happened
+    // to fit haiku-5-5 by accident. Pin it to the catalog values: the provider's /models
+    // reports context_length 1000000 for this id (haiku-4-5 is 200000, so the 1M is
+    // per-model, not gateway-wide) and the synced catalog carries maxOutput 128000.
+    "claude-haiku-5-5": { vision: true, reasoning: true, search: true, thinkingFormat: "commandcode", thinkingEffortSupported: true, contextWindow: 1000000, maxOutput: 128000 },
+  },
   "codex": {
     "gpt-6.1-sol":               CODEX_GPT_6_CAPS,
     "gpt-6.1-sol-review":        CODEX_GPT_6_CAPS,

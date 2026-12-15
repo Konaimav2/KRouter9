@@ -9,6 +9,9 @@ const CHAT_ONLY = ["glm-5.2", "glm-5.1", "kimi-k2.7-code", "kimi-k2.6", "mimo-v2
 const CLAUDE_CAPABLE = ["minimax-m3", "minimax-m2.7", "minimax-m2.5", "qwen3.7-max", "qwen3.7-plus", "qwen3.6-plus"];
 // Models that also expose the OpenAI /responses endpoint
 const RESPONSES_CAPABLE = ["deepseek-v4-pro", "deepseek-v4-flash"];
+// Served from /messages only — /chat/completions answers ModelProtocolUnsupported,
+// so every other client wire has to translate through the declared claude target.
+const CLAUDE_ONLY = ["claude-haiku-5-5"];
 
 // Mirror of chatCore's per-model transport guard: use the sourceFormat-matched
 // transport only when the model declares support for that sourceFormat.
@@ -27,6 +30,7 @@ describe("OpenCode Go model catalog", () => {
       "mimo-v2.5", "mimo-v2.5-pro",
       "minimax-m3", "minimax-m2.7", "minimax-m2.5",
       "qwen3.7-max", "qwen3.7-plus", "qwen3.6-plus",
+      "claude-haiku-5-5",
       "muse-spark-1.2-contributor", "muse-spark-1.3-contributor",
     ]);
   });
@@ -64,6 +68,13 @@ describe("OpenCode Go per-model supportedFormats", () => {
       expect(getModelSupportedFormats("opencode-go", m)).toEqual(["openai"]);
     }
   });
+
+  it("declares [claude] only for /messages-only models (claude-haiku-5-5)", () => {
+    for (const m of CLAUDE_ONLY) {
+      expect(getModelSupportedFormats("opencode-go", m)).toEqual(["claude"]);
+      expect(getModelTargetFormat("opencode-go", m)).toBe("claude");
+    }
+  });
 });
 
 describe("OpenCode Go multi-endpoint transports", () => {
@@ -86,6 +97,12 @@ describe("OpenCode Go multi-endpoint transports", () => {
 });
 
 describe("OpenCode Go per-model transport guard (chatCore logic)", () => {
+  it("pins /messages-only models to /messages for the claude wire", () => {
+    for (const m of CLAUDE_ONLY) {
+      expect(pickTransport("opencode-go", "claude", "opencode-go", m)?.baseUrl).toBe("https://opencode.ai/zen/go/v1/messages");
+    }
+  });
+
   it("routes MiniMax/Qwen + claude-format client to /messages", () => {
     for (const m of CLAUDE_CAPABLE) {
       expect(pickTransport("opencode-go", "claude", "opencode-go", m)?.baseUrl).toBe("https://opencode.ai/zen/go/v1/messages");

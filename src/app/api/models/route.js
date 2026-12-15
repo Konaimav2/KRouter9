@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getModelAliases, setModelAlias, getCustomModels } from "@/models";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { AI_MODELS } from "@/shared/constants/config";
-import { getProviderAlias } from "@/shared/constants/providers";
+import { getProviderAlias, ALIAS_TO_ID } from "@/shared/constants/providers";
 import { getCapabilitiesForModel, withDeclaredCapabilities } from "open-sse/providers/capabilities.js";
 import { getCustomModelDeclarations } from "open-sse/providers/declaredCaps.js";
 
@@ -46,12 +46,19 @@ export async function GET() {
         };
       });
 
-    // Custom models ride along; their stored caps override the name heuristic
+    // Custom models ride along; their stored caps override the name heuristic.
+    // seenFull carries routedModel too, so a custom row whose alias/id already routes
+    // to a listed model is a pure shadow and is dropped: the client's byFull map is
+    // last-write-wins, and a pre-registry row stores thin caps (no contextWindow) that
+    // would then beat the real registry entry.
     const seenFull = new Set(models.flatMap((m) => [m.fullModel, m.routedModel]));
     for (const m of customModels) {
       const fullModel = `${m.providerAlias}/${m.id}`;
       if (seenFull.has(fullModel)) continue;
-      const c = withDeclaredCapabilities(getCapabilitiesForModel(m.providerAlias, m.id), getCustomModelDeclarations(m));
+      // Capability tables are keyed by provider id; an alias like `ocg` misses the
+      // provider-scoped entries and falls back to the generic patterns.
+      const providerId = ALIAS_TO_ID[m.providerAlias] || m.providerAlias;
+      const c = withDeclaredCapabilities(getCapabilitiesForModel(providerId, m.id), getCustomModelDeclarations(m));
       models.push({
         provider: m.providerAlias,
         model: m.id,

@@ -52,6 +52,10 @@ export default {
     { id: "qwen3.7-max", name: "Qwen 3.7 Max", supportedFormats: ["openai", "claude"] },
     { id: "qwen3.7-plus", name: "Qwen 3.7 Plus", supportedFormats: ["openai", "claude"] },
     { id: "qwen3.6-plus", name: "Qwen 3.6 Plus", supportedFormats: ["openai", "claude"] },
+    // Served by /zen/go/v1/messages only: /chat/completions answers
+    // "ModelProtocolUnsupported". Declaring targetFormat lets clients on the OpenAI
+    // wire translate to Claude and land on the matched transport (chatCore guard).
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", targetFormat: "claude", supportedFormats: ["claude"] },
     // Muse Spark is served by /zen/go/v1/responses only — responses-only entry forces
     // chatCore past the sourceFormat-matched transports into translation (see chatCore guard).
     { id: "muse-spark-1.2-contributor", name: "Muse Spark 1.2 Contributor", targetFormat: "openai-responses", supportedFormats: ["openai-responses"] },

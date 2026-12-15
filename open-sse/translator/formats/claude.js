@@ -284,8 +284,12 @@ export function normalizeClaudePassthrough(body, model = "", rawHeaders = null) 
     body.messages = body.messages.filter(msg => {
       if (typeof msg.content === "string") return msg.content.trim().length > 0;
       if (!Array.isArray(msg.content)) return true;
+      // Anthropic rejects a thinking block with no visible text (400 "each thinking
+      // block must contain non-whitespace thinking"), and such a block rides along in
+      // the client's replayed history on every later turn.
       msg.content = msg.content.filter(block =>
-        !(block?.type === CLAUDE_BLOCK.TEXT && !String(block.text ?? "").trim()));
+        !(block?.type === CLAUDE_BLOCK.TEXT && !String(block.text ?? "").trim())
+        && !(block?.type === CLAUDE_BLOCK.THINKING && !String(block.thinking ?? "").trim()));
       return msg.content.length > 0;
     });
   }
@@ -411,6 +415,16 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     delete body.output_config;
   }
 
+  // Claude Code puts a context_management block (context-editing strategy) in every
+  // request; only Anthropic accepts it — gateways fronting other engines answer 400
+  // "context_management: Extra inputs are not permitted". Same-format claude->claude
+  // requests skip body rebuilding in the translator, so the field would otherwise ride
+  // through to every non-Anthropic provider on the Claude transport.
+  const isAnthropicServing = provider === "claude" || provider?.startsWith?.("anthropic-compatible-");
+  if (!isAnthropicServing) {
+    delete body.context_management;
+  }
+
   const modelCaps = getCapabilitiesForModel(provider, body.model);
   if (modelCaps.thinkingOffType && body.thinking?.type === "disabled") {
     body.thinking = { type: modelCaps.thinkingOffType };
@@ -532,6 +546,10 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
           for (const block of msg.content) {
             const isThinking = block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING;
             if (isThinking) {
+              // A thinking block with no visible text goes; upstream rejects it outright
+              // and a valid signature does not save it. Redacted blocks carry `data` and
+              // legitimately have no text, so they are left alone.
+              if (block.type === CLAUDE_BLOCK.THINKING && !String(block.thinking ?? "").trim()) continue;
               if (isClaudeNative) {
                 if (isValidClaudeSignature(block.signature)) {
                   hasKeptThinking = true;
