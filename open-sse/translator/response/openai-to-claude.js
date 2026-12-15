@@ -157,8 +157,12 @@ export function openaiToClaudeResponse(chunk, state) {
     });
   }
 
-  // Handle regular content
-  if (delta?.content) {
+  // Handle regular content.
+  // SRouter 6f2ce83c5: a whitespace-only delta must not interrupt an open tool_use
+  // block — some upstreams emit "\n" between argument fragments, and closing the
+  // block there strands the fragments that follow on a closed index.
+  const toolBlockOpen = state.toolCalls?.size > 0 && !state.finishReason;
+  if (delta?.content && !(typeof delta.content === "string" && delta.content.trim() === "" && toolBlockOpen)) {
     stopThinkingBlock(state, results);
 
     if (!state.textBlockStarted) {
