@@ -135,16 +135,25 @@ export async function updateApiKey(id, data) {
   return result;
 }
 
-// Rotate: issue a fresh key string for the same id (old string dies immediately).
+// Rotate/regenerate: issue a fresh key string for the same id (old string dies
+// immediately). Keeps the record (id, name, limits, usage) in place; the fresh
+// secret is returned once and the old one stops resolving on the next request.
 export async function rotateApiKey(id) {
   const db = await getAdapter();
-  const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);
-  if (!row) return null;
   const { generateApiKeyWithMachine } = await import("@/shared/utils/apiKey");
-  const machineId = row.machineId || "rotated";
-  const { key } = generateApiKeyWithMachine(machineId);
-  db.run(`UPDATE apiKeys SET key = ? WHERE id = ?`, [key, id]);
-  return rowToKey({ ...row, key });
+  let updated = null;
+  db.transaction(() => {
+    const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);
+    if (!row) return;
+    const machineId = row.machineId || "rotated";
+    let key = row.key;
+    for (let attempt = 0; attempt < 4 && key === row.key; attempt++) {
+      ({ key } = generateApiKeyWithMachine(machineId));
+    }
+    db.run(`UPDATE apiKeys SET key = ? WHERE id = ?`, [key, id]);
+    updated = rowToKey({ ...row, key });
+  });
+  return updated;
 }
 
 export async function deleteApiKey(id) {
