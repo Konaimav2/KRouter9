@@ -26,6 +26,7 @@ import {
   DeepSeekTuiToolCard,
   JcodeToolCard,
   GrokBuildToolCard,
+  GenericCliToolCard,
 } from "../components";
 
 const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
@@ -429,6 +430,19 @@ export default function ToolDetailClient({ toolId, machineId }) {
             {...commonProps}
             activeProviders={getActiveProviders()}
             hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "pi":
+      case "omp":
+      case "crush":
+      case "forge":
+      case "smelt":
+      case "codewhale":
+        return (
+          <GenericCliToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
             cloudEnabled={cloudEnabled}
           />
         );
