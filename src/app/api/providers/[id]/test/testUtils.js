@@ -5,6 +5,7 @@ import { testProxyUrl } from "@/lib/network/proxyTest";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { probeBedrockCredentials } from "open-sse/executors/bedrock.js";
 import { getDefaultModel } from "open-sse/config/providerModels.js";
+import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js";
 import { CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
 import { NOUS_PROVIDER_ID, createNousApiKeyProbe, isNousApiKeyAccepted, getNousApiKeyValidationError } from "open-sse/services/nous.js";
@@ -289,7 +290,7 @@ async function refreshOAuthToken(connection) {
       }
       const response = await fetch(KIRO_CONFIG.socialRefreshUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": "kiro-cli/1.0.0" },
+        headers: { "Content-Type": "application/json", ...buildKiroIdentityHeaders({ refreshToken }) },
         body: JSON.stringify({ refreshToken }),
       });
       if (!response.ok) return null;

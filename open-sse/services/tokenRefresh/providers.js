@@ -4,6 +4,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
 import { NOUS_PROVIDER_ID, NOUS_TOKEN_URL, NOUS_AGENT_KEY_URL, NOUS_OAUTH_CLIENT_ID } from "../nous.js";
+import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity.js";
 
 // Refresh the Portal token, then mint the inference credential. Do not log
 // upstream response bodies: OAuth failures can echo credentials.
@@ -481,7 +482,7 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      "User-Agent": "kiro-cli/1.0.0",
+      ...buildKiroIdentityHeaders({ refreshToken }),
     },
     body: JSON.stringify({
       refreshToken: refreshToken,
