@@ -8,6 +8,8 @@ const CODEX_RESPONSES_URL = PROVIDERS["codex"].baseUrl;
 const CODEX_ORIGINATOR = "codex_cli_rs";
 const CODEX_MODEL_SUFFIX = "-image";
 const CODEX_REF_DETAIL = "high";
+const CODEX_IMAGES_FALLBACK_MAIN_MODEL = "gpt-5.6-terra";
+const CODEX_MODEL_UNSUPPORTED_RE = /model is not supported when using Codex/i;
 
 function decodeAccountId(idToken) {
   try {
@@ -222,6 +224,12 @@ export default {
       store: false,
       reasoning: null,
     };
+  },
+  buildFallbackBody: (requestBody, status, errorText) => {
+    const isHostedToolRequest = requestBody?.model === "gpt-6-sol"
+      && requestBody.tools?.some?.((tool) => tool?.type === "image_generation");
+    if (status !== 400 || !isHostedToolRequest || !CODEX_MODEL_UNSUPPORTED_RE.test(errorText)) return null;
+    return { ...requestBody, model: CODEX_IMAGES_FALLBACK_MAIN_MODEL };
   },
   // Custom: codex parses SSE → either pipe to client or collect b64
   async parseResponse(response, { log, streamToClient, onRequestSuccess }) {
