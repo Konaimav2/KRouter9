@@ -21,7 +21,11 @@ beforeEach(async () => {
   settingsPath = path.join(home, ".claude", "settings.json");
   fs.writeFileSync(settingsPath, JSON.stringify({
     theme: "dark",
-    env: { ANTHROPIC_BASE_URL: "http://localhost:20128/v1", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "198000" },
+    env: {
+      ANTHROPIC_BASE_URL: "http://localhost:20128/v1",
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: "198000",
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: "998000",
+    },
   }));
   route = await import("@/app/api/cli-tools/claude-settings/route.js");
 });
@@ -46,6 +50,11 @@ describe("claude-settings POST — auto-compact window", () => {
   it("removes the key when the field is absent entirely", async () => {
     await post({ env: { ANTHROPIC_BASE_URL: "http://localhost:20128/v1" } });
     expect(env()).not.toHaveProperty("CLAUDE_CODE_AUTO_COMPACT_WINDOW");
+  });
+
+  it("drops the retired context-window key on Apply", async () => {
+    await post({ env: { ANTHROPIC_BASE_URL: "http://localhost:20128/v1" }, autoCompactWindow: "" });
+    expect(env()).not.toHaveProperty("CLAUDE_CODE_MAX_CONTEXT_TOKENS");
   });
 
   it("keeps the rest of the env and the rest of the file", async () => {

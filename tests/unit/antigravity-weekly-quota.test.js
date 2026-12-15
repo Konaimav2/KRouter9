@@ -517,3 +517,41 @@ describe("weekly quota isolation from existing quota", () => {
     });
   });
 });
+
+describe("disabled 5h session buckets", () => {
+  const summary = (session, weekly) => ({
+    groups: [{
+      displayName: "Gemini Models",
+      buckets: [
+        { bucketId: "g-5h", displayName: "5h Limit", window: "5h", ...session },
+        { bucketId: "g-weekly", displayName: "Weekly Limit", window: "weekly", ...weekly },
+      ],
+    }],
+  });
+
+  it("shows 0% when the weekly limit is exhausted (that is why upstream disabled it)", () => {
+    const out = parseWeeklyQuotaSummary(summary(
+      { remainingFraction: 1, disabled: true },
+      { remainingFraction: 0 },
+    ));
+    expect(out.gemini_session).toMatchObject({ remainingPercentage: 0, used: 1000 });
+    expect(out.gemini_weekly).toMatchObject({ remainingPercentage: 0 });
+  });
+
+  it("drops the row when the bucket is not part of the plan (weekly has quota)", () => {
+    const out = parseWeeklyQuotaSummary(summary(
+      { remainingFraction: 1, disabled: true },
+      { remainingFraction: 0.75 },
+    ));
+    expect(out.gemini_session).toBeUndefined();
+    expect(out.gemini_weekly).toMatchObject({ remainingPercentage: 75 });
+  });
+
+  it("respects the reported fraction for an enabled session bucket", () => {
+    const out = parseWeeklyQuotaSummary(summary(
+      { remainingFraction: 0.4 },
+      { remainingFraction: 0.75 },
+    ));
+    expect(out.gemini_session).toMatchObject({ remainingPercentage: 40, used: 600 });
+  });
+});

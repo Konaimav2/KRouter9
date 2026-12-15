@@ -150,9 +150,9 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
     if (apiKey?.includes("sk-ant-oat")) {
       const { body: cloakedBody, toolNameMap } = cloakClaudeTools(result);
       result = cloakedBody;
-      if (toolNameMap?.size > 0) {
-        result._toolNameMap = toolNameMap;
-      }
+      // Kept even when empty: the map's presence is what tells the decloak side that
+      // THIS request was cloaked, so it may strip a suffix when a lookup misses.
+      result._toolNameMap = toolNameMap || new Map();
     }
   }
 

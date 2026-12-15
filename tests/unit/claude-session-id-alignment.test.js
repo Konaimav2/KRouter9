@@ -48,11 +48,11 @@ describe("DefaultExecutor — claude OAuth session header", () => {
     expect(headers["x-claude-code-session-id"]).toBeUndefined();
   });
 
-  it("does not derive over a client-provided session header", () => {
+  it("forwards the client's own session header instead of deriving one", () => {
     const headers = headersFor("claude", { apiKey: OAUTH, rawHeaders: { "x-claude-code-session-id": "client-side" } }, { metadata: { user_id: userIdJson("other") } });
-    // The client's own id is authoritative; the executor must not contradict it with the
-    // body's value (which normally already equals it, via applyCloaking's session resolve).
-    expect(headers["x-claude-code-session-id"]).toBeUndefined();
+    // A real Claude Code client picked the id; the header must carry it (and normally the
+    // body already matches via applyCloaking's session resolve).
+    expect(headers["x-claude-code-session-id"]).toBe("client-side");
   });
 
   it("does nothing when the body has no metadata", () => {

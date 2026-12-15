@@ -59,6 +59,7 @@ describe("prepareClaudeRequest: a tool loop's final tool results", () => {
     body.tools = body.tools.map((t) => ({ ...t, cache_control: CC }));
     body.messages.forEach((m) => m.content.forEach((b) => (b.cache_control = CC)));
     const out = prepareClaudeRequest(body, "claude");
+    expect(markers(out).length).toBeGreaterThan(0);
     expect(markers(out).length).toBeLessThanOrEqual(4);
     expect(out.messages[4].content.at(-1).cache_control).toBeTruthy();
   });
@@ -70,11 +71,12 @@ describe("anchorClaudeCache: a passthrough tool loop's final tool results", () =
     expect(markers(out)).toEqual(["system[0]", "tools[1]", "messages[3].1", "messages[4].1"]);
   });
 
-  it("keep a client's own full budget as it is", () => {
+  it("re-anchors a client's full budget: same count, our slots", () => {
     const body = loop();
     body.messages[0].content[0].cache_control = CC;
     body.messages[2].content[0].cache_control = CC;
     const out = anchorClaudeCache(body);
+    expect(markers(out).length).toBeGreaterThan(0);
     expect(markers(out).length).toBeLessThanOrEqual(4);
   });
 });

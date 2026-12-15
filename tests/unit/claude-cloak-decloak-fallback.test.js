@@ -11,8 +11,13 @@ import { CLAUDE_TOOL_SUFFIX, CC_DEFAULT_TOOLS } from "../../open-sse/config/appC
 const toolUse = (name) => ({ type: "tool_use", id: "t1", name, input: {} });
 
 describe("decloakToolNames with a missing toolNameMap", () => {
-  it("strips the cloak suffix from a tool_use block", () => {
-    const out = decloakToolNames({ content: [toolUse("Bash_ide")] }, null);
+  it("keeps a suffix-shaped name when the request was never cloaked (null map)", () => {
+    const out = decloakToolNames({ content: [toolUse("open_in_ide")] }, null);
+    expect(out.content[0].name).toBe("open_in_ide");
+  });
+
+  it("strips the cloak suffix when a cloaked request's map missed the name", () => {
+    const out = decloakToolNames({ content: [toolUse("Bash_ide")] }, new Map());
     expect(out.content[0].name).toBe("Bash");
   });
 
@@ -48,8 +53,12 @@ describe("decloakToolNames with a missing toolNameMap", () => {
 describe("decloakStreamChunk with a missing toolNameMap", () => {
   const start = (name) => ({ type: "content_block_start", content_block: { type: "tool_use", id: "t1", name } });
 
-  it("strips the suffix on content_block_start", () => {
-    expect(decloakStreamChunk(start("Grep_ide"), null).content_block.name).toBe("Grep");
+  it("keeps a suffix-shaped name when never cloaked (null map)", () => {
+    expect(decloakStreamChunk(start("open_in_ide"), null).content_block.name).toBe("open_in_ide");
+  });
+
+  it("strips the suffix on content_block_start for a cloaked request", () => {
+    expect(decloakStreamChunk(start("Grep_ide"), new Map()).content_block.name).toBe("Grep");
   });
 
   it("strips the suffix even when the map is empty", () => {
@@ -76,6 +85,8 @@ describe("decloakStreamChunk with a missing toolNameMap", () => {
     const cloakedName = cloaked.tools.find((t) => t.name.startsWith("Bash"))?.name;
     expect(cloakedName).toContain(CLAUDE_TOOL_SUFFIX);
     expect(decloakToolNames({ content: [toolUse(cloakedName)] }, toolNameMap).content[0].name).toBe("Bash");
-    expect(decloakToolNames({ content: [toolUse(cloakedName)] }, null).content[0].name).toBe("Bash");
+    expect(decloakToolNames({ content: [toolUse(cloakedName)] }, new Map()).content[0].name).toBe("Bash");
+    // never cloaked → untouched
+    expect(decloakToolNames({ content: [toolUse(cloakedName)] }, null).content[0].name).toBe(cloakedName);
   });
 });

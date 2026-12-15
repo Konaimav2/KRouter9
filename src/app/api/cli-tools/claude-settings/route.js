@@ -193,6 +193,11 @@ export async function POST(request) {
       },
     };
 
+    // The previous card wrote CLAUDE_CODE_MAX_CONTEXT_TOKENS; nothing shows it any more,
+    // so a value left from that era is dropped on the first Apply (a silent stale window
+    // would otherwise run with no UI to change it).
+    delete newSettings.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+
     // CLAUDE_CODE_AUTO_COMPACT_WINDOW — the token threshold that triggers auto-compact.
     // Only set when a concrete value is chosen; "Default" removes the key so Claude Code
     // derives the window from the model.
@@ -232,6 +237,8 @@ const RESET_ENV_KEYS = [
   "ANTHROPIC_DEFAULT_HAIKU_MODEL",
   "API_TIMEOUT_MS",
   "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+  // Retired key from the old context-window card; Reset clears it too.
+  "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
 ];
 
 // DELETE - Reset settings (remove env fields)

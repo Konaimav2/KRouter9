@@ -424,9 +424,11 @@ function closeToolCall(state, emit, idx) {
 // repeat the items already delivered in response.output_item.done; clients that build
 // their result from the terminal event otherwise treat the turn as empty (#4307).
 //
-// Ordered by first emission, upserted by item id: the output_index sources differ per
-// block (reasoning index, choice index, tool index) and collide on a single-choice
-// stream, which dropped items when this was an index-keyed Map.
+// Upserted by item id and ordered by (index, seq), where seq is assigned when the item
+// is RECORDED (at close), not when it started streaming — so a message that closes before
+// its reasoning item appears after it in the array. The output_index sources differ per
+// block (reasoning index, choice index, tool index) and collide on a single-choice stream,
+// which dropped items when this was an index-keyed Map.
 function recordCompletedOutputItem(state, outputIndex, item) {
   if (!item) return;
   state.completedOutputItems ??= [];

@@ -23,8 +23,9 @@ describe("Antigravity prompt rewrites", () => {
   });
 
   it("leaves unrelated mentions and other prompts alone", () => {
-    const out = rewrite("OpenClaw is a project name here. You are helpful.");
-    expect(out).toContain("You are helpful.");
+    const input = "OpenClaw is a project name here. You are helpful.";
+    const out = rewrite(input);
+    expect(out).toBe(input);
   });
 
   it("still rewrites the competing-client brands", () => {

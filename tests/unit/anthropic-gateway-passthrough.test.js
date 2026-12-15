@@ -110,3 +110,21 @@ describe("beta merge and header forwarding — edge shapes", () => {
     expect(upstreamResponseHeaders(headers)).toEqual({ "x-should-retry": "true" });
   });
 });
+
+describe("anthropic provider: context_management body and beta header agree", () => {
+  it("adds the context-management beta when the body carries the field", async () => {
+    const { DefaultExecutor } = await import("open-sse/executors/default.js");
+    const flags = (new DefaultExecutor("anthropic")
+      .buildHeaders({ apiKey: "sk-ant-api-FAKE" }, false, undefined, "claude-opus-5", { context_management: { edits: [] } })
+      ["Anthropic-Beta"] || "").split(",");
+    expect(flags).toContain("context-management-2025-06-27");
+  });
+
+  it("does not add it when the body has no context_management", async () => {
+    const { DefaultExecutor } = await import("open-sse/executors/default.js");
+    const flags = (new DefaultExecutor("anthropic")
+      .buildHeaders({ apiKey: "sk-ant-api-FAKE" }, false, undefined, "claude-opus-5", { messages: [] })
+      ["Anthropic-Beta"] || "").split(",");
+    expect(flags).not.toContain("context-management-2025-06-27");
+  });
+});

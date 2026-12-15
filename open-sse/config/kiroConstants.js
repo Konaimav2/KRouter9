@@ -67,26 +67,43 @@ export function normalizeKiroUpstreamModelId(model) {
 
   const id = model.toLowerCase().replace(ANTHROPIC_SNAPSHOT_SUFFIX, "");
 
-  if (id.includes("sonnet")) {
-    if (id.includes("5.5") || id.includes("5-5")) return "claude-sonnet-5.5";
-    if (id.includes("4.6") || id.includes("4-6")) return "claude-sonnet-4.6";
-    if (id.includes("sonnet-5") || id.includes("sonnet.5")) return "claude-sonnet-5";
-    if (id.includes("4.5") || id.includes("4-5")) return "claude-sonnet-4.5";
-    if (id.includes("sonnet-4") || id.includes("sonnet.4")) return "claude-sonnet-4";
-    return "claude-sonnet-4.5";
+  // Supported Kiro aliases per family. Keys are "<major>[.<minor>]" with minor optional
+  // (a bare major is the collapsed alias, e.g. claude-sonnet-5). An id whose version is
+  // NOT in this table is passed through untouched: silently answering from an older model
+  // nobody asked for is worse than letting upstream reject the id with 400 INVALID_MODEL_ID.
+  const SUPPORTED = {
+    sonnet: { "3": "claude-sonnet-4.5", "3.5": "claude-sonnet-4.5", "4": "claude-sonnet-4", "4.5": "claude-sonnet-4.5", "4.6": "claude-sonnet-4.6", "5": "claude-sonnet-5", "5.5": "claude-sonnet-5.5" },
+    opus: { "3": "claude-opus-4.6", "3.5": "claude-opus-4.6", "4.5": "claude-opus-4.5", "4.6": "claude-opus-4.6", "4.7": "claude-opus-4.7", "4.8": "claude-opus-4.8", "5": "claude-opus-5", "5.5": "claude-opus-5.5" },
+    haiku: { "3": "claude-haiku-4.5", "3.5": "claude-haiku-4.5", "4": "claude-haiku-4.5", "4.5": "claude-haiku-4.5", "5": "claude-haiku-4.5", "5.5": "claude-haiku-5.5" },
+    fable: { "5": "claude-fable-5" },
+  };
+
+  // Version token relative to the family: "sonnet-5-5", "sonnet-5.5", "sonnet-5" or the
+  // legacy ordering "3-5-sonnet", "4.5-sonnet". A date-suffixed minor (>=1000) is a legacy
+  // snapshot and is treated as its major line.
+  function versionOf(family) {
+    const after = id.match(new RegExp(`${family}[.-](\\d+)(?:[.-](\\d+))?`));
+    if (after) {
+      const minor = after[2] === undefined ? null : Number(after[2]);
+      return { major: Number(after[1]), minor: minor !== null && minor < 1000 ? minor : null };
+    }
+    const before = id.match(new RegExp(`(\\d+)[.-](\\d+)[.-]${family}`));
+    if (before) {
+      const minor = Number(before[2]);
+      return { major: Number(before[1]), minor: minor < 1000 ? minor : null };
+    }
+    return null;
   }
-  if (id.includes("fable")) return "claude-fable-5";
-  if (id.includes("opus")) {
-    if (id.includes("5.5") || id.includes("5-5")) return "claude-opus-5.5";
-    if (id.includes("opus-5") || id.includes("opus.5") || id.includes("opus 5")) return "claude-opus-5";
-    if (id.includes("4.8") || id.includes("4-8")) return "claude-opus-4.8";
-    if (id.includes("4.7") || id.includes("4-7")) return "claude-opus-4.7";
-    if (id.includes("4.5") || id.includes("4-5")) return "claude-opus-4.5";
-    return "claude-opus-4.6";
+
+  for (const family of ["sonnet", "opus", "haiku", "fable"]) {
+    if (!id.includes(family)) continue;
+    const v = versionOf(family);
+    if (!v) return model; // unversioned id: not a known alias, pass through
+    const key = v.minor === null ? `${v.major}` : `${v.major}.${v.minor}`;
+    const alias = SUPPORTED[family][key];
+    return alias || model;
   }
-  if (id.includes("haiku")) {
-    return id.includes("5.5") || id.includes("5-5") ? "claude-haiku-5.5" : "claude-haiku-4.5";
-  }
+
   if (id === "auto") return "auto";
   if (id.includes("deepseek")) return "deepseek-3.2";
   if (id.includes("glm")) return "glm-5";

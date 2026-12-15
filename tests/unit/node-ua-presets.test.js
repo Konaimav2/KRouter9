@@ -1,6 +1,7 @@
 // Custom provider UA presets — preset list + resolve helper + drift guard
 // against open-sse/config/clientVersions.js (single source of truth).
 import { describe, it, expect } from "vitest";
+import mitmIdentity from "../../src/mitm/antigravityIdeVersion.js";
 import { UA_PRESET_OPTIONS, resolveNodeUserAgent, presetForUserAgent, NODE_UA_PRESET_OPTIONS, resolveNodeUserAgentPreset, presetForNodeUserAgent } from "../../src/lib/nodeUserAgent.js";
 import {
   CLAUDE_CLI_USER_AGENT,
@@ -50,6 +51,10 @@ describe("node UA presets", () => {
     // Antigravity UA is platform-dependent at runtime (darwin/arm64 is the
     // official captured fingerprint); the preset pins that stable value.
     expect(byValue.antigravity.startsWith(`antigravity/hub/${ANTIGRAVITY_IDE_VERSION} `)).toBe(true);
+    // The MITM module is the real source of truth: a bump there must reach the preset
+    // and the clientVersions constant, not just the provider transport.
+    expect(ANTIGRAVITY_IDE_VERSION).toBe(mitmIdentity.ANTIGRAVITY_IDE_VERSION);
+    expect(byValue.antigravity).toContain(`hub/${mitmIdentity.ANTIGRAVITY_IDE_VERSION} `);
     expect(byValue.gemini_cli).toBe(GEMINI_CLI_API_CLIENT);
     expect(byValue.kiro).toBe(KIRO_USER_AGENT);
     expect(byValue.trae).toBe(TRAE_USER_AGENT);

@@ -134,17 +134,20 @@ function stripCloakSuffix(name) {
   return original.length > 0 ? original : null;
 }
 
-// Decloak tool_use names in non-streaming Claude response body (INPUT side)
+// Decloak tool_use names in non-streaming Claude response body (INPUT side).
+// The map object is the "this request was cloaked" marker: it is set (even empty) by
+// cloakClaudeTools' caller. Without it, a name ending in the suffix is a coincidence —
+// a never-cloaked API-key request may legitimately use "open_in_ide" — so it stays.
 export function decloakToolNames(body, toolNameMap) {
   if (!Array.isArray(body?.content)) return body;
+  const cloaked = toolNameMap instanceof Map;
   const content = body.content.map(block => {
     if (block?.type !== "tool_use") return block;
     if (toolNameMap?.has(block.name)) {
       return { ...block, name: toolNameMap.get(block.name) };
     }
-    // toolNameMap missing/stale for this name — fall back to suffix stripping
-    // rather than forwarding an unresolvable "<tool>_ide" name to the client.
-    const fallback = stripCloakSuffix(block.name);
+    // Stale map entry: strip the suffix, but only on a request we know we cloaked.
+    const fallback = cloaked ? stripCloakSuffix(block.name) : null;
     return fallback ? { ...block, name: fallback } : block;
   });
   return { ...body, content };
@@ -174,7 +177,8 @@ export function decloakStreamChunk(chunk, toolNameMap) {
   if (chunk.type !== "content_block_start") return chunk;
   const block = chunk.content_block;
   if (block?.type !== "tool_use" || typeof block.name !== "string") return chunk;
-  const original = toolNameMap?.get(block.name) || stripCloakSuffix(block.name);
+  const fromMap = toolNameMap?.get(block.name);
+  const original = fromMap || (toolNameMap instanceof Map ? stripCloakSuffix(block.name) : null);
   if (!original) return chunk;
   return { ...chunk, content_block: { ...block, name: original } };
 }

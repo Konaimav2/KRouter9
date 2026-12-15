@@ -160,9 +160,9 @@ describe("decloakStreamChunk", () => {
 
   it("tolerates null chunks and missing maps (stream flush path)", () => {
     expect(decloakStreamChunk(null, toolNameMap)).toBeNull();
-    // A lost/stale map no longer forwards an unresolvable suffixed name: the literal
-    // CLAUDE_TOOL_SUFFIX is stripped as a last resort (see claude-cloak-decloak-fallback).
-    expect(decloakStreamChunk(toolUseStart("run_code" + CLAUDE_TOOL_SUFFIX), null).content_block.name).toBe("run_code");
+    // A null map means the request was never cloaked, so a suffix-shaped name is left
+    // alone; an empty Map marks a cloaked request whose lookup missed, so it is stripped.
+    expect(decloakStreamChunk(toolUseStart("run_code" + CLAUDE_TOOL_SUFFIX), null).content_block.name).toBe("run_code" + CLAUDE_TOOL_SUFFIX);
     expect(decloakStreamChunk(toolUseStart("run_code" + CLAUDE_TOOL_SUFFIX), new Map()).content_block.name).toBe("run_code");
   });
 });

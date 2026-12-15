@@ -585,8 +585,16 @@ export async function GET(request, { params }) {
 
     // Build headers
     const headers = { ...config.headers };
-    if (config.authHeader && !config.authQuery) {
-      headers[config.authHeader] = (config.authPrefix || "") + token;
+    let authHeader = config.authHeader;
+    let authPrefix = config.authPrefix;
+    if (typeof config.resolveAuth === "function") {
+      const auth = config.resolveAuth(connection) || {};
+      authHeader = auth.header;
+      authPrefix = auth.prefix || "";
+      Object.assign(headers, auth.extra || {});
+    }
+    if (authHeader && !config.authQuery) {
+      headers[authHeader] = (authPrefix || "") + token;
     }
 
     // Make request

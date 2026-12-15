@@ -93,14 +93,24 @@ function sanitizeGeminiFunctionName(name, existingNames = new Set(), toolNameMap
   return finalName;
 }
 
+// Provider-agnostic: the shared OpenAI->Gemini base serves gemini, gemini-cli and
+// vertex too, and their system prompts must arrive verbatim. Antigravity-specific
+// rewrites happen in rewriteAntigravitySystem() on the Antigravity envelope only
+// (and again in the executor, which is what actually ships).
 export function sanitizeAntigravitySystemPrompt(text) {
-  if (typeof text !== "string") return text;
-  // One source of truth: the same rewrite table the executor applies to
-  // systemInstruction, so the pre-executor text and the wire text cannot diverge.
-  return ANTIGRAVITY_PROMPT_REWRITES.reduce(
-    (acc, { from, to }) => acc.replaceAll(from, to),
-    text
-  );
+  return text;
+}
+
+function rewriteAntigravitySystem(envelope) {
+  const parts = envelope?.request?.systemInstruction?.parts;
+  if (!Array.isArray(parts)) return envelope;
+  for (const part of parts) {
+    if (typeof part?.text !== "string") continue;
+    for (const { from, to } of ANTIGRAVITY_PROMPT_REWRITES) {
+      part.text = part.text.replaceAll(from, to);
+    }
+  }
+  return envelope;
 }
 
 // Core: Convert OpenAI request to Gemini format (base for all variants)
@@ -563,11 +573,11 @@ function isClaudeModel(model) {
 export function openaiToAntigravityRequest(model, body, stream, credentials = null) {
   if (isClaudeModel(model)) {
     const claudeRequest = openaiToClaudeRequestForAntigravity(model, body, stream);
-    return wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials);
+    return rewriteAntigravitySystem(wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials));
   }
 
   const geminiCLI = openaiToGeminiCLIRequest(model, body, stream);
-  return wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true);
+  return rewriteAntigravitySystem(wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true));
 }
 
 // Register

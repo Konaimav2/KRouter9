@@ -113,3 +113,16 @@ describe("normalizeKiroUpstreamModelId — id-shape matrix", () => {
     expect(normalizeKiroUpstreamModelId(42)).toBe(42);
   });
 });
+
+// A NEWER model than any Kiro alias is passed through untouched: answering from an
+// older model nobody asked for is worse than a clear 400 INVALID_MODEL_ID.
+describe("newer-than-supported ids pass through", () => {
+  const newer = ["claude-sonnet-6", "claude-opus-5.6", "claude-opus-6", "claude-haiku-6", "claude-fable-5-2", "claude-sonnet-6-thinking"];
+  it.each(newer)("%s is not silently downgraded", (model) => {
+    expect(normalizeKiroUpstreamModelId(model)).toBe(model);
+  });
+
+  it("keeps the tier/agentic suffixes out of the pass-through check", () => {
+    expect(resolveKiroModel("claude-opus-5.6-thinking")).toMatchObject({ upstream: "claude-opus-5.6", thinking: true });
+  });
+});

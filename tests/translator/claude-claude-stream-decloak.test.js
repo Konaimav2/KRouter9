@@ -36,12 +36,19 @@ describe("Claude → Claude streaming passthrough (OAuth tool cloak)", () => {
     expect(outText).toBe(textChunk);
   });
 
-  it("strips the cloak suffix when no cloak map is present", () => {
-    // W6 `3f3721101`: a map can be lost across a retry/reconnect while the model still
-    // answers with the cloaked name, so the literal suffix is stripped as a fallback
-    // instead of forwarding an unresolvable "<tool>_ide" to the client.
-    const chunk = toolUseStart(CLOAKED);
+  it("keeps a name that was never cloaked (null map)", () => {
+    // A null map means this request never went through cloakClaudeTools (API-key Claude,
+    // any non-OAuth provider). A tool legitimately named "open_in_ide" must survive.
+    const chunk = toolUseStart("open_in_ide");
     const [out] = translateResponse(FORMATS.CLAUDE, FORMATS.CLAUDE, chunk, {});
+    expect(out.content_block.name).toBe("open_in_ide");
+  });
+
+  it("strips the suffix when the request was cloaked (empty map marker)", () => {
+    // cloakClaudeTools' caller keeps the map object even when it is empty: its presence is
+    // the "this request was cloaked" marker, so a stale lookup may strip the suffix.
+    const chunk = toolUseStart(CLOAKED);
+    const [out] = translateResponse(FORMATS.CLAUDE, FORMATS.CLAUDE, chunk, { toolNameMap: new Map() });
     expect(out.content_block.name).toBe("run_code");
   });
 

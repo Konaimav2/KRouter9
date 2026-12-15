@@ -1,6 +1,6 @@
 import { BaseExecutor } from "./base.js";
 import { PROVIDERS, PROVIDER_OAUTH } from "../config/providers.js";
-import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, selectAnthropicBeta, mergeAnthropicBeta } from "../providers/shared.js";
+import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, ANTHROPIC_CONTEXT_MANAGEMENT_BETA, selectAnthropicBeta, mergeAnthropicBeta } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
 import { OAUTH_ENDPOINTS, buildKimiHeaders } from "../config/appConstants.js";
 import { buildClineHeaders } from "../shared/clineAuth.js";
@@ -191,19 +191,32 @@ export class DefaultExecutor extends BaseExecutor {
     if (model && (this.provider === "claude"
       || (this.provider?.startsWith?.("anthropic-compatible-") && isClaudeModel))) {
       headers["Anthropic-Beta"] = mergeAnthropicBeta(selectAnthropicBeta(model, body), clientBeta);
-    } else if (this.provider === "anthropic" && clientBeta) {
-      headers["Anthropic-Beta"] = mergeAnthropicBeta(headers["Anthropic-Beta"], clientBeta);
+    } else if (this.provider === "anthropic" && (clientBeta || body?.context_management)) {
+      // The API-key provider does not send the pinned flag set, so a body the gate
+      // deliberately keeps (context_management) must be legal on its own: add the beta
+      // whenever that field rides through, or the upstream answers 400 "Extra inputs".
+      headers["Anthropic-Beta"] = mergeAnthropicBeta(
+        headers["Anthropic-Beta"],
+        clientBeta,
+        body?.context_management ? ANTHROPIC_CONTEXT_MANAGEMENT_BETA : null,
+      );
     }
 
     // Claude OAuth: align x-claude-code-session-id with metadata.user_id.session_id when
     // the client sent no header — the fingerprint must carry the same id in both places.
     const clientSessionId = Object.entries(credentials?.rawHeaders || {})
       .find(([name]) => name.toLowerCase() === "x-claude-code-session-id")?.[1];
-    if (this.provider === "claude" && !headers["x-claude-code-session-id"] && !clientSessionId) {
-      const token = credentials?.accessToken || credentials?.apiKey || "";
-      if (token.includes("sk-ant-oat")) {
-        const sid = extractClaudeSessionIdFromUserId(body?.metadata?.user_id);
-        if (sid) headers["x-claude-code-session-id"] = sid;
+    if (this.provider === "claude" && !headers["x-claude-code-session-id"]) {
+      if (clientSessionId) {
+        // A real Claude Code client already picked the id; forward it so the header and
+        // metadata.user_id describe the same session.
+        headers["x-claude-code-session-id"] = clientSessionId;
+      } else {
+        const token = credentials?.accessToken || credentials?.apiKey || "";
+        if (token.includes("sk-ant-oat")) {
+          const sid = extractClaudeSessionIdFromUserId(body?.metadata?.user_id);
+          if (sid) headers["x-claude-code-session-id"] = sid;
+        }
       }
     }
 

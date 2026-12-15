@@ -92,3 +92,45 @@ describe("applyClaudeCliVersion", () => {
     expect(applyClaudeCliVersion(null)).toBeNull();
   });
 });
+
+describe("cache policy", () => {
+  it("does not refetch within the TTL", async () => {
+    const { ensureClaudeCliVersion } = await fresh();
+    const fetchImpl = vi.fn(async () => ({ ok: true, json: async () => ({ version: "9.1.0" }) }));
+    await ensureClaudeCliVersion(fetchImpl);
+    await ensureClaudeCliVersion(fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits out the retry window after a failure, then tries again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    try {
+      const { ensureClaudeCliVersion } = await fresh();
+      const fetchImpl = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
+      await ensureClaudeCliVersion(fetchImpl);
+      await ensureClaudeCliVersion(fetchImpl); // inside the 10-minute window
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date("2026-01-01T00:11:00Z"));
+      await ensureClaudeCliVersion(fetchImpl);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("coalesces concurrent refreshes into one lookup", async () => {
+    const { ensureClaudeCliVersion, getClaudeCliVersion } = await fresh();
+    let resolveLookup;
+    const fetchImpl = vi.fn(() => new Promise((resolve) => { resolveLookup = resolve; }));
+    const calls = Promise.all([
+      ensureClaudeCliVersion(fetchImpl),
+      ensureClaudeCliVersion(fetchImpl),
+      ensureClaudeCliVersion(fetchImpl),
+    ]);
+    resolveLookup({ ok: true, json: async () => ({ version: "9.2.0" }) });
+    await calls;
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(getClaudeCliVersion()).toBe("9.2.0");
+  });
+});

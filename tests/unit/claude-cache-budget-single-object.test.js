@@ -36,6 +36,7 @@ describe("cache marker budget and single-block content", () => {
         { role: "user", content: [text("q")] },
       ],
     });
+    expect(countMarkers(out)).toBeGreaterThan(0);
     expect(countMarkers(out)).toBeLessThanOrEqual(4);   // base: 5
   });
 
@@ -117,6 +118,7 @@ describe("cache marker budget and single-block content", () => {
     expect(kept[0].content[0].cache_control).toBeUndefined();
     const ctx = out.messages.find(m => JSON.stringify(m.content).includes("c1"));
     expect(ctx.content).toEqual([text("c1"), text("c2")]);
+    expect(countMarkers(out)).toBeGreaterThan(0);
     expect(countMarkers(out)).toBeLessThanOrEqual(4);  // fixed: 3
   });
 
@@ -158,6 +160,7 @@ describe("cache marker budget and single-block content", () => {
     });
     // This tree's anchor deletes client message markers and re-marks one tail turn,
     // so it emits 3 head+tail markers where upstream kept 4. The contract is the cap.
+    expect(countMarkers(out)).toBeGreaterThan(0);
     expect(countMarkers(out)).toBeLessThanOrEqual(4);     // pre-fix: 5 forwarded unchanged
     expect(out.system[0].cache_control).toBeUndefined();  // earliest marker pruned
   });
@@ -175,6 +178,7 @@ describe("cache marker budget and single-block content", () => {
         { role: "user", content: [text("q")] },
       ],
     });
+    expect(countMarkers(out)).toBeGreaterThan(0);
     expect(countMarkers(out)).toBeLessThanOrEqual(4);
     expect(out.system.at(-1).cache_control?.ttl).toBe("1h");  // pre-fix: fell back to 5m
     expect(out.tools.at(-1).cache_control?.ttl).toBe("1h");   // pre-fix: fell back to 5m
@@ -192,6 +196,7 @@ describe("cache marker budget and single-block content", () => {
         { role: "user", content: [text("q")] },
       ],
     });
+    expect(countMarkers(out)).toBeGreaterThan(0);
     expect(countMarkers(out)).toBeLessThanOrEqual(4);
     expect(out.system.at(-1).cache_control?.ttl).toBe("1h");
     expect(out.tools.at(-1).cache_control?.ttl).toBe("1h");
@@ -207,6 +212,7 @@ describe("cache marker budget and single-block content", () => {
         { role: "user", content: [text("q")] },
       ],
     });
+    expect(countMarkers(out)).toBeGreaterThan(0);
     expect(countMarkers(out)).toBeLessThanOrEqual(4);
     const deferred = out.tools.find(t => t.defer_loading);
     expect(deferred?.cache_control).toBeUndefined();      // pre-fix: invalid marker forwarded
