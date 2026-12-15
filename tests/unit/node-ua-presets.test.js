@@ -49,7 +49,7 @@ describe("node UA presets", () => {
     expect(byValue.copilot).toBe(COPILOT_USER_AGENT);
     // Antigravity UA is platform-dependent at runtime (darwin/arm64 is the
     // official captured fingerprint); the preset pins that stable value.
-    expect(byValue.antigravity.startsWith(`antigravity/ide/${ANTIGRAVITY_IDE_VERSION} `)).toBe(true);
+    expect(byValue.antigravity.startsWith(`antigravity/hub/${ANTIGRAVITY_IDE_VERSION} `)).toBe(true);
     expect(byValue.gemini_cli).toBe(GEMINI_CLI_API_CLIENT);
     expect(byValue.kiro).toBe(KIRO_USER_AGENT);
     expect(byValue.trae).toBe(TRAE_USER_AGENT);

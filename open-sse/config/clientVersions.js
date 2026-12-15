@@ -100,9 +100,9 @@ export const CURSOR_VERSION = "3.17.8";
 export const CURSOR_CONNECT_ES_VERSION = "1.6.1";
 
 // ─── Antigravity ───────────────────────────────────────────────────────
-// Antigravity IDE Desktop 2.11.0 (2026-08-28: Gemini 3.8 Flash support, daily host quota).
-// Antigravity CLI is on a separate line (1.1.20, released 2026-08-25) — the IDE is what we impersonate.
-export const ANTIGRAVITY_IDE_VERSION = "2.11.0";
+// Antigravity Hub Desktop 2.33.0. The version mirrors src/mitm/antigravityIdeVersion.js
+// (one source, checked by the node-UA sync test); the CLI is a separate line.
+export const ANTIGRAVITY_IDE_VERSION = "2.33.0";
 export const ANTIGRAVITY_IDE_USER_AGENT = (() => {
   // macOS arm64 is the official captured fingerprint; we keep the
   // platform stable even when zenrouter runs on Linux/Windows because
@@ -114,7 +114,7 @@ export const ANTIGRAVITY_IDE_USER_AGENT = (() => {
     : os === "win32"
       ? (a === "arm64" ? "windows/arm64" : "windows/x64")
       : (a === "arm64" ? "linux/arm64" : "linux/x64");
-  return `antigravity/ide/${ANTIGRAVITY_IDE_VERSION} ${osToken}`;
+  return `antigravity/hub/${ANTIGRAVITY_IDE_VERSION} ${osToken}`;
 })();
 
 // Antigravity MITM override is now opt-in. Default OFF — upstream
