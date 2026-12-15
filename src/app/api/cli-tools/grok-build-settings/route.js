@@ -14,6 +14,13 @@ import {
   parseGrokBuildConfig,
   resetGrokBuildConfig,
 } from "@/lib/grokBuildConfig";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskRawConfigText,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -73,6 +80,21 @@ const normalizeSubagentModels = (value) => {
 
 const hasKRouter9Config = (settings) => Boolean(settings?.model?.base_url);
 
+// The parsed model slots carry the raw TOML section body (including api_key),
+// so run both structural masking and raw-text masking over that body.
+const maskGrokBuildSettings = (settings) => {
+  const masked = maskToolConfig(settings);
+  const maskSlot = (slot) => {
+    if (slot && typeof slot.raw === "string") slot.raw = maskRawConfigText(slot.raw);
+    return slot;
+  };
+  if (masked) {
+    maskSlot(masked.model);
+    for (const slot of Object.values(masked.subagentModels || {})) maskSlot(slot);
+  }
+  return masked;
+};
+
 export async function GET() {
   try {
     const installed = await checkGrokInstalled();
@@ -81,19 +103,22 @@ export async function GET() {
         installed: false,
         settings: null,
         message: "Grok Build is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const settings = parseGrokBuildConfig(await readConfigToml());
     return NextResponse.json({
       installed: true,
-      settings,
+      settings: maskGrokBuildSettings(settings),
       hasKRouter9: hasKRouter9Config(settings),
       configPath: getGrokConfigPath(),
-    });
+    }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.log("Error checking grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to check grok-build settings" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to check grok-build settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -105,16 +130,35 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
     }
 
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+    ]);
+    if (invalid) {
+      return NextResponse.json({ error: invalid }, { status: 400 });
+    }
+
     await fs.mkdir(getGrokDir(), { recursive: true });
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const toml = applyGrokBuildConfig(await readConfigToml(), {
+    const existingToml = await readConfigToml();
+    const existingKey = parseGrokBuildConfig(existingToml)?.model?.api_key || "";
+    const resolvedKey = await resolveCliApiKey(apiKey, existingKey);
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", resolvedKey],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json({ error: invalidResolved }, { status: 400 });
+    }
+    const toml = applyGrokBuildConfig(existingToml, {
       baseUrl: normalizedBaseUrl,
-      apiKey: await resolveCliApiKey(apiKey),
+      apiKey: resolvedKey,
       model: selectedModel,
       contextWindow: normalizeContextWindow(contextWindow, selectedModel),
       subagentModels: normalizeSubagentModels(subagentModels),
     });
-    await fs.writeFile(getGrokConfigPath(), toml);
+    await writeConfigFile(getGrokConfigPath(), toml);
 
     return NextResponse.json({
       success: true,
@@ -141,7 +185,7 @@ export async function DELETE() {
       throw error;
     }
 
-    await fs.writeFile(configPath, resetGrokBuildConfig(toml));
+    await writeConfigFile(configPath, resetGrokBuildConfig(toml));
     return NextResponse.json({
       success: true,
       message: "krouter9 model slots removed from Grok Build",

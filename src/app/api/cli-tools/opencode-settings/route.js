@@ -10,6 +10,12 @@ import { ALIAS_TO_ID } from "@/shared/constants/providers";
 import { PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -84,7 +90,7 @@ export async function GET() {
         installed: false,
         config: null,
         message: "OpenCode CLI is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const config = await readConfig();
@@ -93,7 +99,7 @@ export async function GET() {
 
     return NextResponse.json({
       installed: true,
-      config,
+      config: maskToolConfig(config),
       hasKRouter9: hasKRouter9Config(config),
       configPath: getConfigPath(),
         opencode: {
@@ -101,10 +107,13 @@ export async function GET() {
           activeModel: config?.model?.startsWith("krouter9/") ? config.model.replace(/^krouter9\//, "") : null,
           baseURL: providerConfig?.options?.baseURL || null,
         },
-    });
+    }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.log("Error checking opencode settings:", error);
-    return NextResponse.json({ error: "Failed to check opencode settings" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to check opencode settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -120,6 +129,18 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and at least one model are required" }, { status: 400 });
     }
 
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+      ["activeModel", activeModel],
+      ["subagentModel", subagentModel],
+      ...modelsArray.filter((m) => typeof m === "string").map((m) => ["models", m]),
+    ]);
+    if (invalid) {
+      return NextResponse.json({ error: invalid }, { status: 400 });
+    }
+
     const configDir = getConfigDir();
     const configPath = getConfigPath();
 
@@ -133,7 +154,6 @@ export async function POST(request) {
     } catch { /* No existing config */ }
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const keyToUse = await resolveCliApiKey(apiKey);
     const effectiveSubagentModel = subagentModel || modelsArray[0];
 
     // Ensure provider object
@@ -141,6 +161,14 @@ export async function POST(request) {
 
     // Preserve any existing krouter9 provider entry and its models
     const existingProvider = config.provider["krouter9"] || { npm: "@ai-sdk/openai-compatible", options: {}, models: {} };
+    const keyToUse = await resolveCliApiKey(apiKey, existingProvider.options?.apiKey || "");
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", keyToUse],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json({ error: invalidResolved }, { status: 400 });
+    }
 
     // Merge options (overwrite baseURL/apiKey)
     existingProvider.options = {
@@ -184,7 +212,7 @@ export async function POST(request) {
       model: `krouter9/${effectiveSubagentModel}`,
     };
 
-    await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,
@@ -221,7 +249,7 @@ export async function PATCH(request) {
       }
     }
 
-    await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,
@@ -277,7 +305,7 @@ export async function DELETE(request) {
       if (Object.keys(config.agent).length === 0) delete config.agent;
     }
 
-    await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,

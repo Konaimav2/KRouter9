@@ -7,6 +7,12 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -63,20 +69,23 @@ export async function GET() {
         installed: false,
         settings: null,
         message: "Factory Droid CLI is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const settings = await readSettings();
 
     return NextResponse.json({
       installed: true,
-      settings,
+      settings: maskToolConfig(settings),
       hasKRouter9: hasKRouter9Config(settings),
       settingsPath: getDroidSettingsPath(),
-    });
+    }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.log("Error checking droid settings:", error);
-    return NextResponse.json({ error: "Failed to check droid settings" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to check droid settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -92,6 +101,17 @@ export async function POST(request) {
     
     if (!baseUrl || modelsArray.length === 0) {
       return NextResponse.json({ error: "baseUrl and at least one model are required" }, { status: 400 });
+    }
+
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+      ["activeModel", activeModel],
+      ...modelsArray.filter((m) => typeof m === "string").map((m) => ["models", m]),
+    ]);
+    if (invalid) {
+      return NextResponse.json({ error: invalid }, { status: 400 });
     }
 
     const droidDir = getDroidDir();
@@ -112,12 +132,23 @@ export async function POST(request) {
       settings.customModels = [];
     }
 
+    const existingEntry = Array.isArray(settings.customModels)
+      ? settings.customModels.find((m) => m.id?.startsWith("custom:KRouter9"))
+      : null;
+
     // Remove all existing KRouter9 configs
     settings.customModels = settings.customModels.filter(m => !m.id?.startsWith("custom:KRouter9"));
 
     // Normalize baseUrl to ensure /v1 suffix
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const keyToUse = await resolveCliApiKey(apiKey);
+    const keyToUse = await resolveCliApiKey(apiKey, existingEntry?.apiKey || "");
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", keyToUse],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json({ error: invalidResolved }, { status: 400 });
+    }
 
     // Determine active model: prefer explicit activeModel, else first of modelsArray
     // If activeModel is explicitly empty string, no model will be set as default
@@ -159,7 +190,7 @@ export async function POST(request) {
     }
 
     // Write settings
-    await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2));
+    await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,
@@ -203,7 +234,7 @@ export async function DELETE() {
     }
 
     // Write updated settings
-    await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2));
+    await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,

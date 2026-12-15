@@ -24,6 +24,17 @@ const SECRETS = {
   copilotOther: "sk-copilot-other-FAKE-000014",
   omp: "sk-omp-FAKE-secret-000015",
   codex: "sk-codex-FAKE-secret-000016",
+  opencode: "sk-opencode-FAKE-secret-000017",
+  opencodeOther: "sk-opencode-other-FAKE-000018",
+  droid: "sk-droid-FAKE-secret-000019",
+  droidOther: "sk-droid-other-FAKE-000020",
+  openclaw: "sk-openclaw-FAKE-secret-000021",
+  openclawOther: "sk-openclaw-other-FAKE-000022",
+  grok: "sk-grok-FAKE-secret-000023",
+  grokOther: "sk-grok-other-FAKE-000024",
+  deepseek: "sk-deepseek-FAKE-secret-000025",
+  deepseekOther: "sk-deepseek-other-FAKE-000026",
+  codexOther: "sk-codex-token-FAKE-000027",
 };
 const ALL_RAW_SECRETS = Object.values(SECRETS);
 
@@ -58,6 +69,12 @@ const paths = () => ({
   copilot: path.join(home, ".config", "Code", "User", "chatLanguageModels.json"),
   omp: path.join(home, ".omp", "agent", "models.yml"),
   codex: path.join(home, ".codex", "config.toml"),
+  opencode: path.join(home, ".config", "opencode", "opencode.json"),
+  droid: path.join(home, ".factory", "settings.json"),
+  openclaw: path.join(home, ".openclaw", "openclaw.json"),
+  openclawAgent: path.join(home, ".openclaw", "agents", "main", "models.json"),
+  grok: path.join(home, ".grok", "config.toml"),
+  deepseek: path.join(home, ".deepseek", "config.toml"),
 });
 
 function seedAll() {
@@ -140,6 +157,7 @@ function seedAll() {
     "",
   ].join("\n"));
   writeText(".codex/config.toml", [
+    `experimental_bearer_token = "${SECRETS.codexOther}"`,
     'model = "cc/a"',
     'model_provider = "krouter9"',
     "",
@@ -148,6 +166,105 @@ function seedAll() {
     'base_url = "http://localhost:20128/v1"',
     'wire_api = "responses"',
     `http_headers = { Authorization = "Bearer ${SECRETS.codex}" }`,
+    "",
+  ].join("\n"));
+  writeJson(".config/opencode/opencode.json", {
+    provider: {
+      krouter9: {
+        npm: "@ai-sdk/openai-compatible",
+        options: { baseURL: "http://localhost:20128/v1", apiKey: SECRETS.opencode },
+        models: { "cc/a": { name: "cc/a" } },
+      },
+      other: {
+        npm: "@ai-sdk/openai-compatible",
+        options: { baseURL: "https://other.example/v1", apiKey: SECRETS.opencodeOther },
+        models: {},
+      },
+    },
+    model: "krouter9/cc/a",
+    agent: { explorer: { model: "krouter9/cc/a" } },
+  });
+  writeJson(".factory/settings.json", {
+    customModels: [
+      {
+        model: "cc/a",
+        id: "custom:KRouter9-0",
+        index: 0,
+        baseUrl: "http://localhost:20128/v1",
+        apiKey: SECRETS.droid,
+        displayName: "cc/a",
+        provider: "openai",
+      },
+      { model: "other/m", id: "custom:Other-1", apiKey: SECRETS.droidOther },
+    ],
+  });
+  writeJson(".openclaw/openclaw.json", {
+    agents: {
+      defaults: {
+        model: { primary: "krouter9/cc/a" },
+        models: { "krouter9/cc/a": {} },
+      },
+      list: [{ id: "main", agentDir: path.join(home, ".openclaw", "agents", "main") }],
+    },
+    models: {
+      providers: {
+        krouter9: {
+          baseUrl: "http://localhost:20128/v1",
+          apiKey: SECRETS.openclaw,
+          api: "openai-completions",
+          models: [{ id: "cc/a", name: "a" }],
+        },
+        other: {
+          baseUrl: "https://other.example/v1",
+          apiKey: SECRETS.openclawOther,
+          api: "openai-completions",
+          models: [],
+        },
+      },
+    },
+  });
+  writeJson(".openclaw/agents/main/models.json", {
+    providers: {
+      krouter9: {
+        baseUrl: "http://localhost:20128/v1",
+        apiKey: SECRETS.openclaw,
+        api: "openai-completions",
+        models: [{ id: "cc/a", name: "a" }],
+      },
+    },
+  });
+  writeText(".grok/config.toml", [
+    "[model.krouter9]",
+    'model = "cc/a"',
+    'base_url = "http://localhost:20128/v1"',
+    'name = "KRouter9"',
+    'api_backend = "chat_completions"',
+    `api_key = "${SECRETS.grok}"`,
+    "",
+    "[models]",
+    'default = "krouter9"',
+    "",
+    "[subagents.models]",
+    'explore = "krouter9-explore"',
+    "",
+    "[model.krouter9-explore]",
+    'model = "cc/b"',
+    'base_url = "http://localhost:20128/v1"',
+    'name = "KRouter9 explore"',
+    'api_backend = "chat_completions"',
+    `api_key = "${SECRETS.grokOther}"`,
+    "",
+  ].join("\n"));
+  writeText(".deepseek/config.toml", [
+    'provider = "openai"',
+    "",
+    "[providers.openai]",
+    'base_url = "http://localhost:20128/v1"',
+    `api_key = "${SECRETS.deepseek}"`,
+    'model = "cc/a"',
+    "",
+    "[providers.other]",
+    `api_key = "${SECRETS.deepseekOther}"`,
     "",
   ].join("\n"));
 }
@@ -182,6 +299,12 @@ const ROUTES = [
   { id: "smelt", dir: "smelt-settings", raw: [SECRETS.smelt, SECRETS.smeltToken] },
   { id: "codewhale", dir: "codewhale-settings", raw: [SECRETS.codewhale, SECRETS.codewhaleOther] },
   { id: "copilot", dir: "copilot-settings", raw: [SECRETS.copilot, SECRETS.copilotOther] },
+  { id: "opencode", dir: "opencode-settings", raw: [SECRETS.opencode, SECRETS.opencodeOther] },
+  { id: "droid", dir: "droid-settings", raw: [SECRETS.droid, SECRETS.droidOther] },
+  { id: "openclaw", dir: "openclaw-settings", raw: [SECRETS.openclaw, SECRETS.openclawOther] },
+  { id: "grok-build", dir: "grok-build-settings", raw: [SECRETS.grok, SECRETS.grokOther] },
+  { id: "deepseek-tui", dir: "deepseek-tui-settings", raw: [SECRETS.deepseek, SECRETS.deepseekOther] },
+  { id: "codex", dir: "codex-settings", raw: [SECRETS.codex, SECRETS.codexOther] },
 ];
 
 describe("B1: CLI settings GET responses mask secrets and disable caching", () => {
@@ -196,7 +319,7 @@ describe("B1: CLI settings GET responses mask secrets and disable caching", () =
       const data = JSON.parse(text);
       expect(data.installed).toBe(true);
       expect(data.hasKRouter9).toBe(true);
-      expect(data.config).toBeTruthy();
+      expect(data.config ?? data.settings).toBeTruthy();
     });
   }
 
@@ -228,6 +351,15 @@ describe("B1: CLI settings GET responses mask secrets and disable caching", () =
     expect(data.forge.config.openai.api_key).toBe(maskGatewayKey(SECRETS.forge));
     expect(data.smelt.config.apiKey).toBe(maskGatewayKey(SECRETS.smelt));
     expect(data.codewhale.config.openai.api_key).toBe(maskGatewayKey(SECRETS.codewhale));
+    expect(data.opencode.config.provider.krouter9.options.apiKey).toBe(maskGatewayKey(SECRETS.opencode));
+    expect(data.droid.settings.customModels[0].apiKey).toBe(maskGatewayKey(SECRETS.droid));
+    expect(data.openclaw.settings.models.providers.krouter9.apiKey).toBe(maskGatewayKey(SECRETS.openclaw));
+    expect(data["grok-build"].settings.model.api_key).toBe(maskGatewayKey(SECRETS.grok));
+    expect(data["grok-build"].settings.model.raw).not.toContain(SECRETS.grok);
+    expect(data["grok-build"].settings.subagentModels.explore.raw).not.toContain(SECRETS.grokOther);
+    expect(data["deepseek-tui"].settings["providers.openai"].api_key).toBe(maskGatewayKey(SECRETS.deepseek));
+    expect(data.codex.config).not.toContain(SECRETS.codex);
+    expect(data.codex.config).not.toContain(SECRETS.codexOther);
   });
 });
 
@@ -315,6 +447,81 @@ describe("B1: masked echoes preserve stored secrets on write", () => {
     const saved = fs.readFileSync(paths().omp, "utf8");
     expect(saved).toContain(SECRETS.omp);
   });
+
+  it("opencode keeps the stored key when POST sends the masked echo", async () => {
+    const route = await loadRoute("opencode-settings");
+    const res = await post(route, {
+      baseUrl: "http://localhost:20128",
+      apiKey: maskGatewayKey(SECRETS.opencode),
+      model: "cc/a",
+    });
+    expect(res.status).toBe(200);
+    const saved = JSON.parse(fs.readFileSync(paths().opencode, "utf8"));
+    expect(saved.provider.krouter9.options.apiKey).toBe(SECRETS.opencode);
+  });
+
+  it("droid keeps the stored key when POST sends the masked echo", async () => {
+    const route = await loadRoute("droid-settings");
+    const res = await post(route, {
+      baseUrl: "http://localhost:20128",
+      apiKey: maskGatewayKey(SECRETS.droid),
+      model: "cc/a",
+    });
+    expect(res.status).toBe(200);
+    const saved = JSON.parse(fs.readFileSync(paths().droid, "utf8"));
+    const entry = saved.customModels.find((m) => m.id?.startsWith("custom:KRouter9"));
+    expect(entry.apiKey).toBe(SECRETS.droid);
+  });
+
+  it("openclaw keeps the stored key when POST sends the masked echo", async () => {
+    const route = await loadRoute("openclaw-settings");
+    const res = await post(route, {
+      baseUrl: "http://localhost:20128",
+      apiKey: maskGatewayKey(SECRETS.openclaw),
+      model: "cc/a",
+    });
+    expect(res.status).toBe(200);
+    const saved = JSON.parse(fs.readFileSync(paths().openclaw, "utf8"));
+    expect(saved.models.providers.krouter9.apiKey).toBe(SECRETS.openclaw);
+    const agentSaved = JSON.parse(fs.readFileSync(paths().openclawAgent, "utf8"));
+    expect(agentSaved.providers.krouter9.apiKey).toBe(SECRETS.openclaw);
+  });
+
+  it("grok-build keeps the stored key when POST sends the masked echo", async () => {
+    const route = await loadRoute("grok-build-settings");
+    const res = await post(route, {
+      baseUrl: "http://localhost:20128",
+      apiKey: maskGatewayKey(SECRETS.grok),
+      model: "cc/a",
+    });
+    expect(res.status).toBe(200);
+    const saved = fs.readFileSync(paths().grok, "utf8");
+    expect(saved).toContain(SECRETS.grok);
+  });
+
+  it("deepseek-tui keeps the stored key when POST sends the masked echo", async () => {
+    const route = await loadRoute("deepseek-tui-settings");
+    const res = await post(route, {
+      baseUrl: "http://localhost:20128",
+      apiKey: maskGatewayKey(SECRETS.deepseek),
+      model: "cc/a",
+    });
+    expect(res.status).toBe(200);
+    const saved = fs.readFileSync(paths().deepseek, "utf8");
+    expect(saved).toContain(`api_key = ${JSON.stringify(SECRETS.deepseek)}`);
+  });
+
+  it("codex keeps the stored key when POST sends the masked echo", async () => {
+    const route = await loadRoute("codex-settings");
+    const res = await post(route, {
+      baseUrl: "http://localhost:20128",
+      apiKey: maskGatewayKey(SECRETS.codex),
+      model: "cc/a",
+    });
+    expect(res.status).toBe(200);
+    const saved = fs.readFileSync(paths().codex, "utf8");
+    expect(saved).toContain(`Bearer ${SECRETS.codex}`);
+  });
 });
 
 describe("m4: CLI settings writes are 0600 and reject control characters", () => {
@@ -326,6 +533,12 @@ describe("m4: CLI settings writes are 0600 and reject control characters", () =>
     { id: "codewhale", dir: "codewhale-settings", file: () => paths().codewhale, body: { baseUrl: "http://localhost:20128", model: "cc/a" } },
     { id: "copilot", dir: "copilot-settings", file: () => paths().copilot, body: { baseUrl: "http://localhost:20128", models: ["cc/a"] } },
     { id: "omp", dir: "omp-settings", file: () => paths().omp, body: { baseUrl: "http://localhost:20128" } },
+    { id: "opencode", dir: "opencode-settings", file: () => paths().opencode, body: { baseUrl: "http://localhost:20128", model: "cc/a" } },
+    { id: "droid", dir: "droid-settings", file: () => paths().droid, body: { baseUrl: "http://localhost:20128", model: "cc/a" } },
+    { id: "openclaw", dir: "openclaw-settings", file: () => paths().openclaw, body: { baseUrl: "http://localhost:20128", model: "cc/a" } },
+    { id: "grok-build", dir: "grok-build-settings", file: () => paths().grok, body: { baseUrl: "http://localhost:20128", model: "cc/a" } },
+    { id: "deepseek-tui", dir: "deepseek-tui-settings", file: () => paths().deepseek, body: { baseUrl: "http://localhost:20128", model: "cc/a" } },
+    { id: "codex", dir: "codex-settings", file: () => paths().codex, body: { baseUrl: "http://localhost:20128", model: "cc/a", apiKey: "sk-explicit-codex-f3" } },
   ];
 
   for (const { id, dir, file, body } of WRITABLE) {
@@ -365,4 +578,27 @@ describe("m4: CLI settings writes are 0600 and reject control characters", () =>
       expect(fs.statSync(file()).size).toBe(before);
     });
   }
+});
+
+describe("F3: deepseek TOML string escaping", () => {
+  it("quotes/escapes special characters and rejects CR/LF control injection", async () => {
+    const route = await loadRoute("deepseek-tui-settings");
+    const trickyModel = 'cc/a"b\\c';
+    const ok = await post(route, {
+      baseUrl: "http://localhost:20128",
+      model: trickyModel,
+    });
+    expect(ok.status).toBe(200);
+    const saved = fs.readFileSync(paths().deepseek, "utf8");
+    expect(saved).toContain(`model = ${JSON.stringify(trickyModel)}`);
+    expect(saved).not.toContain(`model = "${trickyModel}"`);
+
+    const injected = await post(route, {
+      baseUrl: "http://localhost:20128",
+      model: 'cc/a"\ninjected = true',
+    });
+    expect(injected.status).toBe(400);
+    const afterInjected = fs.readFileSync(paths().deepseek, "utf8");
+    expect(afterInjected).not.toContain("injected = true");
+  });
 });

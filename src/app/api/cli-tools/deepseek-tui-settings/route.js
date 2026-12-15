@@ -7,6 +7,12 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+    NO_STORE_HEADERS,
+    firstUnsafeConfigValue,
+    maskToolConfig,
+    writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -52,15 +58,18 @@ const parseToml = (content) => {
     return result;
 };
 
-// Build TOML config for KRouter9 (openai provider mode)
+const tomlString = (value) => JSON.stringify(String(value));
+
+// Build TOML config for KRouter9 (openai provider mode). Values are JSON/TOML
+// quoted and callers reject control characters before reaching here.
 const buildKRouter9Config = (baseUrl, apiKey, model) => {
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     return `provider = "openai"
 
 [providers.openai]
-base_url = "${normalizedBaseUrl}"
-api_key = "${apiKey}"
-model = "${model}"
+base_url = ${tomlString(normalizedBaseUrl)}
+api_key = ${tomlString(apiKey)}
+model = ${tomlString(model)}
 `;
 };
 
@@ -107,19 +116,25 @@ export async function GET() {
     try {
         const installed = await checkDeepSeekInstalled();
         if (!installed) {
-            return NextResponse.json({ installed: false, settings: null, message: "DeepSeek TUI is not installed" });
+            return NextResponse.json(
+                { installed: false, settings: null, message: "DeepSeek TUI is not installed" },
+                { headers: NO_STORE_HEADERS }
+            );
         }
         const toml = await readConfigToml();
         const config = parseToml(toml);
         return NextResponse.json({
             installed: true,
-            settings: config,
+            settings: maskToolConfig(config),
             hasKRouter9: hasKRouter9Config(config),
             configPath: getDeepSeekConfigPath(),
-        });
+        }, { headers: NO_STORE_HEADERS });
     } catch (error) {
         console.log("Error checking deepseek-tui settings:", error);
-        return NextResponse.json({ error: "Failed to check deepseek-tui settings" }, { status: 500 });
+        return NextResponse.json(
+            { error: "Failed to check deepseek-tui settings" },
+            { status: 500, headers: NO_STORE_HEADERS }
+        );
     }
 }
 
@@ -130,11 +145,34 @@ export async function POST(request) {
             return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
         }
 
+        const invalid = firstUnsafeConfigValue([
+            ["baseUrl", baseUrl],
+            ["apiKey", apiKey],
+            ["model", model],
+        ]);
+        if (invalid) {
+            return NextResponse.json({ error: invalid }, { status: 400 });
+        }
+
         const dir = getDeepSeekDir();
         await fs.mkdir(dir, { recursive: true });
 
-        const newConfig = buildKRouter9Config(baseUrl, await resolveCliApiKey(apiKey), model);
-        await fs.writeFile(getDeepSeekConfigPath(), newConfig);
+        const existingToml = await readConfigToml();
+        const existingConfig = parseToml(existingToml);
+        const existingKey = existingConfig?.["providers.openai"]?.api_key || "";
+        const resolvedKey = await resolveCliApiKey(apiKey, existingKey);
+        const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+        const invalidResolved = firstUnsafeConfigValue([
+            ["baseUrl", normalizedBaseUrl],
+            ["apiKey", resolvedKey],
+            ["model", model],
+        ]);
+        if (invalidResolved) {
+            return NextResponse.json({ error: invalidResolved }, { status: 400 });
+        }
+
+        const newConfig = buildKRouter9Config(baseUrl, resolvedKey, model);
+        await writeConfigFile(getDeepSeekConfigPath(), newConfig);
 
         return NextResponse.json({
             success: true,
@@ -156,7 +194,7 @@ export async function DELETE() {
             return NextResponse.json({ success: true, message: "No config file to reset" });
         }
 
-        await fs.writeFile(configPath, DEFAULT_CONFIG);
+        await writeConfigFile(configPath, DEFAULT_CONFIG);
         return NextResponse.json({ success: true, message: `${PROVIDER_NAME} config reset to DeepSeek defaults` });
     } catch (error) {
         console.log("Error resetting deepseek-tui settings:", error);
