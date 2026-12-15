@@ -6,6 +6,7 @@ import {
 } from "../utils/kiroCreateResponse.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { BaseExecutor } from "./base.js";
+import { applyProviderOverrides } from "../utils/customHeaders.js";
 import { PROVIDERS } from "../config/providers.js";
 import {
   KIRO_CODEWHISPERER_TARGET,
@@ -429,11 +430,12 @@ export class KiroExecutor extends BaseExecutor {
   }
 
   async executeCreateResponse(args) {
-    const { model, body, credentials, signal, log, proxyOptions = null } = args;
+    const { model, body, credentials, signal, log, proxyOptions = null, providerOverrides = null } = args;
     const region = (credentials?.providerSpecificData?.region || "us-east-1").trim() || "us-east-1";
     const url = buildKiroCreateResponseUrl(region);
     const crBody = buildKiroCreateResponseBody({ body, credentials, model });
     const headers = buildKiroCreateResponseHeaders({ credentials, body });
+    applyProviderOverrides(headers, providerOverrides);
 
     log?.debug?.("KIRO", `CreateResponse -> ${url} | model=${crBody.model}`);
 

@@ -40,3 +40,28 @@ export function applyCustomHeaders(target, customHeaders) {
   }
   return target;
 }
+
+/**
+ * Apply per-provider header overrides (settings.providerOverrides[provider]) to
+ * a ready request-header object, in place. Uses the same sanitizer as per-
+ * connection custom headers, so reserved auth/host names can never be
+ * overridden. Preserves the override's original header-name casing when it
+ * replaces an existing header (e.g. registry "User-Agent").
+ */
+export function applyProviderOverrides(target, providerOverrides) {
+  const headers = providerOverrides?.headers ?? providerOverrides;
+  if (!headers || typeof headers !== "object" || Array.isArray(headers)) return target;
+  const sanitized = applyCustomHeaders({}, headers);
+  const originalNames = new Map();
+  for (const key of Object.keys(headers)) {
+    originalNames.set(String(key).trim().toLowerCase(), String(key).trim());
+  }
+  for (const [lowerName, value] of Object.entries(sanitized)) {
+    const name = originalNames.get(lowerName) || lowerName;
+    for (const existing of Object.keys(target)) {
+      if (existing !== name && existing.toLowerCase() === lowerName) delete target[existing];
+    }
+    target[name] = value;
+  }
+  return target;
+}

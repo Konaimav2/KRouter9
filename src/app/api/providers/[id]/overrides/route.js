@@ -10,7 +10,9 @@ const MAX_HEADERS = 20;
 const MAX_HEADER_VALUE_LENGTH = 8192;
 // RFC 7230 token subset: letters, digits, hyphen (no spaces, no unicode)
 const HEADER_NAME_RE = /^[A-Za-z0-9-]+$/;
-// Request-structure / auth headers a user override must never touch
+// Request-structure / auth headers a user override must never touch.
+// Keep in parity with the runtime sanitizer's RESERVED set in
+// open-sse/utils/customHeaders.js (API-key auth headers included).
 const BLOCKED_HEADERS = new Set([
   "host",
   "content-length",
@@ -19,6 +21,10 @@ const BLOCKED_HEADERS = new Set([
   "transfer-encoding",
   "authorization",
   "cookie",
+  "set-cookie",
+  "x-api-key",
+  "api-key",
+  "x-goog-api-key",
 ]);
 
 /**
