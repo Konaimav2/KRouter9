@@ -33,10 +33,11 @@ function toResponsesUsage(usage) {
     output_tokens: outputTokens,
     total_tokens: inputTokens + outputTokens
   };
-  const cachedTokens = [usage.input_tokens_details?.cached_tokens, usage.prompt_tokens_details?.cached_tokens].find(Number.isInteger);
-  const reasoningTokens = [usage.output_tokens_details?.reasoning_tokens, usage.completion_tokens_details?.reasoning_tokens].find(Number.isInteger);
-  if (Number.isInteger(cachedTokens)) responseUsage.input_tokens_details = { cached_tokens: cachedTokens };
-  if (Number.isInteger(reasoningTokens)) responseUsage.output_tokens_details = { reasoning_tokens: reasoningTokens };
+  const cachedTokens = [usage.input_tokens_details?.cached_tokens, usage.prompt_tokens_details?.cached_tokens, usage.cached_tokens, usage.cache_read_input_tokens].find(Number.isInteger);
+  const reasoningTokens = [usage.output_tokens_details?.reasoning_tokens, usage.completion_tokens_details?.reasoning_tokens, usage.reasoning_tokens].find(Number.isInteger);
+  responseUsage.input_tokens_details = { cached_tokens: Number.isInteger(cachedTokens) ? cachedTokens : 0 };
+  responseUsage.output_tokens_details = { reasoning_tokens: Number.isInteger(reasoningTokens) ? reasoningTokens : 0 };
+  if (usage.estimated) responseUsage.estimated = true;
 
   return responseUsage;
 }

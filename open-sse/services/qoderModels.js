@@ -343,18 +343,12 @@ export async function resolveQoderModels(credentials, options = {}) {
   }
 }
 
-export function invalidateQoderCatalog(credentials) {
-  if (!credentials) return;
-  catalogCache.delete(cacheKey(credentials));
-}
-
-export function clearQoderCatalog() {
-  catalogCache.clear();
-}
-
 /**
  * Every model key the chat endpoint accepts for this credential: the IDE-visible
- * models first, then catalog entries flagged hidden. Ported from upstream (#4292 era).
+ * models first, then catalog entries flagged `enable:false` (hidden in the IDE
+ * picker, e.g. by an account policy, but still served by agent_chat_generation —
+ * see fetchQoderCatalogRaw). /v1/models uses this so the advertised list matches
+ * what the router will actually route instead of collapsing to one or two keys.
  */
 export function routableQoderModels(catalog) {
   if (!catalog) return [];
@@ -371,4 +365,13 @@ export function routableQoderModels(catalog) {
     out.push({ id: key, name: cfg?.display_name || key, hidden: true });
   }
   return out;
+}
+
+export function invalidateQoderCatalog(credentials) {
+  if (!credentials) return;
+  catalogCache.delete(cacheKey(credentials));
+}
+
+export function clearQoderCatalog() {
+  catalogCache.clear();
 }

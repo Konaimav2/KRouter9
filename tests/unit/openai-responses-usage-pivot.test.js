@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+import { addBufferToUsage } from "../../open-sse/utils/usageTracking.js";
+
+const BUFFER_TOKENS = addBufferToUsage({ prompt_tokens: 0 }).prompt_tokens;
 
 /**
  * Usage must survive the PIVOT, not just the direct openai:openai-responses route.
@@ -94,10 +97,11 @@ describe("OpenAI Responses usage across the pivot", () => {
 
     // prompt side = input + cache_read + cache_creation = 1500 + 12000 + 300.
     expect(completedResponse(output).usage).toEqual({
-      input_tokens: 13800,
+      input_tokens: 13800 + BUFFER_TOKENS,
       output_tokens: 42,
-      total_tokens: 13842,
+      total_tokens: 13842 + BUFFER_TOKENS,
       input_tokens_details: { cached_tokens: 12000 },
+      output_tokens_details: { reasoning_tokens: 0 },
     });
   });
 

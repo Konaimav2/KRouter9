@@ -1,5 +1,6 @@
 import { translateResponse, initState } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
+import { toResponsesUsage } from "../translator/concerns/usage.js";
 import { PROVIDERS } from "../config/providers.js";
 import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { trackPendingRequest, appendRequestLog } from "@/lib/usageDb.js";
@@ -175,6 +176,20 @@ export function createSSEStream(options = {}) {
   // Free's MiMo route does. Lift it on every passthrough delta so OpenAI-shaped
   // clients, the thinking accumulation below and usage accounting see the text.
   const liftAliases = mode === STREAM_MODE.PASSTHROUGH && !!PROVIDERS[provider]?.quirks?.reasoningAliasFields;
+
+  // Responses API clients (Codex, sub2api /v1/responses): usage lives on
+  // response.completed → response.usage. Same buffer/estimate policy as chat usage.
+  const applyResponsesCompletedUsage = (item) => {
+    const completedResponse = item?.event === "response.completed" ? item.data?.response : null;
+    if (!completedResponse || typeof completedResponse !== "object") return;
+    if (state.usage) {
+      completedResponse.usage = toResponsesUsage(addBufferToUsage(state.usage)) ?? completedResponse.usage;
+    } else if (!completedResponse.usage && totalContentLength > 0) {
+      const estimated = estimateUsage(body, totalContentLength, FORMATS.OPENAI);
+      completedResponse.usage = toResponsesUsage(estimated);
+      state.usage = estimated;
+    }
+  };
 
   // Usage/logging tail, callable from transform() as well as flush(): a client that
   // closes right after the terminal event cancels the reader, and flush() never runs.
@@ -355,7 +370,8 @@ export function createSSEStream(options = {}) {
 
               responsesTerminal = isOpenAIResponsesTerminalEvent(currentOpenAIResponsesEvent, parsed);
 
-              const isFinishChunk = parsed.choices?.[0]?.finish_reason;
+              const isFinishChunk = parsed.choices?.[0]?.finish_reason
+                || parsed.choices?.[0]?.delta?.finish_reason;
               if (isFinishChunk && !hasValidUsage(parsed.usage)) {
                 const estimated = estimateUsage(body, totalContentLength, FORMATS.OPENAI);
                 parsed.usage = filterUsageForFormat(estimated, FORMATS.OPENAI);
@@ -431,6 +447,7 @@ export function createSSEStream(options = {}) {
             const pending = translateResponse(targetFormat, sourceFormat, null, state);
             for (const item of pending || []) {
               if (item === null || item === undefined) continue;
+              applyResponsesCompletedUsage(item);
               const output = formatSSE(item, sourceFormat);
               reqLogger?.appendConvertedChunk?.(output);
               controller.enqueue(sharedEncoder.encode(output));
@@ -548,6 +565,8 @@ export function createSSEStream(options = {}) {
 
             // A finish chunk from the translator signals a proper terminal was received.
             if (isFinishChunk) providerTerminalSeen = true;
+
+            applyResponsesCompletedUsage(item);
 
             const output = formatSSE(item, sourceFormat);
             reqLogger?.appendConvertedChunk?.(output);

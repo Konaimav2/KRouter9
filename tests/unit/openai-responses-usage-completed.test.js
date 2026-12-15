@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+import { addBufferToUsage } from "../../open-sse/utils/usageTracking.js";
+
+const BUFFER_TOKENS = addBufferToUsage({ prompt_tokens: 0 }).prompt_tokens;
 
 /**
  * Upstream chunks -> client Responses API events.
@@ -95,10 +98,11 @@ const USAGE_ONLY_CHUNK = {
 };
 
 const EXPECTED_USAGE = {
-  input_tokens: 884,
+  input_tokens: 884 + BUFFER_TOKENS,
   output_tokens: 37,
-  total_tokens: 921,
+  total_tokens: 921 + BUFFER_TOKENS,
   input_tokens_details: { cached_tokens: 256 },
+  output_tokens_details: { reasoning_tokens: 0 },
 };
 
 // Claude-shaped stream with NO usage anywhere: the only way the client gets a

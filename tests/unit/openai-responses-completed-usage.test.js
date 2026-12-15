@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+import { addBufferToUsage } from "../../open-sse/utils/usageTracking.js";
+
+const BUFFER_TOKENS = addBufferToUsage({ prompt_tokens: 0 }).prompt_tokens;
 
 // Codex compacts its history only from the token usage reported on `response.completed`
 // (sess.get_total_token_usage). Without it Codex never compacts and eventually sends a
@@ -85,9 +88,9 @@ describe("Responses response.completed reports token usage", () => {
     const usage = completed[0].data.response.usage;
     expectCodexUsageShape(usage);
     expect(usage).toMatchObject({
-      input_tokens: 1200,
+      input_tokens: 1200 + BUFFER_TOKENS,
       output_tokens: 50,
-      total_tokens: 1250,
+      total_tokens: 1250 + BUFFER_TOKENS,
       input_tokens_details: { cached_tokens: 200 },
     });
   });
@@ -120,9 +123,9 @@ describe("Responses response.completed reports token usage", () => {
     const usage = completed[0].data.response.usage;
     expectCodexUsageShape(usage);
     expect(usage).toEqual({
-      input_tokens: 300,
+      input_tokens: 300 + BUFFER_TOKENS,
       output_tokens: 20,
-      total_tokens: 320,
+      total_tokens: 320 + BUFFER_TOKENS,
       input_tokens_details: { cached_tokens: 100 },
       output_tokens_details: { reasoning_tokens: 5 },
     });
@@ -140,7 +143,13 @@ describe("Responses response.completed reports token usage", () => {
 
     const completed = events.filter((e) => e.event === "response.completed");
     expect(completed).toHaveLength(1);
-    expect(completed[0].data.response.usage).toEqual({ input_tokens: 300, output_tokens: 20, total_tokens: 320 });
+    expect(completed[0].data.response.usage).toEqual({
+      input_tokens: 300 + BUFFER_TOKENS,
+      output_tokens: 20,
+      total_tokens: 320 + BUFFER_TOKENS,
+      input_tokens_details: { cached_tokens: 0 },
+      output_tokens_details: { reasoning_tokens: 0 },
+    });
   });
 
   it.each([0, 999])("derives the total when upstream reports inconsistent total_tokens=%i", async (totalTokens) => {
@@ -158,9 +167,11 @@ describe("Responses response.completed reports token usage", () => {
     const completed = events.filter((e) => e.event === "response.completed");
     expect(completed).toHaveLength(1);
     expect(completed[0].data.response.usage).toEqual({
-      input_tokens: 300,
+      input_tokens: 300 + BUFFER_TOKENS,
       output_tokens: 20,
-      total_tokens: 320,
+      total_tokens: 320 + BUFFER_TOKENS,
+      input_tokens_details: { cached_tokens: 0 },
+      output_tokens_details: { reasoning_tokens: 0 },
     });
   });
 
@@ -207,7 +218,7 @@ describe("Responses response.completed reports token usage", () => {
     }
   });
 
-  it("still completes exactly once, without inventing usage, when the upstream reports none", async () => {
+  it("still completes exactly once and estimates usage when the upstream reports none", async () => {
     const events = parseEvents(await runTransform(FORMATS.OPENAI, [
       ...sse({ id: "c2", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
       ...sse({ id: "c2", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
@@ -218,6 +229,6 @@ describe("Responses response.completed reports token usage", () => {
     const completed = events.filter((e) => e.event === "response.completed");
     expect(completed).toHaveLength(1);
     expect(events.at(-1).event).toBe("response.completed");
-    expect(completed[0].data.response).not.toHaveProperty("usage");
+    expect(completed[0].data.response.usage).toMatchObject({ estimated: true });
   });
 });

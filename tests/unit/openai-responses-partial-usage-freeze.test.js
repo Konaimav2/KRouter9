@@ -6,6 +6,9 @@ import { describe, expect, it } from "vitest";
 
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+import { addBufferToUsage } from "../../open-sse/utils/usageTracking.js";
+
+const BUFFER_TOKENS = addBufferToUsage({ prompt_tokens: 0 }).prompt_tokens;
 
 async function runTransform(targetFormat, lines) {
   const encoder = new TextEncoder();
@@ -56,7 +59,7 @@ describe("response.completed usage is never frozen on a zero-output placeholder"
     ]));
     const completed = events.filter((e) => e.event === "response.completed");
     expect(completed).toHaveLength(1);
-    expect(completed[0].data.response.usage).toMatchObject({ input_tokens: 900, output_tokens: 40, total_tokens: 940 });
+    expect(completed[0].data.response.usage).toMatchObject({ input_tokens: 900 + BUFFER_TOKENS, output_tokens: 40, total_tokens: 940 + BUFFER_TOKENS });
     expect(events.findIndex((e) => e.event === "response.completed")).toBeLessThan(
       events.findIndex((e) => e.data === "[DONE]"),
     );
@@ -80,7 +83,7 @@ describe("response.completed usage is never frozen on a zero-output placeholder"
       "",
     ]));
     expect(events.find((e) => e.event === "response.completed").data.response.usage).toMatchObject({
-      input_tokens: 10, output_tokens: 5, total_tokens: 15,
+      input_tokens: 10 + BUFFER_TOKENS, output_tokens: 5, total_tokens: 15 + BUFFER_TOKENS,
     });
   });
 });
