@@ -100,6 +100,47 @@ function estimateBodyChars(value, depth = 0) {
   return total;
 }
 
+function estimateChatReserveTokens(body) {
+  const estimatedTokens = Math.max(1, Math.ceil(estimateBodyChars(body) / 4)) + 1024;
+  const requestedMax = Number(body?.max_tokens ?? body?.max_completion_tokens);
+  const requestedBudget = Number.isFinite(requestedMax) && requestedMax > 0
+    ? Math.floor(requestedMax)
+    : DEFAULT_RESERVED_TOKENS;
+  // Reserve at least the caller's requested completion budget (default 4096)
+  // so /v1/messages and /v1/chat/completions cannot overshoot the lifetime
+  // quota with an already in-flight request; keep the body estimate as a
+  // floor for long prompts.
+  return Math.max(estimatedTokens, requestedBudget);
+}
+
+/**
+ * Per-call prepaid reservation hook for fusion fan-out. Fusion issues N panel
+ * calls (+ one judge call) from one request; only the first call is covered by
+ * handleChat's upfront reservation, so every later call reserves its own
+ * budget before hitting upstream (each upstream result settles one reservation).
+ */
+function createFusionReserveCall({ keyRow, apiKey, estTokens }) {
+  if (!apiKey || !keyRow) return null;
+  const cl = Number(keyRow.creditLimit) || 0;
+  const ql = Number(keyRow.quotaLimit) || 0;
+  if (cl <= 0 && ql <= 0) return null;
+  let calls = 0;
+  return async () => {
+    calls += 1;
+    if (calls === 1) return { ok: true };
+    return reserveBudget(keyRow, { apiKey, estTokens });
+  };
+}
+
+async function resolveFusionReserveCall({ keyRow, apiKey, body }) {
+  if (!apiKey) return null;
+  let row = keyRow || null;
+  if (!row) {
+    try { row = await getApiKeyByKey(apiKey); } catch { return null; }
+  }
+  return createFusionReserveCall({ keyRow: row, apiKey, estTokens: estimateChatReserveTokens(body) });
+}
+
 /**
  * Handle chat completion request
  * Supports: OpenAI, Claude, Gemini, OpenAI Responses API formats
@@ -225,23 +266,21 @@ export async function handleChat(request, clientRawRequest = null, options = {})
   // Atomic credit/quota gate (prepaid). Runs after validation so invalid/bypass
   // requests never charge the key. Fail CLOSED if a positive limit is configured
   // but the reserve step throws. Reconciled to real usage by usageRepo.
+  let chatReserveTokens = 0;
+  let fusionReserveCall = null;
   if (enforcementKeyRow && ((Number(enforcementKeyRow.creditLimit) || 0) > 0 || (Number(enforcementKeyRow.quotaLimit) || 0) > 0)) {
     try {
-      const estimatedTokens = Math.max(1, Math.ceil(estimateBodyChars(body) / 4)) + 1024;
-      const requestedMax = Number(body?.max_tokens ?? body?.max_completion_tokens);
-      const requestedBudget = Number.isFinite(requestedMax) && requestedMax > 0
-        ? Math.floor(requestedMax)
-        : DEFAULT_RESERVED_TOKENS;
-      // Reserve at least the caller's requested completion budget (default 4096)
-      // so /v1/messages and /v1/chat/completions cannot overshoot the lifetime
-      // quota with an already in-flight request; keep the body estimate as a
-      // floor for long prompts.
-      const estTokens = Math.max(estimatedTokens, requestedBudget);
-      const res = await reserveBudget(enforcementKeyRow, { apiKey, estTokens });
+      chatReserveTokens = estimateChatReserveTokens(body);
+      const res = await reserveBudget(enforcementKeyRow, { apiKey, estTokens: chatReserveTokens });
       if (!res.ok) {
         log.warn("AUTH", res.message);
         return errorResponse(res.status, res.message);
       }
+      fusionReserveCall = createFusionReserveCall({
+        keyRow: enforcementKeyRow,
+        apiKey,
+        estTokens: chatReserveTokens,
+      });
     } catch (err) {
       log.warn("AUTH", `Budget check failed, failing closed: ${err?.message || err}`);
       return errorResponse(HTTP_STATUS.PAYMENT_REQUIRED, "API key budget check unavailable");
@@ -300,6 +339,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
         comboName: modelStr,
         judgeModel: comboStrategies[modelStr]?.judgeModel,
         tuning: comboStrategies[modelStr]?.fusionTuning,
+        reserveCall: fusionReserveCall,
       });
     }
 
@@ -447,6 +487,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
 
       if (comboStrategy === "fusion") {
         log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
+        const reserveCall = await resolveFusionReserveCall({ apiKey, body });
         return handleFusionChat({
           body,
           models: comboModels,
@@ -462,6 +503,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
           comboName: modelStr,
           judgeModel: comboStrategies[modelStr]?.judgeModel,
           tuning: comboStrategies[modelStr]?.fusionTuning,
+          reserveCall,
         });
       }
 
