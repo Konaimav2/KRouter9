@@ -392,6 +392,7 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display, model = "")
       else delete body.thinking;
       // auto with no concrete value → keep the native adaptive shape, invent no effort.
       if (!level || level === "auto") break;
+      // xhigh is model-gated (Opus/Sonnet 4.6 reject it) — clamp when not advertised.
       body.output_config = { effort: clampThinkingLevel(level === "minimal" ? "low" : level, supportedLevels) };
       break;
     }
