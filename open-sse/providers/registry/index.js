@@ -135,6 +135,7 @@ import p134 from "./minimax-code.js";
 import p135 from "./minimax-code-global.js";
 import p152 from "./runcrate.js";
 import p131 from "./tinyfish.js";
+import p156 from "./synthetic.js";
 import opencodeZen from "./opencode-zen.js";
 import bedrock from "./bedrock.js";
 import bedrockXai from "./bedrock-xai.js";
@@ -274,6 +275,7 @@ export default [
   p135,
   p152,
   p131,
+  p156,
   opencodeZen,
   bedrock,
   bedrockXai,
