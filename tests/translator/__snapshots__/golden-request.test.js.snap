@@ -41,6 +41,7 @@ exports[`GOLDEN request: OpenAI → Claude > full body (system/image/tool/tool_r
       "content": [
         {
           "content": "sunny",
+          "is_error": false,
           "tool_use_id": "call_1",
           "type": "tool_result",
         },
@@ -163,9 +164,7 @@ exports[`GOLDEN request: OpenAI → Gemini > full body (system/image/tool/tool_r
             "id": "call_1",
             "name": "get_weather",
             "response": {
-              "result": {
-                "result": "sunny",
-              },
+              "result": "sunny",
             },
           },
         },
@@ -233,13 +232,16 @@ exports[`GOLDEN request: OpenAI → Gemini > full body (system/image/tool/tool_r
 
 exports[`GOLDEN request: OpenAI → Kiro > full body (image base64 + tool_result) 1`] = `
 {
+  "agentMode": "vibe",
   "conversationState": {
+    "agentContinuationId": "4ac9dd9f-d59e-45b4-ba49-43d48a16e93b",
+    "agentTaskType": "vibe",
     "chatTriggerType": "MANUAL",
     "currentMessage": {
       "userInputMessage": {
         "content": "[Context: Current time is <TS>
 
-continue",
+Tool results provided.",
         "modelId": "claude-sonnet-4.5",
         "origin": "AI_EDITOR",
         "userInputMessageContext": {
@@ -281,7 +283,11 @@ continue",
     "history": [
       {
         "userInputMessage": {
-          "content": "You are helpful.
+          "content": "[Context: Current time is <TS>
+
+<instructions>
+You are helpful.
+</instructions>
 
 What's in this image?",
           "images": [
