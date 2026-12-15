@@ -32,7 +32,7 @@ import {
   getResponseCacheEntry,
   setResponseCacheEntry,
 } from "@/lib/db/repos/responseCacheRepo.js";
-import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readTextBodyWithLimit } from "@/lib/bodyReader.js";
 import { getApiKeyByKey } from "@/lib/localDb";
 import { checkRateLimit, checkTpmLimit } from "@/lib/rateLimit.js";
 import { isModelAllowedForKey } from "@/lib/apiKeyPolicy.js";
@@ -106,26 +106,20 @@ function estimateBodyChars(value, depth = 0) {
  * Format detection and translation handled by translator
  */
 export async function handleChat(request, clientRawRequest = null, options = {}) {
-  // Entry body-size guard (25 MB, byte-accurate on RECEIVED bytes). Read the
-  // raw text once: a chunked body with no Content-Length and heavy whitespace
-  // would otherwise allocate unbounded memory before any check runs, and
-  // reserialized length can be far smaller than what was received.
-  let rawText = null;
-  try {
-    rawText = await request.text();
-  } catch {
-    log.warn("CHAT", "Unreadable request body");
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Unreadable request body");
+  // Entry body-size guard (25 MB, byte-accurate on RECEIVED bytes). The
+  // Content-Length header is checked BEFORE any body read; unknown-length /
+  // chunked bodies stream through a byte-counting reader that cancels on
+  // overflow, so an oversized request never allocates unbounded memory first.
+  const bodyRead = await readTextBodyWithLimit(request);
+  if (!bodyRead.ok) {
+    if (bodyRead.status === HTTP_STATUS.PAYLOAD_TOO_LARGE) {
+      log.warn("CHAT", `Request body too large: ${request.headers.get("content-length")} bytes`);
+    } else {
+      log.warn("CHAT", "Unreadable request body");
+    }
+    return errorResponse(bodyRead.status, bodyRead.message);
   }
-  if (Buffer.byteLength(rawText, "utf8") > MAX_BODY_BYTES) {
-    log.warn("CHAT", "Request body too large");
-    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
-  }
-  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
-  if (!entryLimit.ok) {
-    log.warn("CHAT", `Request body too large: ${request.headers.get("content-length")} bytes`);
-    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
-  }
+  const rawText = bodyRead.text;
   let body;
   try {
     body = JSON.parse(rawText);

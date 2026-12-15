@@ -13,6 +13,8 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { handleComboChat } from "open-sse/services/combo.js";
 import * as log from "../utils/logger.js";
+import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readJsonBodyWithLimit } from "@/lib/bodyReader.js";
 
 // Providers that don't require credentials (noAuth)
 const NO_AUTH_PROVIDERS = new Set(["sdwebui", "comfyui"]);
@@ -22,28 +24,12 @@ const NO_AUTH_PROVIDERS = new Set(["sdwebui", "comfyui"]);
  * @param {Request} request
  */
 export async function handleImageGeneration(request) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
+  if (!entryLimit.ok) {
+    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
   }
 
-  // V3: enforce per-key credit/quota (image gen is billable).
-  const { withKeyBudget } = await import("@/lib/budget.js");
-  return withKeyBudget(request, extractApiKey(request), () => handleImageGenerationInner(request, body), {
-    estCost: 0.04,
-    estTokens: 1000,
-  });
-}
-
-async function handleImageGenerationInner(request, body) {
-  const url = new URL(request.url);
-  const preferredConnectionId = request.headers.get("x-connection-id") || null;
-  const wantsStream = (request.headers.get("accept") || "").includes("text/event-stream");
-  const binaryOutput = url.searchParams.get("response_format") === "binary";
-  const modelStr = body.model;
-
+  // Auth before body parse so unauthenticated callers cannot force JSON allocation.
   const apiKey = extractApiKey(request);
   const settings = await getSettings();
   if (settings.requireApiKey) {
@@ -51,6 +37,25 @@ async function handleImageGenerationInner(request, body) {
     const valid = await isValidApiKey(apiKey);
     if (!valid) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
   }
+
+  const parsed = await readJsonBodyWithLimit(request);
+  if (!parsed.ok) return errorResponse(parsed.status, parsed.message);
+  const body = parsed.body;
+
+  // V3: enforce per-key credit/quota (image gen is billable).
+  const { withKeyBudget } = await import("@/lib/budget.js");
+  return withKeyBudget(request, apiKey, () => handleImageGenerationInner(request, body, settings), {
+    estCost: 0.04,
+    estTokens: 1000,
+  });
+}
+
+async function handleImageGenerationInner(request, body, settings) {
+  const url = new URL(request.url);
+  const preferredConnectionId = request.headers.get("x-connection-id") || null;
+  const wantsStream = (request.headers.get("accept") || "").includes("text/event-stream");
+  const binaryOutput = url.searchParams.get("response_format") === "binary";
+  const modelStr = body.model;
 
   if (!modelStr) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing model");
   if (!body.prompt) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");

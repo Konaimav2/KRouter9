@@ -13,6 +13,8 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
+import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readJsonBodyWithLimit } from "@/lib/bodyReader.js";
 
 /**
  * Handle web search request for the SSE/Next.js server.
@@ -21,39 +23,19 @@ import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo
  * @param {Request} request
  */
 export async function handleSearch(request) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    log.warn("SEARCH", "Invalid JSON body");
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
+  if (!entryLimit.ok) {
+    log.warn("SEARCH", `Request body too large: ${request.headers.get("content-length")} bytes`);
+    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
   }
 
-  // V3: enforce per-key credit/quota (search is billable).
-  const { withKeyBudget } = await import("@/lib/budget.js");
-  return withKeyBudget(request, extractApiKey(request), () => handleSearchInner(request, body), {
-    estCost: 0.005,
-    estTokens: 500,
-  });
-}
-
-async function handleSearchInner(request, body) {
-  const url = new URL(request.url);
-  // Accept either `provider` or `model` (UI sends `model` since provider IS the model for webSearch)
-  const providerInput = body.provider || body.model;
-  const query = body.query;
-
-  log.request("POST", `${url.pathname} | ${providerInput}`);
-
-  // Log API key (masked)
+  // Auth before body parse so unauthenticated callers cannot force JSON allocation.
   const apiKey = extractApiKey(request);
   if (apiKey) {
     log.debug("AUTH", `API Key: ${log.maskKey(apiKey)}`);
   } else {
     log.debug("AUTH", "No API key provided (local mode)");
   }
-
-  // Enforce API key if enabled in settings
   const settings = await getSettings();
   if (settings.requireApiKey) {
     if (!apiKey) {
@@ -66,6 +48,29 @@ async function handleSearchInner(request, body) {
       return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
     }
   }
+
+  const parsed = await readJsonBodyWithLimit(request);
+  if (!parsed.ok) {
+    if (parsed.status === HTTP_STATUS.BAD_REQUEST) log.warn("SEARCH", "Invalid JSON body");
+    return errorResponse(parsed.status, parsed.message);
+  }
+  const body = parsed.body;
+
+  // V3: enforce per-key credit/quota (search is billable).
+  const { withKeyBudget } = await import("@/lib/budget.js");
+  return withKeyBudget(request, apiKey, () => handleSearchInner(request, body, { settings, apiKey }), {
+    estCost: 0.005,
+    estTokens: 500,
+  });
+}
+
+async function handleSearchInner(request, body, { settings, apiKey }) {
+  const url = new URL(request.url);
+  // Accept either `provider` or `model` (UI sends `model` since provider IS the model for webSearch)
+  const providerInput = body.provider || body.model;
+  const query = body.query;
+
+  log.request("POST", `${url.pathname} | ${providerInput}`);
 
   if (!providerInput || typeof providerInput !== "string") {
     log.warn("SEARCH", "Missing provider/model");

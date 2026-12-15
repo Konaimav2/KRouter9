@@ -13,6 +13,8 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
+import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readJsonBodyWithLimit } from "@/lib/bodyReader.js";
 
 function exactEmbeddingUsage(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.estimated === true) return null;
@@ -30,37 +32,20 @@ function exactEmbeddingUsage(raw) {
  * @param {Request} request
  */
 export async function handleEmbeddings(request) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    log.warn("EMBEDDINGS", "Invalid JSON body");
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
+  if (!entryLimit.ok) {
+    log.warn("EMBEDDINGS", `Request body too large: ${request.headers.get("content-length")} bytes`);
+    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
   }
 
-  // V3: enforce per-key credit/quota for this billable endpoint.
-  const { withKeyBudget } = await import("@/lib/budget.js");
-  return withKeyBudget(request, extractApiKey(request), () => handleEmbeddingsInner(request, body), {
-    estCost: 0.001,
-    estTokens: Math.max(1, Math.ceil(JSON.stringify(body?.input || "").length / 4)),
-  });
-}
-
-async function handleEmbeddingsInner(request, body) {
-  const url = new URL(request.url);
-  const modelStr = body.model;
-
-  log.request("POST", `${url.pathname} | ${modelStr}`);
-
-  // Log API key (masked)
+  // Auth before body parse: an unauthenticated caller must not force JSON
+  // parsing/allocation. Same ordering as handleChat's entry checks.
   const apiKey = extractApiKey(request);
   if (apiKey) {
     log.debug("AUTH", `API Key: ${log.maskKey(apiKey)}`);
   } else {
     log.debug("AUTH", "No API key provided (local mode)");
   }
-
-  // Enforce API key if enabled in settings
   const settings = await getSettings();
   if (settings.requireApiKey) {
     if (!apiKey) {
@@ -73,6 +58,27 @@ async function handleEmbeddingsInner(request, body) {
       return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
     }
   }
+
+  const parsed = await readJsonBodyWithLimit(request);
+  if (!parsed.ok) {
+    if (parsed.status === HTTP_STATUS.BAD_REQUEST) log.warn("EMBEDDINGS", "Invalid JSON body");
+    return errorResponse(parsed.status, parsed.message);
+  }
+  const body = parsed.body;
+
+  // V3: enforce per-key credit/quota for this billable endpoint.
+  const { withKeyBudget } = await import("@/lib/budget.js");
+  return withKeyBudget(request, apiKey, () => handleEmbeddingsInner(request, body, { settings, apiKey }), {
+    estCost: 0.001,
+    estTokens: Math.max(1, Math.ceil(JSON.stringify(body?.input || "").length / 4)),
+  });
+}
+
+async function handleEmbeddingsInner(request, body, { settings, apiKey }) {
+  const url = new URL(request.url);
+  const modelStr = body.model;
+
+  log.request("POST", `${url.pathname} | ${modelStr}`);
 
   if (!modelStr) {
     log.warn("EMBEDDINGS", "Missing model");
