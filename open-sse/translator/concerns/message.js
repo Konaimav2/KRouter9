@@ -1,3 +1,9 @@
+// Client billing metadata must not become cached system instructions.
+export function stripAnthropicBillingHeader(text) {
+  if (typeof text !== "string") return "";
+  return text.replace(/^x-anthropic-billing-header:[^\n]*(?:\r?\n)?/i, "");
+}
+
 import { OPENAI_BLOCK } from "../schema/index.js";
 
 // Collapse an OpenAI content-part array: a lone text part becomes a plain string,
