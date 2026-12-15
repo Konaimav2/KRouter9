@@ -141,6 +141,12 @@ function resolveFormat(targetFormat, model, provider) {
   const providerFmt = provider ? PROVIDERS[provider]?.thinkingFormat : null;
   if (providerFmt) return providerFmt;
   const caps = getCapabilitiesForModel(provider, model);
+  // Antigravity speaks Gemini on the wire even when the model is Claude: its thinking
+  // levels ride in generationConfig.thinkingConfig, not in the Claude thinking shape.
+  if (targetFormat === "antigravity") {
+    if (caps.thinkingFormat === "claude-adaptive") return "gemini-level";
+    if (caps.thinkingFormat === "claude-budget") return "gemini-budget";
+  }
   const isOpenAIWire = targetFormat === "openai" || targetFormat === "openai-responses";
   if (caps.thinkingFormat && !(isOpenAIWire && NATIVE_ONLY_FORMATS.has(caps.thinkingFormat))) {
     return caps.thinkingFormat;
@@ -280,6 +286,8 @@ function toGeminiThinkingLevel(cfg, supportedLevels) {
   // Models that serve "xhigh" natively (Gemini 4 Hydrogen) keep it, and max caps there
   // instead of collapsing to "high" like the rest of the gemini-level family.
   if ((level === "xhigh" || level === "max") && supportedLevels?.includes("xhigh")) return "xhigh";
+  // Antigravity Claude 5.5 exposes a real "max" thinking level on the Gemini wire.
+  if (level === "max" && supportedLevels?.includes("max")) return "max";
   return effortToThinkingLevel(level);
 }
 

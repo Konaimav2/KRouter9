@@ -135,7 +135,7 @@ export function getAntigravityModelQuota(quotas, model) {
   if (clean === "gemini-4-argon" && quotas["gemini-4-argon-high"]) candidates.push(quotas["gemini-4-argon-high"]);
   if (/^gemini-3\.[678]-flash$/.test(clean)) candidates.push(quotas[`${clean}-medium`]);
   // The bare Hydrogen alias resolves to its medium tier (registry upstreamModelId).
-  if (clean === "gemini-4-hydrogen") candidates.push(quotas["gemini-4-hydrogen-medium"]);
+  if (clean === "gemini-4-hydrogen") candidates.push(quotas["gemini-4-hydrogen-high"]);
   const family = getAntigravityModelFamily(clean);
   if (family) candidates.push(quotas[`${family}_session`], quotas[`${family}_weekly`]);
   // On Ultra plans Argon shares the main Gemini bucket (no separate argon summary).

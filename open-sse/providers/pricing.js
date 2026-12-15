@@ -12,11 +12,13 @@
 export const MODEL_PRICING = {
   "claude-opus-5-5": { input: 4, output: 20, cached: 0.2, reasoning: 20, cache_creation: 5 },
   "claude-opus-5-5-thinking": { input: 4, output: 20, cached: 0.2, reasoning: 20, cache_creation: 5 },
+  "claude-opus-5-5-max":          { input: 4.00,  output: 20.00, cached: 0.20,  reasoning: 20.00,  cache_creation: 5.00  },
   "claude-opus-5-5-high": { input: 4, output: 20, cached: 0.2, reasoning: 20, cache_creation: 5 },
   "claude-opus-5-5-medium": { input: 4, output: 20, cached: 0.2, reasoning: 20, cache_creation: 5 },
   "claude-opus-5-5-low": { input: 4, output: 20, cached: 0.2, reasoning: 20, cache_creation: 5 },
   "claude-sonnet-5-5": { input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 },
   "claude-sonnet-5-5-thinking": { input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 },
+  "claude-sonnet-5-5-max":        { input: 2.00,  output: 10.00, cached: 0.20,  reasoning: 10.00,  cache_creation: 2.50  },
   "claude-sonnet-5-5-high": { input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 },
   "claude-sonnet-5-5-medium": { input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 },
   "claude-sonnet-5-5-low": { input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 },
