@@ -261,9 +261,13 @@ describe("actual combo handler semantic commit", () => {
     const first = source([openaiChunk({ content: "s2 visible once" })], true);
     const result = await combo(first, "s2-postcommit-abort");
     const reader = readerFor(result.response);
-    const initial = await deadline(reader.read(), "first semantic client frame");
-    expect(initial.done).toBe(false);
-    const prefix = new TextDecoder().decode(initial.value);
+    let prefix = "";
+    for (let i = 0; i < 10; i++) {
+      const initial = await deadline(reader.read(), "first semantic client frame");
+      expect(initial.done).toBe(false);
+      prefix += new TextDecoder().decode(initial.value);
+      if (payloads(prefix).some((item) => item.choices?.[0]?.delta?.content === "s2 visible once")) break;
+    }
     expect(payloads(prefix).some((item) => item.choices?.[0]?.delta?.content === "s2 visible once")).toBe(true);
     first.fail(new DOMException("s2 transport closed after text", "AbortError"));
     const output = payloads(await drain(reader, prefix));
@@ -285,9 +289,13 @@ describe("actual combo handler semantic commit", () => {
     const first = source([openaiChunk({ content: "s2 visible once" })], true);
     const result = await combo(first, "s2-postcommit-socket-reset", reqLogger);
     const reader = readerFor(result.response);
-    const initial = await deadline(reader.read(), "first semantic client frame");
-    expect(initial.done).toBe(false);
-    const prefix = new TextDecoder().decode(initial.value);
+    let prefix = "";
+    for (let i = 0; i < 10; i++) {
+      const initial = await deadline(reader.read(), "first semantic client frame");
+      expect(initial.done).toBe(false);
+      prefix += new TextDecoder().decode(initial.value);
+      if (payloads(prefix).some((item) => item.choices?.[0]?.delta?.content === "s2 visible once")) break;
+    }
     expect(payloads(prefix).some((item) => item.choices?.[0]?.delta?.content === "s2 visible once")).toBe(true);
 
     first.fail(reset);

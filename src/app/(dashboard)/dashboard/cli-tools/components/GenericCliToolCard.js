@@ -598,12 +598,13 @@ export default function GenericCliToolCard({
                             return (
                               <div
                                 key={modelId}
-                                className="flex w-full flex-wrap items-center gap-1.5 rounded border border-border bg-surface-raised px-2 py-1 text-xs text-text-main"
+                                className="flex w-full flex-wrap items-center gap-1.5 rounded border border-border bg-surface-2 px-2 py-1 text-xs text-text-main"
                               >
                                 <span className="min-w-0 flex-1 basis-40 truncate">{modelId}</span>
                                 <select
                                   value={caps.contextWindow}
                                   onChange={(e) => setModelCap(modelId, "contextWindow", e.target.value)}
+                                  aria-label={`Context window for ${modelId}`}
                                   title="Context window"
                                   className="shrink-0 rounded border border-border bg-surface px-1 py-0.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-primary/50"
                                 >
@@ -614,6 +615,7 @@ export default function GenericCliToolCard({
                                 <select
                                   value={caps.maxTokens}
                                   onChange={(e) => setModelCap(modelId, "maxTokens", e.target.value)}
+                                  aria-label={`Max output tokens for ${modelId}`}
                                   title="Max output tokens"
                                   className="rounded border border-border bg-surface px-1 py-0.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-primary/50"
                                 >
@@ -623,8 +625,9 @@ export default function GenericCliToolCard({
                                 </select>
                                 <button
                                   type="button"
+                                  aria-label={`Remove ${modelId}`}
                                   onClick={() => handleRemoveModel(modelId)}
-                                  className="text-text-muted hover:text-red-500 rounded p-0.5"
+                                  className="hit-target text-text-muted hover:text-red-500 rounded p-0.5"
                                 >
                                   <span className="material-symbols-outlined text-[12px]">close</span>
                                 </button>
@@ -683,8 +686,10 @@ export default function GenericCliToolCard({
                       />
                       {selectedModel && (
                         <button
+                          type="button"
+                          aria-label="Clear model"
                           onClick={() => setSelectedModel("")}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
+                          className="hit-target absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
                           title="Clear"
                         >
                           <span className="material-symbols-outlined text-[14px]">close</span>
