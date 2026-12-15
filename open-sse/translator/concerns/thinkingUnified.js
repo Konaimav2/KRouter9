@@ -424,7 +424,11 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display, model = "",
       let level = none ? "minimal" : toGeminiThinkingLevel(eff, supportedLevels);
       if (!level) break;
       const lowest = supportedLevels?.find(l => l !== "none");
-      if (lowest && !supportedLevels.includes(level)) level = lowest;
+      // "xhigh" on a model that does not advertise it (e.g. Carbon/Argon)
+      // downgrades one step to "high", never all the way to the floor.
+      if (supportedLevels?.length && lowest && !supportedLevels.includes(level)) {
+        level = level === "xhigh" && supportedLevels.includes("high") ? "high" : lowest;
+      }
       setGeminiThinking(body, { thinkingLevel: level, includeThoughts: level !== "minimal" });
       ensureGeminiOutputFloor(body, geminiLevelOutputFloor(level), caps);
       break;
