@@ -309,11 +309,12 @@ describe("X1 actual-handler metadata surfaces", () => {
     await post("cx", { id: "x1-live-only", contextWindow: 480000 });
     await post("cx", { id: "x1-retired", contextWindow: 480000 });
     fixture.liveModels = [{ id: "x1-live-only", capabilities: { contextWindow: 260000, maxOutput: 12000 } }];
-    const list = await v1Models();
+    // No-auth free providers are exposed independently of configured connections.
+    const list = (await v1Models()).filter((model) => model.owned_by === "cx");
     expect(list.map((model) => model.id)).toEqual(["cx/x1-live-only"]);
     expect(list[0]).toMatchObject({ context_length: 260000, max_completion_tokens: 12000 });
     fixture.liveModels = [];
-    expect(await v1Models()).toEqual([]);
+    expect((await v1Models()).filter((model) => model.owned_by === "cx")).toEqual([]);
   });
 
   it("S1 R1 cannot publish an old SQL snapshot after POST invalidates during node loading", async () => {
