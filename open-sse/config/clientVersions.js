@@ -75,8 +75,8 @@ export const CLAUDE_STAINLESS = {
 // 0.149.1 (2026-08-24). Two surfaces:
 //   - codex_cli_rs/<v>  → User-Agent header on /responses, /chat, /v1/chat
 //   - ?client_version=  → query param on /backend-api/codex/models (gating)
-export const CODEX_CLI_VERSION = "0.149.1";
-export const CODEX_USER_AGENT = `codex_cli_rs/${CODEX_CLI_VERSION}`;
+import { CODEX_CLI_VERSION, CODEX_USER_AGENT } from "./codexIdentity.js";
+export { CODEX_CLI_VERSION, CODEX_USER_AGENT };
 // Antigravity-style codex_cli_rs gating is identical.
 export const CODEX_MODELS_CLIENT_VERSION = CODEX_CLI_VERSION;
 
