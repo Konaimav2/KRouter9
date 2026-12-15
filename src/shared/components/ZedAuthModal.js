@@ -295,7 +295,7 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
     <Modal isOpen={isOpen} title={title} onClose={handleClose} size="lg">
       <div className="flex flex-col gap-4">
         {(phase === "booting" || phase === "importing") && (
-          <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
+          <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-surface-2">
             <span className="material-symbols-outlined text-base text-primary animate-spin">
               progress_activity
             </span>
@@ -333,7 +333,7 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
 
         {showBrowserUi && (
           <>
-            <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
+            <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-surface-2">
               <span className="material-symbols-outlined text-base text-primary animate-spin">
                 progress_activity
               </span>

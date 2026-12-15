@@ -93,7 +93,15 @@ describe("Nous model routes", () => {
     const res = await listModels(new Request("http://localhost/api/providers/nous-fixture/models"), { params: Promise.resolve({ id: "nous-fixture" }) });
     expect(res.status).toBe(200);
     expect((await res.json()).models).toEqual([
-      { id: `${PROVIDER}/${MODEL}`, upstreamModelId: MODEL, name: MODEL, contextLength: 262144 },
+      {
+        id: `${PROVIDER}/${MODEL}`,
+        upstreamModelId: MODEL,
+        name: MODEL,
+        contextLength: 262144,
+        isVL: false,
+        isReasoning: true,
+        thinking_levels: ["none", "minimal", "low", "medium", "high", "xhigh"],
+      },
     ]);
   });
   it("exposes static models through the actual public catalog builder for an active connection", async () => {
