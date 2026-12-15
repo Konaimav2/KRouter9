@@ -96,18 +96,12 @@ export function isClientFault(status, errorText) {
  * @param {number} backoffLevel - Current backoff level for exponential backoff
  * @returns {{ shouldFallback: boolean, cooldownMs: number, newBackoffLevel?: number }}
  */
-export function checkFallbackError(status, errorText, backoffLevel = 0) {
-  // Client faults never fall back: retrying another account/model with the
-  // same bad request cannot succeed (e.g. 413 payload too large).
-  if (isClientFault(status, errorText)) {
-    return { shouldFallback: false, cooldownMs: 0 };
-  }
-
+export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null) {
   const lowerError = errorText
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
 
-  for (const rule of ERROR_RULES) {
+  const matchRule = (rule) => {
     // Text-based rule: match substring in error message
     if (rule.text && lowerError && lowerError.includes(rule.text)) {
       if (rule.backoff) {
@@ -125,6 +119,27 @@ export function checkFallbackError(status, errorText, backoffLevel = 0) {
       }
       return { shouldFallback: true, cooldownMs: rule.cooldownMs };
     }
+    return null;
+  };
+
+  // Provider-scoped rules are explicit account faults and win over the generic
+  // client-fault classification (e.g. CodeBuddy Intl gateway blocks).
+  for (const rule of ERROR_RULES) {
+    if (!rule.provider || rule.provider !== provider) continue;
+    const matched = matchRule(rule);
+    if (matched) return matched;
+  }
+
+  // Client faults never fall back: retrying another account/model with the
+  // same bad request cannot succeed (e.g. 413 payload too large).
+  if (isClientFault(status, errorText)) {
+    return { shouldFallback: false, cooldownMs: 0 };
+  }
+
+  for (const rule of ERROR_RULES) {
+    if (rule.provider) continue;
+    const matched = matchRule(rule);
+    if (matched) return matched;
   }
 
   // Request-scoped client errors that matched no rule above: a 400 caused by the

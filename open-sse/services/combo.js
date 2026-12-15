@@ -5,6 +5,7 @@
 import { checkFallbackError, isModelScopedError, formatRetryAfter } from "./accountFallback.js";
 import { unavailableResponse } from "../utils/error.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
+import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
@@ -433,9 +434,10 @@ export async function handleComboChat({ body, models, handleSingleModel, log, co
       // fallback for generic 4xx so a request-scoped fault doesn't cool down a
       // healthy account — correct for account rotation, wrong here. #4271
       const modelScoped = result.status !== 410 && isModelScopedError(result.status, errorText);
+      const { provider } = parseModel(modelStr);
       const { shouldFallback, cooldownMs } = modelScoped
         ? { shouldFallback: true, cooldownMs: 0 }
-        : checkFallbackError(result.status, errorText);
+        : checkFallbackError(result.status, errorText, 0, provider);
 
       if (!shouldFallback) {
         log.warn("COMBO", `Model ${modelStr} failed (no fallback)`, { status: result.status });

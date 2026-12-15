@@ -421,11 +421,17 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     log.warn("AUTH", `model-scoped ${status} on ${connectionId.slice(0, 8)} — locked ${lockKey}, rotating account`);
     return { shouldFallback: true, cooldownMs: lockMs };
   }
+  const providerId = provider ? resolveProviderId(provider) : provider;
   if (isClientFault(status, errorText) && !resetsAtMs) {
-    return { shouldFallback: false, cooldownMs: 0, clientFault: true };
+    // Provider-scoped ERROR_RULES are account faults and must not be swallowed
+    // by the generic client-fault classification.
+    const providerRule = checkFallbackError(status, errorText, 0, providerId);
+    if (!providerRule.shouldFallback) {
+      return { shouldFallback: false, cooldownMs: 0, clientFault: true };
+    }
   }
 
-  const connections = await getProviderConnections({ provider });
+  const connections = await getProviderConnections({ provider: provider ? providerId : provider });
   const conn = connections.find(c => c.id === connectionId);
   const backoffLevel = conn?.backoffLevel || 0;
 
@@ -446,7 +452,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
       : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     newBackoffLevel = 0;
   } else {
-    ({ shouldFallback, cooldownMs, newBackoffLevel } = checkFallbackError(status, errorText, backoffLevel));
+    ({ shouldFallback, cooldownMs, newBackoffLevel } = checkFallbackError(status, errorText, backoffLevel, providerId));
   }
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 
