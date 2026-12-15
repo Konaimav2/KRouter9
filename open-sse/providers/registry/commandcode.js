@@ -22,11 +22,11 @@ export default {
     baseUrl: "https://api.commandcode.ai/alpha/generate",
     format: "commandcode",
     forceStream: true,
-    // Static identity headers of command-code@1.88.0 buildCommandAuthHeaders().
+    // Static identity headers of command-code@1.88.5 buildCommandAuthHeaders().
     // x-project-slug and x-session-id are dynamic — see shared/commandCodeHeaders.js.
     headers: {
       "User-Agent": "cli",
-      "x-command-code-version": "1.88.0",
+      "x-command-code-version": "1.88.5",
       "x-cli-environment": "production",
       "x-cli-surface": "cli",
       "x-taste-learning": "false",
@@ -46,6 +46,7 @@ export default {
     { id: "Qwen/Qwen3.6-Plus", name: "Qwen 3.6 Plus" },
     { id: "stepfun/Step-3.5-Flash", name: "Step 3.5 Flash" },
   ],
+  passthroughModels: true,
   features: {
     usage: true,
     usageApikey: true,
