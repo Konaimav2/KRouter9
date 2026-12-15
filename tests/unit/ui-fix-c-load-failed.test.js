@@ -11,6 +11,7 @@ import transformModulesCommonjs from "next/dist/compiled/babel/plugin-transform-
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as providersConst from "@/shared/constants/providers.js";
 import * as modelsConst from "@/shared/constants/models.js";
+import * as providerCustomModels from "@/shared/utils/providerCustomModels.js";
 import * as thinkingLevels from "open-sse/providers/thinkingLevels.js";
 import * as appConfig from "@/shared/constants/config.js";
 import * as proxyMask from "@/lib/proxyMask.js";
@@ -72,6 +73,7 @@ function harness(file, exportName = "default", mocks = {}) {
     "@/shared/hooks/useModelCaps": { useModelCaps: () => ({}) },
     "@/shared/constants/providers": providersConst,
     "@/shared/constants/models": modelsConst,
+    "@/shared/utils/providerCustomModels": providerCustomModels,
     "open-sse/providers/thinkingLevels.js": thinkingLevels,
     "@/shared/components/LoadFailedState": { __esModule: true, default: LoadFailedState },
     "@/shared/constants/config": appConfig,

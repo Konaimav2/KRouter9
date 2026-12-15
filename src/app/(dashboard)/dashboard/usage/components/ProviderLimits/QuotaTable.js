@@ -183,7 +183,7 @@ export default function QuotaTable({
                 href={quota.detailUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`${className} inline-flex items-center gap-0.5 hover:text-text-primary hover:underline`}
+                className={`${className} inline-flex items-center gap-0.5 hover:text-primary hover:underline`}
                 title={`Open usage details: ${resetSecondaryText}`}
                 aria-label={`Open usage details for ${quota.name}`}
               >
