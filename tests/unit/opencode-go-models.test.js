@@ -36,9 +36,28 @@ describe("OpenCode Go model catalog", () => {
   });
 });
 
+// A trailing "(level)" is a 9router thinking override; the catalog lookup must strip it
+// before matching, or a thinking variant loses its per-model transport. These ids exist in
+// this tree, so the behaviour has executing coverage.
+describe("OpenCode Go thinking-suffix model lookup", () => {
+  it("resolves a suffixed id to its catalog entry and keeps the declared formats", () => {
+    expect(getModelSupportedFormats("opencode-go", "deepseek-v4-flash(high)")).toEqual(["openai", "claude", "openai-responses"]);
+    expect(getModelSupportedFormats("opencode-go", "minimax-m3(max)")).toEqual(["openai", "claude"]);
+    // Target format comes from a declared targetFormat, as on the /messages-only and
+    // responses-only rows; a multi-format row stays null (the source format decides).
+    expect(getModelTargetFormat("opencode-go", "claude-haiku-5-5(high)")).toBe("claude");
+    expect(getModelTargetFormat("opencode-go", "muse-spark-1.2-contributor(xhigh)")).toBe("openai-responses");
+    expect(getModelTargetFormat("opencode-go", "deepseek-v4-flash(high)")).toBeNull();
+  });
+
+  it("leaves a bare id and an unknown id alone", () => {
+    expect(getModelSupportedFormats("opencode-go", "minimax-m3")).toEqual(["openai", "claude"]);
+    expect(getModelSupportedFormats("opencode-go", "no-such-model-xyz(high)")).toBeNull();
+  });
+});
+
 // W10 dependency: gpt-5.6-luna / grok-4.6 are not in this tree's opencode-go catalog yet.
-// The suffix-strip itself is exercised by the existing per-model assertions.
-describe.skip("OpenCode Go thinking-suffix model lookup", () => {
+describe.skip("OpenCode Go thinking-suffix lookup for W10 ids", () => {
   it("preserves Responses routing for gpt-5.6-luna thinking variants", () => {
     expect(getModelSupportedFormats("opencode-go", "gpt-5.6-luna(high)")).toEqual(["openai-responses"]);
     expect(getModelTargetFormat("opencode-go", "gpt-5.6-luna(high)")).toBe("openai-responses");
