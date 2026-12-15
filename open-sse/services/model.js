@@ -136,6 +136,14 @@ const MODEL_PREFIX_PROVIDERS = [
   [BEDROCK.modelFamilyPatterns[FORMATS.OPENAI], bedrockXai.id],
   // Codex CLI sends this bare virtual model for auto-review — keep it on OAuth Codex (#1398).
   [/^codex-auto-review$/, "codex"],
+  // Codex-only GPT slugs: present in backend-api/codex/models but not on the OpenAI API.
+  // Without these, a bare id from the Codex CLI /model picker resolves to "openai", which
+  // 404s for users with only a Codex OAuth account (#4405). Plain gpt-4*/gpt-3.5*/gpt-4o*
+  // still fall through to the generic gpt-* -> openai rule.
+  [/^gpt-[56]\./, "codex"],
+  [/^gpt-6-/, "codex"],
+  [/^gpt-daybreak-/, "codex"],
+  [/^gpt-reserve/, "codex"],
   [/^claude-/, "anthropic"],
   [/^gemini-/, "gemini"],
   [/^gpt-/, "openai"],
