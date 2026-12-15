@@ -10,6 +10,9 @@ const CODEX_IMAGES_EDITS_URL = CODEX_IMAGES_GENERATIONS_URL.replace(/\/generatio
 const CODEX_ORIGINATOR = "codex_cli_rs";
 const CODEX_MODEL_SUFFIX = "-image";
 const CODEX_REF_DETAIL = "high";
+// Only drives the image_generation tool call. Some ChatGPT accounts reject gpt-6-sol
+// ("model is not supported when using Codex with a ChatGPT account"), so retry once on gpt-5.6-terra.
+const CODEX_IMAGES_MAIN_MODEL = "gpt-6-sol";
 const CODEX_IMAGES_FALLBACK_MAIN_MODEL = "gpt-5.6-terra";
 const CODEX_MODEL_UNSUPPORTED_RE = /model is not supported when using Codex/i;
 const CODEX_TOOL_IMAGE_MODELS = new Set([
@@ -37,6 +40,13 @@ function decodeAccountId(idToken) {
 
 function stripImageSuffix(model) {
   return model.endsWith(CODEX_MODEL_SUFFIX) ? model.slice(0, -CODEX_MODEL_SUFFIX.length) : model;
+}
+
+function resolveCodexImageModels(model) {
+  if (CODEX_TOOL_IMAGE_MODELS.has(model)) {
+    return { responsesModel: CODEX_IMAGES_MAIN_MODEL, toolModel: model };
+  }
+  return { responsesModel: stripImageSuffix(model), toolModel: null };
 }
 
 function toDataUrl(input) {
@@ -121,78 +131,94 @@ async function parseStream(response, log, callbacks = {}) {
   let bytesReceived = 0;
   let lastProgressLogMs = 0;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytesReceived += value?.byteLength || 0;
-    buffer += decoder.decode(value, { stream: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytesReceived += value?.byteLength || 0;
+      buffer += decoder.decode(value, { stream: true });
 
-    let sepIdx;
-    while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
-      const block = buffer.slice(0, sepIdx);
-      buffer = buffer.slice(sepIdx + 2);
+      let sepIdx;
+      while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
+        const block = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
 
-      const lines = block.split("\n");
-      let eventName = null;
-      let dataStr = "";
-      for (const line of lines) {
-        if (line.startsWith("event:")) eventName = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataStr += line.slice(5).trim();
-      }
-      if (!eventName) continue;
-      if (eventName !== lastEvent) {
-        log?.info?.("IMAGE", `codex progress: ${eventName}`);
-        lastEvent = eventName;
-      }
-
-      const now = Date.now();
-      if (callbacks.onProgress && now - lastProgressLogMs > 200) {
-        lastProgressLogMs = now;
-        callbacks.onProgress({ stage: eventName, bytesReceived });
-      }
-
-      if ((eventName === "error" || eventName === "response.failed") && dataStr) {
-        let data;
-        try { data = JSON.parse(dataStr); } catch {}
-        const error = data?.error || data?.response?.error || data;
-        const err = new Error(error?.message || `Codex upstream failed (${eventName})`);
-        for (const key of ["code", "type", "param"]) {
-          if (typeof error?.[key] === "string") err[key] = error[key];
+        const lines = block.split("\n");
+        let eventName = null;
+        let dataStr = "";
+        for (const line of lines) {
+          if (line.startsWith("event:")) eventName = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataStr += line.slice(5).trim();
         }
-        throw err;
-      }
+        if (!eventName) continue;
+        if (eventName !== lastEvent) {
+          log?.info?.("IMAGE", `codex progress: ${eventName}`);
+          lastEvent = eventName;
+        }
 
-      if (eventName === "response.image_generation_call.partial_image" && dataStr) {
-        try {
-          const data = JSON.parse(dataStr);
-          if (callbacks.onPartialImage && data?.partial_image_b64) {
-            callbacks.onPartialImage({ b64_json: data.partial_image_b64, index: data.partial_image_index });
+        const now = Date.now();
+        if (callbacks.onProgress && now - lastProgressLogMs > 200) {
+          lastProgressLogMs = now;
+          callbacks.onProgress({ stage: eventName, bytesReceived });
+        }
+
+        if ((eventName === "error" || eventName === "response.failed") && dataStr) {
+          let data;
+          try { data = JSON.parse(dataStr); } catch {}
+          const error = data?.error || data?.response?.error || data;
+          const err = new Error(error?.message || `Codex upstream failed (${eventName})`);
+          for (const key of ["code", "type", "param"]) {
+            if (typeof error?.[key] === "string") err[key] = error[key];
           }
-        } catch {}
-      }
+          throw err;
+        }
 
-      if (eventName === "response.output_text.delta" && dataStr) {
-        try {
-          assistantText += JSON.parse(dataStr)?.delta || "";
-        } catch {}
-      }
+        if (eventName === "response.image_generation_call.partial_image" && dataStr) {
+          try {
+            const data = JSON.parse(dataStr);
+            if (callbacks.onPartialImage && data?.partial_image_b64) {
+              callbacks.onPartialImage({ b64_json: data.partial_image_b64, index: data.partial_image_index });
+            }
+          } catch {}
+        }
 
-      if (eventName === "response.output_item.done" && dataStr) {
-        try {
-          const data = JSON.parse(dataStr);
-          const item = data?.item;
-          if (item?.type === "image_generation_call") {
-            if (item.result) imageB64 = item.result;
-            else upstreamError = extractStreamError(item) || upstreamError;
-          } else if (item?.type === "message") {
-            assistantText = item.content
-              ?.map((part) => (typeof part === "string" ? part : part?.text || part?.output_text))
-              .filter(Boolean)
-              .join(" ") || assistantText;
-          }
-        } catch {}
+        if (eventName === "response.output_text.delta" && dataStr) {
+          try {
+            assistantText += JSON.parse(dataStr)?.delta || "";
+          } catch {}
+        }
+
+        if (eventName === "response.output_item.done" && dataStr) {
+          try {
+            const data = JSON.parse(dataStr);
+            const item = data?.item;
+            if (item?.type === "image_generation_call") {
+              if (item.result) imageB64 = item.result;
+              else upstreamError = extractStreamError(item) || upstreamError;
+            } else if (item?.type === "message") {
+              assistantText = item.content
+                ?.map((part) => (typeof part === "string" ? part : part?.text || part?.output_text))
+                .filter(Boolean)
+                .join(" ") || assistantText;
+            }
+          } catch {}
+        }
+
+        if ((eventName === "response.completed" || eventName === "response.done") && dataStr) {
+          try {
+            const data = JSON.parse(dataStr);
+            for (const item of data?.response?.output || data?.output || []) {
+              if (item?.type === "image_generation_call" && item.result) imageB64 = item.result;
+            }
+          } catch {}
+        }
       }
     }
+  } catch (error) {
+    try { await reader.cancel(); } catch {}
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
   if (!imageB64 && !upstreamError && assistantText) {
     upstreamError = `Codex returned text instead of an image: "${assistantText.trim().slice(0, 300)}"`;
@@ -220,7 +246,12 @@ function buildSseResponse(providerResponse, log, onSuccess) {
           send("done", { created: nowSec(), data: [{ b64_json: b64 }] });
         }
       } catch (err) {
-        send("error", { message: err?.message || "Stream failed" });
+        send("error", {
+          message: err?.message || "Stream failed",
+          ...(err?.code ? { code: err.code } : {}),
+          ...(err?.type ? { type: err.type } : {}),
+          ...(err?.param ? { param: err.param } : {}),
+        });
       } finally {
         controller.close();
       }
@@ -273,16 +304,21 @@ export default {
 
     const refs = collectImageRefs(body);
     const detail = body.image_detail || CODEX_REF_DETAIL;
+    const { responsesModel, toolModel } = resolveCodexImageModels(model);
     const imgTool = { type: "image_generation", output_format: (body.output_format || "png").toLowerCase() };
+    if (toolModel) {
+      imgTool.action = refs.length > 0 ? "edit" : "generate";
+      imgTool.model = toolModel;
+    }
     if (body.size && body.size !== "") imgTool.size = body.size;
     if (body.quality && body.quality !== "") imgTool.quality = body.quality;
     if (body.background && body.background !== "") imgTool.background = body.background;
     return {
-      model: stripImageSuffix(model),
+      model: responsesModel,
       instructions: "",
       input: [{ type: "message", role: "user", content: buildContent(body.prompt, refs, detail) }],
       tools: [imgTool],
-      tool_choice: "auto",
+      tool_choice: toolModel ? { type: "image_generation" } : "auto",
       parallel_tool_calls: false,
       prompt_cache_key: randomUUID(),
       stream: true,
@@ -290,9 +326,9 @@ export default {
       reasoning: null,
     };
   },
+  // Only for tool-hosted GPT Image requests: a *-image virtual model was asked for by name.
   buildFallbackBody: (requestBody, status, errorText) => {
-    const isHostedToolRequest = requestBody?.model === "gpt-6-sol"
-      && requestBody.tools?.some?.((tool) => tool?.type === "image_generation");
+    const isHostedToolRequest = requestBody?.model === CODEX_IMAGES_MAIN_MODEL && requestBody.tools?.[0]?.model;
     if (status !== 400 || !isHostedToolRequest || !CODEX_MODEL_UNSUPPORTED_RE.test(errorText)) return null;
     return { ...requestBody, model: CODEX_IMAGES_FALLBACK_MAIN_MODEL };
   },
