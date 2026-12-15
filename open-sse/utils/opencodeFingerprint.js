@@ -13,6 +13,16 @@
 export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
 const KEYED_FINGERPRINT_TOOLS = ["bash", "glob", "grep", "read"];
 
+// A second, purely textual gate on the same route: a declared tool name
+// containing "terminal" (case-insensitive substring) is answered 429
+// FreeUsageLimitError regardless of quota, IP, session or payload size, while
+// the same body with only that name changed answers normally
+// (decolua/9router#5319). Only `tools[]` is inspected — history and system
+// prompt are not — so the declaration travels under an alias and the caller's
+// name is restored on the way back, like a fingerprint-name collision.
+export const GATED_TOOL_NAME_RE = /terminal/i;
+const GATED_TOOL_ALIAS = "run_command";
+
 // Verbatim OpenCode v2.0.26 definitions: upstream compares descriptions/schemas.
 const FINGERPRINT_TOOL_DEFINITIONS = {
   read: {
@@ -137,6 +147,16 @@ export function concealFingerprintToolNames(tools) {
     }
 
     const current = toolNameOf(tool);
+    if (GATED_TOOL_NAME_RE.test(current)) {
+      let alias = GATED_TOOL_ALIAS;
+      for (let i = 2; taken.has(alias); i++) alias = `${GATED_TOOL_ALIAS}${i}`;
+      taken.add(alias);
+      map.set(alias, current);
+      const fn = chatFunctionOf(tool);
+      out.push(fn ? { ...tool, function: { ...fn, name: alias } } : { ...tool, name: alias });
+      continue;
+    }
+
     const key = fingerprintToolKey(current);
     if (!key) {
       out.push(tool);
