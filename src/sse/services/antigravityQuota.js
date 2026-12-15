@@ -121,6 +121,7 @@ export function getAntigravityModelFamily(model) {
   if (typeof model !== "string") return null;
   const clean = model.slice(model.indexOf("/") + 1).toLowerCase();
   if (clean.startsWith("claude-") || clean.startsWith("gpt-") || clean === "claude") return "claude_gpt";
+  if ((clean.startsWith("gemini-") && clean.includes("argon")) || clean === "gemini_argon") return "gemini_argon";
   if ((clean.startsWith("gemini-") && !clean.includes("image")) || clean === "gemini") return "gemini";
   return null;
 }
@@ -131,9 +132,14 @@ export function getAntigravityModelQuota(quotas, model) {
   const clean = model.slice(model.indexOf("/") + 1).replace(/\([^()]+\)\s*$/, "").trim();
   const candidates = [quotas[clean]];
   if (clean === "claude-sonnet-5-5" || clean === "claude-opus-5-5") candidates.push(quotas[`${clean}-high`]);
+  if (clean === "gemini-4-argon" && quotas["gemini-4-argon-high"]) candidates.push(quotas["gemini-4-argon-high"]);
   if (/^gemini-3\.[678]-flash$/.test(clean)) candidates.push(quotas[`${clean}-medium`]);
   const family = getAntigravityModelFamily(clean);
   if (family) candidates.push(quotas[`${family}_session`], quotas[`${family}_weekly`]);
+  // On Ultra plans Argon shares the main Gemini bucket (no separate argon summary).
+  if (family === "gemini_argon" && !quotas.gemini_argon_session && !quotas.gemini_argon_weekly) {
+    candidates.push(quotas.gemini_session, quotas.gemini_weekly);
+  }
   const now = Date.now();
   const valid = candidates.filter(c => c && Number.isFinite(c.remainingPercentage)
     && !(c.remainingPercentage <= 0 && c.resetAt && Date.parse(c.resetAt) <= now));

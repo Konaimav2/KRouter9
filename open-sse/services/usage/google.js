@@ -246,8 +246,23 @@ export async function getAntigravityUsage(accessToken, providerSpecificData, pro
       // On Google's Free Starter tier, retrieveUserQuotaSummary buggily reports
       // remainingFraction: 1 even after the starter quota is depleted and all models 429.
       const entries = Object.entries(quotas);
-      const geminiModels = entries.filter(([k]) => k.startsWith("gemini-") && !k.includes("image"));
+      const argonModels = entries.filter(([k]) => k.startsWith("gemini-") && k.includes("argon"));
+      const geminiModels = entries.filter(([k]) => k.startsWith("gemini-") && !k.includes("image") && !k.includes("argon"));
       const claudeModels = entries.filter(([k]) => k.startsWith("claude-"));
+
+      if (weeklyQuotas.gemini_argon_session && argonModels.length > 0) {
+        const allArgonExhausted = argonModels.every(([, q]) => (q.remainingPercentage ?? 0) === 0);
+        if (allArgonExhausted && weeklyQuotas.gemini_argon_session.remainingPercentage > 0) {
+          const maxResetAt = argonModels.reduce((max, [, q]) =>
+            !max || (q.resetAt && new Date(q.resetAt) > new Date(max)) ? q.resetAt : max, null
+          );
+          weeklyQuotas.gemini_argon_session.used = weeklyQuotas.gemini_argon_session.total;
+          weeklyQuotas.gemini_argon_session.remainingPercentage = 0;
+          if (maxResetAt) {
+            weeklyQuotas.gemini_argon_session.resetAt = maxResetAt;
+          }
+        }
+      }
 
       if (weeklyQuotas.gemini_session && geminiModels.length > 0) {
         const allGeminiExhausted = geminiModels.every(([, q]) => (q.remainingPercentage ?? 0) === 0);
