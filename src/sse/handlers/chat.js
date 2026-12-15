@@ -57,6 +57,10 @@ import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
  */
 const ESTIMATE_CEILING = 100_000_000;
 
+// Default per-request token budget reserved on an API key when the request
+// carries no max_tokens (same constant the Node chat controller reserves).
+const DEFAULT_RESERVED_TOKENS = 4096;
+
 // Capacity-adapter pools may name combos (slash-less) instead of models.
 // Load combo defs only then, so plain model pools cost no extra DB read.
 async function getAdapterCombosData(settings) {
@@ -229,7 +233,16 @@ export async function handleChat(request, clientRawRequest = null, options = {})
   // but the reserve step throws. Reconciled to real usage by usageRepo.
   if (enforcementKeyRow && ((Number(enforcementKeyRow.creditLimit) || 0) > 0 || (Number(enforcementKeyRow.quotaLimit) || 0) > 0)) {
     try {
-      const estTokens = Math.max(1, Math.ceil(estimateBodyChars(body) / 4)) + 1024;
+      const estimatedTokens = Math.max(1, Math.ceil(estimateBodyChars(body) / 4)) + 1024;
+      const requestedMax = Number(body?.max_tokens ?? body?.max_completion_tokens);
+      const requestedBudget = Number.isFinite(requestedMax) && requestedMax > 0
+        ? Math.floor(requestedMax)
+        : DEFAULT_RESERVED_TOKENS;
+      // Reserve at least the caller's requested completion budget (default 4096)
+      // so /v1/messages and /v1/chat/completions cannot overshoot the lifetime
+      // quota with an already in-flight request; keep the body estimate as a
+      // floor for long prompts.
+      const estTokens = Math.max(estimatedTokens, requestedBudget);
       const res = await reserveBudget(enforcementKeyRow, { apiKey, estTokens });
       if (!res.ok) {
         log.warn("AUTH", res.message);
