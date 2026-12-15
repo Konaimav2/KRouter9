@@ -164,7 +164,7 @@ export function decryptZedAccessToken(encryptedAccessToken, privateKeyVerifier) 
       // can "succeed" with garbage bytes instead of throwing. Replacement
       // characters prove the output is not the real UTF-8 token — fail loudly
       // rather than storing garbage as a credential.
-      if (text.includes("�")) fail(oaepError);
+      if (!text || text.includes("�") || /[\u0000-\u001F\u007F]/.test(text)) fail(oaepError);
       return text;
     } catch (err) {
       if (err.message.startsWith("Failed to decrypt Zed access token")) throw err;

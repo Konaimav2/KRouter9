@@ -165,6 +165,9 @@ export const MODEL_CAPABILITIES = {
 
   // DeepSeek's first V4 model with image input; text limits match V4-Flash.
   "deepseek-v4-flash-vision-exp": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
+  // Some providers (e.g. Kenari) expose this model under the hyphenated ID
+  // "deepseek-v4-1-flash" (dash instead of dot); add it as an alias (#4293).
+  "deepseek-v4-1-flash": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
 
   // OpenCode Free Union Alpha — multimodal (text+vision), 262K context, 131K max output.
   "union-alpha": { vision: true, contextWindow: 262144, maxOutput: 131072 },
