@@ -93,7 +93,7 @@ describe("Responses response.completed reports token usage", () => {
   });
 
   it("waits for a trailing usage-only chunk instead of completing on finish_reason", async () => {
-    const events = parseEvents(await runTransform(FORMATS.OPENAI, [
+    const rawText = await runTransform(FORMATS.OPENAI, [
       ...sse({ id: "c1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
       ...sse({ id: "c1", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
       ...sse({
@@ -106,12 +106,16 @@ describe("Responses response.completed reports token usage", () => {
       }),
       "data: [DONE]",
       "",
-    ]));
+    ]);
+    const events = parseEvents(rawText);
 
     const completed = events.filter((e) => e.event === "response.completed");
     expect(completed).toHaveLength(1);
     // Terminal event last: Codex stops reading at response.completed.
     expect(events.at(-1).event).toBe("response.completed");
+    // Judge L1: parseEvents drops the sentinel, so also pin the raw order — completing
+    // after [DONE] would let a client that stops at the sentinel miss the event entirely.
+    expect(rawText.indexOf('"response.completed"')).toBeLessThan(rawText.lastIndexOf("data: [DONE]"));
 
     const usage = completed[0].data.response.usage;
     expectCodexUsageShape(usage);

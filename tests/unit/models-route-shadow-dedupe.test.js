@@ -80,7 +80,8 @@ describe("/api/models — thinking_levels", () => {
   it("publishes the picker's levels on registry rows", async () => {
     vi.mocked(getCustomModels).mockResolvedValueOnce([]);
     const models = await fetchModels();
-    const m = models.find((x) => x.fullModel === "claude/claude-opus-5-5") || models.find((x) => x.thinking_levels);
+    // PROVIDER_MODELS is keyed by the registry alias, so the Claude provider row is cc/*.
+    const m = models.find((x) => x.fullModel === "cc/claude-opus-5-5");
     expect(m).toBeDefined();
     expect(Array.isArray(m.thinking_levels)).toBe(true);
     expect(m.thinking_levels.length).toBeGreaterThan(0);
