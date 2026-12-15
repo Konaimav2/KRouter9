@@ -1,8 +1,9 @@
 "use client";
+/* eslint-disable react-hooks/set-state-in-effect */
 
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
-import { Button, Modal, Toggle } from "@/shared/components";
+import { Button, Modal, Select, Toggle } from "@/shared/components";
 import Icon from "@/shared/components/Icon";
 import { CAPACITY_META } from "@/shared/constants/models";
 
@@ -10,6 +11,7 @@ const defaultCaps = () => Object.fromEntries(Object.keys(CAPACITY_META).map((key
 
 export default function AddCustomModelModal({ isOpen, providerAlias, providerDisplayAlias, onSave, onClose }) {
   const [modelId, setModelId] = useState("");
+  const [modelType, setModelType] = useState("llm");
   const [caps, setCaps] = useState(defaultCaps);
   const [testStatus, setTestStatus] = useState(null); // null | "testing" | "ok" | "error"
   const [testError, setTestError] = useState("");
@@ -17,7 +19,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
 
   // Reset state when modal opens
   useEffect(() => {
-    if (isOpen) { setModelId(""); setCaps(defaultCaps()); setTestStatus(null); setTestError(""); }
+    if (isOpen) { setModelId(""); setCaps(defaultCaps()); setModelType("llm"); setTestStatus(null); setTestError(""); }
   }, [isOpen]);
 
   // Strip provider's own alias prefix (e.g. "cc/model" -> "model" for cc provider)
@@ -35,7 +37,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
       const res = await fetch("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: `${providerAlias}/${cleanId}` }),
+        body: JSON.stringify({ model: `${providerAlias}/${cleanId}`, kind: modelType }),
       });
       const data = await res.json();
       setTestStatus(data.ok ? "ok" : "error");
@@ -51,7 +53,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
     if (!cleanId || saving) return;
     setSaving(true);
     try {
-      await onSave(cleanId, caps);
+      await onSave(cleanId, modelType, modelType === "llm" ? caps : undefined);
     } finally {
       setSaving(false);
     }
@@ -64,6 +66,25 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Add Custom Model">
       <div className="flex flex-col gap-4">
+        <Select
+          label="Model type"
+          aria-label="Model type"
+          value={modelType}
+          options={[
+            { value: "llm", label: "Chat / LLM" },
+            { value: "stt", label: "Speech to text (STT)" },
+          ]}
+          onChange={(e) => {
+            setModelType(e.target.value);
+            setCaps(defaultCaps());
+            setTestStatus(null);
+            setTestError("");
+          }}
+          disabled={saving || testStatus === "testing"}
+          hint={modelType === "llm"
+            ? "Chat models appear in this provider's Available Models."
+            : "Audio transcription models use /v1/audio/transcriptions."}
+        />
         <div>
           <label className="text-sm font-medium mb-1.5 block">Model ID</label>
           <div className="flex gap-2">
@@ -91,21 +112,23 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
           </p>
         </div>
 
-        <div>
-          <label className="text-sm font-medium mb-1.5 block">Capabilities</label>
-          <div className="flex flex-wrap gap-4">
-            {Object.entries(CAPACITY_META).map(([key, meta]) => (
-              <Toggle
-                key={key}
-                checked={!!caps[key]}
-                onChange={(v) => setCaps((prev) => ({ ...prev, [key]: v }))}
-                label={meta.label}
-                description={meta.desc}
-                size="sm"
-              />
-            ))}
+        {modelType === "llm" && (
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">Capabilities</label>
+            <div className="flex flex-wrap gap-4">
+              {Object.entries(CAPACITY_META).map(([key, meta]) => (
+                <Toggle
+                  key={key}
+                  checked={!!caps[key]}
+                  onChange={(v) => setCaps((prev) => ({ ...prev, [key]: v }))}
+                  label={meta.label}
+                  description={meta.desc}
+                  size="sm"
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Test result */}
         {testStatus === "ok" && (
