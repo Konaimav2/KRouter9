@@ -34,6 +34,10 @@ const PUBLIC_API_PATHS = [
   "/api/settings/require-login",
   // Public API documentation (spec + reference page).
   "/api/docs",
+  // Command Code sign-in hand-off: the studio posts the key from its own origin
+  // without a session cookie, and the relay script is fetched by `curl | node`.
+  "/api/oauth/commandcode/callback",
+  "/api/oauth/commandcode/relay.mjs",
 ];
 
 // Public top-level prefixes (LLM API endpoints with their own API key auth).

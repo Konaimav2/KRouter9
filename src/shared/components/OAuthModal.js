@@ -297,6 +297,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "minimax-code",
         "minimax-code-global",
         "opencode",
+        "commandcode",
       ];
       if (deviceCodeProviders.includes(provider)) {
         setIsDeviceCode(true);

@@ -18,6 +18,8 @@ export default {
     },
   },
   category: "apikey",
+  hasOAuth: true,
+  authModes: ["oauth", "apikey"],
   transport: {
     baseUrl: "https://api.commandcode.ai/alpha/generate",
     format: "commandcode",

@@ -335,6 +335,55 @@ describe("host-secret auto-import routes are local-only", () => {
   });
 });
 
+describe("Command Code sign-in routes and guards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it.each([
+    "/api/oauth/commandcode/callback",
+    "/api/oauth/commandcode/relay.mjs",
+  ])("allows the public sign-in route %s without a dashboard session", async (pathname) => {
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it.each([
+    "/api/oauth/commandcode/login",
+    "/api/oauth/commandcode/poll",
+    "/api/oauth/commandcode/token",
+    "/api/oauth/commandcode/device-code",
+  ])("requires dashboard auth for %s when login is required", async (pathname) => {
+    const response = await proxy(request(pathname, { host: "router.example.com" }));
+    expect(response.status).toBe(401);
+  });
+
+  it("allows protected sign-in routes on loopback with a valid JWT", async () => {
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = localRequest("/api/oauth/commandcode/login", {
+      host: "localhost:20128",
+      origin: "http://localhost:20128",
+    });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+    const response = await proxy(req);
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("keeps Command Code auto-import local-only after adding public sign-in routes", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(request("/api/oauth/commandcode/auto-import", {
+      host: "router.example.com",
+    }));
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe("Local only: CLI token required");
+  });
+});
+
 describe("dashboard playground is always authenticated (V2)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
