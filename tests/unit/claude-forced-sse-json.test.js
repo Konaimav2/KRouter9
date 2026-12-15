@@ -90,6 +90,32 @@ describe("Claude JSON clients behind forced-stream upstreams", () => {
     else expect(json.response.candidates[0].content.parts[0].text).toBe("hello");
   });
 
+  // B3: the shared converter must read the `reasoning` field OpenAI-compatible upstreams
+  // use, not only `reasoning_content` — otherwise a Claude client loses the thinking text
+  // on every non-streaming turn (and on this forced SSE->JSON path).
+  it.each(["reasoning_content", "reasoning"])("keeps thinking text from message.%s", (field) => {
+    const json = translateNonStreamingResponse({
+      id: "chatcmpl_test",
+      model: "test-model",
+      choices: [{ message: { content: "ok", [field]: "deep thought" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 3, completion_tokens: 1 }
+    }, FORMATS.OPENAI, FORMATS.CLAUDE);
+    expect(json.content).toEqual([
+      { type: "thinking", thinking: "deep thought" },
+      { type: "text", text: "ok" },
+    ]);
+  });
+
+  it("keeps provider_specific_fields.reasoning_content as a third source", () => {
+    const json = translateNonStreamingResponse({
+      id: "chatcmpl_test",
+      model: "test-model",
+      choices: [{ message: { content: "ok", provider_specific_fields: { reasoning_content: "nested" } }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 3, completion_tokens: 1 }
+    }, FORMATS.OPENAI, FORMATS.CLAUDE);
+    expect(json.content[0]).toEqual({ type: "thinking", thinking: "nested" });
+  });
+
   it("reuses the same conversion for ordinary non-streaming Chat responses", () => {
     const json = translateNonStreamingResponse({
       id: "chatcmpl_test",
