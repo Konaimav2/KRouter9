@@ -9,6 +9,8 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
+import { resolveOpenCodeAuth } from "./opencode-auth.js";
+import { errorResponse } from "../utils/error.js";
 
 const OPENCODE_UA = "opencode/latest/2.0.26/cli";
 
@@ -358,8 +360,28 @@ export class OpenCodeExecutor extends BaseExecutor {
     return injectReasoningContent({ provider: this.provider, model, body });
   }
 
+  async authHeaders(options = {}) {
+    return resolveOpenCodeAuth(options);
+  }
+
   async execute(args) {
-    return super.execute({ ...args, credentials: this.prepareRequestCredentials(args) });
+    let auth;
+    try {
+      auth = await resolveOpenCodeAuth();
+    } catch (error) {
+      const status = Number(error?.status) || 500;
+      return {
+        response: errorResponse(status, error?.message || "OpenCode authentication failed"),
+        url: this.buildUrl(args.model, args.stream, 0, args.credentials),
+        headers: {},
+        transformedBody: args.body,
+      };
+    }
+    const prepared = {
+      ...this.prepareRequestCredentials(args),
+      _opencodeAuth: auth,
+    };
+    return super.execute({ ...args, credentials: prepared });
   }
 
   buildUrl(model) {
@@ -379,9 +401,10 @@ export class OpenCodeExecutor extends BaseExecutor {
 
     const session = credentials?.[SESSION_FIELD] || this.prepareRequestCredentials({ credentials })[SESSION_FIELD];
 
+    const auth = credentials?._opencodeAuth;
     const headers = {
       "Content-Type": "application/json",
-      "Authorization": "Bearer public",
+      "Authorization": auth?.authorization || "Bearer public",
       "User-Agent": isOpencodeDownstream ? downstreamUa : OPENCODE_UA,
       "x-opencode-client": lower["x-opencode-client"] || "cli",
       "x-opencode-session": session,
@@ -391,6 +414,10 @@ export class OpenCodeExecutor extends BaseExecutor {
       "x-opencode-project": lower["x-opencode-project"] || "global",
       "Accept": stream ? "text/event-stream" : "*/*",
     };
+    if (auth?.orgId) {
+      headers["x-org-id"] = auth.orgId;
+      headers["x-opencode-org-id"] = auth.orgId;
+    }
     if (url.endsWith("/messages")) headers["anthropic-version"] = ANTHROPIC_API_VERSION;
     return headers;
   }
