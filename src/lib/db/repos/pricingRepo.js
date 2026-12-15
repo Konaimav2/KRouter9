@@ -52,7 +52,11 @@ export async function getPricingForModel(provider, model) {
   if (!model) return null;
   const userPricing = await getUserPricing();
   if (provider && userPricing[provider]?.[model]) return userPricing[provider][model];
-  const { getPricingForModel: resolveConst } = await import("open-sse/providers/pricing.js");
+  const { getPricingForModel: resolveConst, snapshotStem } = await import("open-sse/providers/pricing.js");
+  if (provider) {
+    const stem = snapshotStem(model);
+    if (stem && userPricing[provider]?.[stem]) return userPricing[provider][stem];
+  }
   return resolveConst(provider, model);
 }
 

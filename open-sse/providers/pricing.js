@@ -406,6 +406,22 @@ export function matchPattern(pattern, model) {
 }
 
 /**
+ * The id without a vendor's dated build stamp: four digits a provider appends
+ * to the id the catalog prices under (`deepseek-v4.1-flash-1017` is a build of
+ * `deepseek-v4.1-flash`, `qwen3.8-max-0902` of `qwen3.8-max`). The spelling is
+ * the vendor's (MMDD, YYMM), so it is matched by shape; callers only use the
+ * stem when the un-stamped base is a real catalog row of its own.
+ */
+export function snapshotStem(modelKey) {
+  if (typeof modelKey !== "string") return null;
+  const idx = modelKey.lastIndexOf("-");
+  if (idx <= 0) return null;
+  const stamp = modelKey.slice(idx + 1);
+  if (stamp.length !== 4 || !/^[0-9]{4}$/.test(stamp)) return null;
+  return modelKey.slice(0, idx);
+}
+
+/**
  * Resolve pricing for a model using the 4-step fallback chain:
  *   1. PROVIDER_PRICING[provider][model]
  *   2. free namespace (upstream bills $0)
@@ -419,9 +435,12 @@ export function matchPattern(pattern, model) {
 export function getPricingForModel(provider, model) {
   if (!model) return null;
 
-  // 1. Provider-specific override
-  if (provider && PROVIDER_PRICING[provider]?.[model]) {
-    return PROVIDER_PRICING[provider][model];
+  // 1. Provider-specific override (exact row, then a dated build of one)
+  if (provider) {
+    const table = PROVIDER_PRICING[provider];
+    if (table?.[model]) return table[model];
+    const stem = snapshotStem(model);
+    if (stem && table?.[stem]) return table[stem];
   }
 
   // 2. Free namespaces bill $0 regardless of the model name behind them.
@@ -431,6 +450,10 @@ export function getPricingForModel(provider, model) {
   const baseModel = model.includes("/") ? model.split("/").pop() : model;
   if (MODEL_PRICING[baseModel]) return MODEL_PRICING[baseModel];
   if (MODEL_PRICING[model]) return MODEL_PRICING[model];
+  for (const candidate of [baseModel, model]) {
+    const stem = snapshotStem(candidate);
+    if (stem && MODEL_PRICING[stem]) return MODEL_PRICING[stem];
+  }
 
   // 4. Pattern match
   for (const { pattern, pricing } of PATTERN_PRICING) {

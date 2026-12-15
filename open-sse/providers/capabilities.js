@@ -32,7 +32,7 @@
 // model spec); set `search` from vendor docs (Claude 4.x+, GPT-5.x/4o, Gemini
 // 2.0+, Grok, Perplexity). Verify with: curl -s https://models.dev/api.json
 
-import { matchPattern } from "./pricing.js";
+import { matchPattern, snapshotStem } from "./pricing.js";
 import { looksLikeVisionModel } from "./visionPatterns.js";
 
 /**
@@ -721,16 +721,27 @@ export function getCapabilitiesForModel(provider, model) {
     };
   }
 
+  // Dated build stamps come off only when the un-stamped base is an exact row.
+  const stems = [model, baseModel]
+    .map((candidate) => snapshotStem(candidate))
+    .filter(Boolean);
+
   // 1. Provider-specific override
   if (provider) {
     const providerCaps = PROVIDER_CAPABILITIES[provider];
     if (providerCaps?.[model]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[model] };
     if (providerCaps?.[baseModel]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[baseModel] };
+    for (const stem of stems) {
+      if (providerCaps?.[stem]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[stem] };
+    }
   }
 
   // 2. Canonical exact
   if (MODEL_CAPABILITIES[baseModel]) return { ...DEFAULT_CAPABILITIES, ...MODEL_CAPABILITIES[baseModel] };
   if (MODEL_CAPABILITIES[model]) return { ...DEFAULT_CAPABILITIES, ...MODEL_CAPABILITIES[model] };
+  for (const stem of stems) {
+    if (MODEL_CAPABILITIES[stem]) return { ...DEFAULT_CAPABILITIES, ...MODEL_CAPABILITIES[stem] };
+  }
 
   // 3. Pattern match (first match wins), refined by catalog + name heuristic
   for (const { pattern, caps } of PATTERN_CAPABILITIES) {
