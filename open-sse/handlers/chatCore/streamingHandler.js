@@ -179,9 +179,17 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     const chunks = [];
     let buffer = "";
     let byteCount = 0;
-    // A per-attempt bounded lookahead, not an output accumulation buffer.
-    const probeMaxBytes = 64 * 1024;
-    const probeMaxChunks = 256;
+    // A per-attempt bounded lookahead, not an output accumulation buffer. The bound
+    // scales with the request: the Responses backend echoes instructions/tools in
+    // response.created (a 236 KB codex request produced a 232 KB preamble before the
+    // first delta), so a fixed 64 KB rejected every large agent request before any
+    // content arrived. 2x request size, floor 64 KB, ceiling 4 MB keeps the guard
+    // meaningful for a dead stream while accommodating the echo.
+    const requestBytes = (() => {
+      try { return JSON.stringify(finalBody ?? translatedBody ?? body ?? "")?.length || 0; } catch { return 0; }
+    })();
+    const probeMaxBytes = Math.min(4 * 1024 * 1024, Math.max(64 * 1024, requestBytes * 2));
+    const probeMaxChunks = Math.min(4096, Math.max(256, Math.ceil(probeMaxBytes / 512)));
     let timeoutTimer;
     try {
       const timeout = new Promise((_, reject) => {
