@@ -1,11 +1,16 @@
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { createRequire } from "module";
 import { access, constants, readFile } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
 import { randomUUID } from "crypto";
 
 const execFileAsync = promisify(execFile);
+// ESM has no bare `require`; resolve the native better-sqlite3 binding through
+// createRequire so the no-spawn path actually works when the native module is
+// installed (previously require(...) always threw and every call spawned sqlite3).
+const require = createRequire(import.meta.url);
 
 export const ZED_DEFAULT_CREDENTIALS_URL = "https://zed.dev";
 export const ZED_KEYRING_LABEL = "zed-github-account";
@@ -80,7 +85,7 @@ export async function readZedSystemId() {
   return null;
 }
 
-async function queryKvStore(dbPath, key) {
+export async function queryKvStore(dbPath, key) {
   try {
     const Database = require("better-sqlite3");
     const db = new Database(dbPath, { readonly: true, fileMustExist: true });
@@ -267,11 +272,16 @@ function unescapeSecurityPassword(value) {
   return value.replace(/\\(.)/g, "$1");
 }
 
-async function readWindowsCredentials(credentialsUrl) {
-  // Zed target name: zed:url=https://zed.dev
-  const target = `zed:url=${credentialsUrl}`;
-  const script = `
+export const ZED_WIN_TARGET_ENV = "KR9_ZED_CREDENTIAL_TARGET";
+
+// The target comes from Zed's local settings.json (credentials_url), so it is
+// untrusted input. Pass it via an environment variable and read it inside the
+// script — never interpolate it into the PowerShell command text. This makes
+// `$(...)`, quotes, or other PowerShell metacharacters inert.
+export function buildWindowsCredentialScript() {
+  return `
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrEmpty($env:${ZED_WIN_TARGET_ENV})) { exit 2 }
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -304,16 +314,27 @@ public class ZedCred {
   }
 }
 "@
-$r = [ZedCred]::Read(${JSON.stringify(target)})
+$r = [ZedCred]::Read($env:${ZED_WIN_TARGET_ENV})
 if ($null -eq $r) { exit 2 }
 Write-Output $r
 `.trim();
+}
+
+async function readWindowsCredentials(credentialsUrl) {
+  // Zed target name: zed:url=https://zed.dev
+  const target = `zed:url=${credentialsUrl}`;
+  const script = buildWindowsCredentialScript();
 
   try {
     const { stdout } = await execFileAsync(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", script],
-      { timeout: 15000, windowsHide: true, maxBuffer: 2 * 1024 * 1024 },
+      {
+        timeout: 15000,
+        windowsHide: true,
+        maxBuffer: 2 * 1024 * 1024,
+        env: { ...process.env, [ZED_WIN_TARGET_ENV]: target },
+      },
     );
     const text = String(stdout || "").replace(/^\uFEFF/, "");
     const nl = text.indexOf("\n");
@@ -339,3 +360,9 @@ function stripUrlScheme(url) {
 function unique(arr) {
   return [...new Set(arr.filter(Boolean))];
 }
+
+export const __test__ = {
+  buildWindowsCredentialScript,
+  queryKvStore,
+  readWindowsCredentials,
+};
