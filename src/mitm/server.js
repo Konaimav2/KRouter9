@@ -13,6 +13,7 @@ const { generateCert, getCertForDomain } = require("./cert/generate");
 const { getMitmAlias } = require("./dbReader");
 const { applyAntigravityIdeVersionOverride } = require("./antigravityIdeVersion");
 const { MITM_BIND_HOST, rejectNonLoopback } = require("./loopback");
+const { sendBadGateway, sendMitmError } = require("./serverErrors");
 const LOCAL_PORT = 443;
 const IS_WIN = process.platform === "win32";
 const ENABLE_FILE_LOG = IS_DEV;
@@ -151,7 +152,7 @@ async function passthrough(req, res, bodyBuffer, onResponse) {
     err(`[mitm] ALPN negotiate failed: ${e.message}, fallback to HTTP/1.1`);
   }
 
-  return passthroughHttps(req, res, bodyForForwarding, headersForForwarding, targetHost, onResponse, dumper);
+  return await passthroughHttps(req, res, bodyForForwarding, headersForForwarding, targetHost, onResponse, dumper);
 }
 
 // ── ALPN negotiation cache ────────────────────────────────────
@@ -177,7 +178,15 @@ async function negotiateAlpn(host) {
 
 // HTTP/2 passthrough using node:http2 native
 async function passthroughHttp2(req, res, bodyBuffer, headers, targetHost, onResponse, dumper) {
-  const targetIP = await resolveTargetIP(targetHost);
+  let targetIP;
+  try {
+    targetIP = await resolveTargetIP(targetHost);
+  } catch (e) {
+    err(`[mitm] http2 DNS resolve failed for ${targetHost}: ${e.message}`);
+    if (dumper) { dumper.writeChunk(`\n[ERROR h2-dns] ${e.message}\n`); dumper.end(); }
+    sendMitmError(res, e);
+    return;
+  }
   // HTTP/2 pseudo-headers required; strip HTTP/1.1-only headers
   const h2Headers = {};
   for (const [k, v] of Object.entries(headers)) {
@@ -192,23 +201,33 @@ async function passthroughHttp2(req, res, bodyBuffer, headers, targetHost, onRes
   h2Headers[":authority"] = targetHost;
 
   return new Promise((resolve) => {
-    const client = http2.connect(`https://${targetHost}`, {
-      createConnection: () => tls.connect({
-        host: targetIP, port: 443, servername: targetHost,
-        ALPNProtocols: ["h2"], rejectUnauthorized: false,
-      }),
-    });
-    client.once("error", (e) => {
-      err(`[mitm] http2 client error: ${e.message}`);
-      if (dumper) { dumper.writeChunk(`\n[ERROR h2] ${e.message}\n`); dumper.end(); }
-      if (!res.headersSent) res.writeHead(502);
-      if (!res.writableEnded) res.end("Bad Gateway");
-      try { client.close(); } catch {}
-      resolve();
-    });
+    let client;
+    let stream;
+    try {
+      client = http2.connect(`https://${targetHost}`, {
+        createConnection: () => tls.connect({
+          host: targetIP, port: 443, servername: targetHost,
+          ALPNProtocols: ["h2"], rejectUnauthorized: false,
+        }),
+      });
+      client.once("error", (e) => {
+        err(`[mitm] http2 client error: ${e.message}`);
+        if (dumper) { dumper.writeChunk(`\n[ERROR h2] ${e.message}\n`); dumper.end(); }
+        sendBadGateway(res);
+        try { client.close(); } catch {}
+        resolve();
+      });
 
-    const stream = client.request(h2Headers, { endStream: bodyBuffer.length === 0 });
-    if (bodyBuffer.length > 0) stream.end(bodyBuffer);
+      stream = client.request(h2Headers, { endStream: bodyBuffer.length === 0 });
+      if (bodyBuffer.length > 0) stream.end(bodyBuffer);
+    } catch (e) {
+      err(`[mitm] http2 request setup failed: ${e.message}`);
+      if (dumper) { dumper.writeChunk(`\n[ERROR h2-setup] ${e.message}\n`); dumper.end(); }
+      sendBadGateway(res);
+      try { client?.close(); } catch {}
+      resolve();
+      return;
+    }
 
     stream.once("response", (responseHeaders) => {
       const status = responseHeaders[":status"];
@@ -239,8 +258,7 @@ async function passthroughHttp2(req, res, bodyBuffer, headers, targetHost, onRes
     stream.once("error", (e) => {
       err(`[mitm] http2 stream error: ${e.message}`);
       if (dumper) { dumper.writeChunk(`\n[ERROR h2-stream] ${e.message}\n`); dumper.end(); }
-      if (!res.headersSent) res.writeHead(502);
-      if (!res.writableEnded) res.end();
+      sendBadGateway(res);
       try { client.close(); } catch {}
       resolve();
     });
@@ -249,7 +267,15 @@ async function passthroughHttp2(req, res, bodyBuffer, headers, targetHost, onRes
 
 // Fallback: raw https.request HTTP/1.1 with custom DNS (bypasses /etc/hosts MITM loop)
 async function passthroughHttps(req, res, bodyBuffer, headers, targetHost, onResponse, dumper) {
-  const targetIP = await resolveTargetIP(targetHost);
+  let targetIP;
+  try {
+    targetIP = await resolveTargetIP(targetHost);
+  } catch (e) {
+    err(`Passthrough DNS resolve failed for ${targetHost}: ${e.message}`);
+    if (dumper) { dumper.writeChunk(`\n[ERROR dns] ${e.message}\n`); dumper.end(); }
+    sendMitmError(res, e);
+    return;
+  }
   const forwardReq = https.request({
     hostname: targetIP,
     port: 443,
@@ -306,19 +332,19 @@ const server = https.createServer(sslOptions, async (req, res) => {
 
     // Anti-loop: skip requests from KRouter9
     if (req.headers[INTERNAL_REQUEST_HEADER.name] === INTERNAL_REQUEST_HEADER.value) {
-      return passthrough(req, res, bodyBuffer);
+      return await passthrough(req, res, bodyBuffer);
     }
 
     const tool = getToolForHost(req.headers.host);
-    if (!tool) return passthrough(req, res, bodyBuffer);
+    if (!tool) return await passthrough(req, res, bodyBuffer);
 
     // Kiro IDE posts chat to `/` with x-amz-target (not path /generateAssistantResponse)
-    if (!isChatRequest(tool, req)) return passthrough(req, res, bodyBuffer);
+    if (!isChatRequest(tool, req)) return await passthrough(req, res, bodyBuffer);
 
     // Cursor uses binary proto — model extraction not possible at this layer.
     // Delegate directly to handler which decodes proto internally.
     if (tool === "cursor") {
-      return handlers[tool].intercept(req, res, bodyBuffer, null, passthrough);
+      return await handlers[tool].intercept(req, res, bodyBuffer, null, passthrough);
     }
 
     const model = extractModel(req.url, bodyBuffer);
@@ -327,19 +353,18 @@ const server = https.createServer(sslOptions, async (req, res) => {
     // tab-autocomplete) so latency-critical inline completion stays native. Silent — this
     // is by design, not a leak, and fires per keystroke. See MODEL_NO_MAP in config.js.
     if (model && (MODEL_NO_MAP[tool] || []).some((re) => re.test(model))) {
-      return passthrough(req, res, bodyBuffer);
+      return await passthrough(req, res, bodyBuffer);
     }
 
     const mappedModel = getMappedModel(tool, model);
     if (!mappedModel) {
-      return passthrough(req, res, bodyBuffer);
+      return await passthrough(req, res, bodyBuffer);
     }
 
-    return handlers[tool].intercept(req, res, bodyBuffer, mappedModel, passthrough);
+    return await handlers[tool].intercept(req, res, bodyBuffer, mappedModel, passthrough);
   } catch (e) {
     err(`Unhandled error: ${e.message}`);
-    if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: { message: e.message, type: "mitm_error" } }));
+    sendMitmError(res, e);
   }
 });
 
