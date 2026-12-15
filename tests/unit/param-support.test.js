@@ -85,3 +85,26 @@ describe("stripUnsupportedParams", () => {
     expect(body.max_tokens).toBe(64000);
   });
 });
+
+describe("stripUnsupportedParams — OpenAI max_tokens rename", () => {
+  it("renames max_tokens to max_completion_tokens for the openai provider", () => {
+    const body = { max_tokens: 50, temperature: 1 };
+    stripUnsupportedParams("openai", "gpt-6-luna", body);
+    expect(body.max_tokens).toBeUndefined();
+    expect(body.max_completion_tokens).toBe(50);
+    expect(body.temperature).toBe(1);
+  });
+
+  it("keeps an explicit max_completion_tokens the client already sent", () => {
+    const body = { max_tokens: 50, max_completion_tokens: 80 };
+    stripUnsupportedParams("openai", "gpt-6-luna", body);
+    expect(body.max_completion_tokens).toBe(80);
+    expect(body.max_tokens).toBeUndefined();
+  });
+
+  it("leaves other providers alone", () => {
+    const body = { max_tokens: 50 };
+    stripUnsupportedParams("deepseek", "deepseek-v4-pro", body);
+    expect(body.max_tokens).toBe(50);
+  });
+});
