@@ -32,6 +32,11 @@ import CustomConfigCard from "./CustomConfigCard";
 const ONE_BY_ONE_DELAY_MS = 1000;
 const PAGE_SIZE = 50;
 
+// Providers whose registry list is only an offline fallback: the dashboard
+// renders the live per-connection catalog from GET /api/providers/[id]/models
+// when one resolves, and falls back to the static rows otherwise.
+const LIVE_MODEL_CATALOG_PROVIDERS = new Set(["cursor", "zed", "claude", "antigravity", "commandcode"]);
+
 const AUTO_PING_SETTINGS_KEYS = {
   claude: "claudeAutoPing",
   codex: "codexAutoPing",
@@ -204,7 +209,7 @@ export default function ProviderDetailPage() {
   const supportsApiKeyAuth = !!APIKEY_PROVIDERS[providerId] || authModes.includes("apikey");
   const isFreeNoAuth = !!FREE_PROVIDERS[providerId]?.noAuth;
   const staticModels = getModelsByProviderId(providerId);
-  const models = (providerId === "cursor" || providerId === "zed" || providerId === "claude" || providerId === "antigravity") && liveModels.length > 0
+  const models = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId) && liveModels.length > 0
     ? liveModels
     : staticModels;
   const providerAlias = getProviderAlias(providerId);
@@ -561,7 +566,7 @@ export default function ProviderDetailPage() {
   // live catalog for the dashboard; the static registry remains the fallback while the
   // request is pending or unavailable.
   useEffect(() => {
-    if (providerId !== "cursor" && providerId !== "zed" && providerId !== "claude" && providerId !== "antigravity") {
+    if (!LIVE_MODEL_CATALOG_PROVIDERS.has(providerId)) {
       setLiveModels([]);
       return;
     }

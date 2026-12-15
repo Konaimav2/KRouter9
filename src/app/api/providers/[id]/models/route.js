@@ -13,6 +13,7 @@ import { resolveQoderModels } from "open-sse/services/qoderModels.js";
 import { resolveGrokCliModels } from "open-sse/services/grokCliModels.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { resolveCursorModels } from "open-sse/services/cursorModels.js";
+import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
 import { resolveClineModels, resolveClinepassModels } from "open-sse/services/clinepassModels.js";
 import { NOUS_PROVIDER_ID, NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js";
 
@@ -108,6 +109,18 @@ export const PROVIDER_MODELS_CONFIG = {
     parseResponse: (data) => normalizeNousModels(data).map((model) => ({
       ...model, id: `${NOUS_PROVIDER_ID}/${model.id}`, upstreamModelId: model.id,
     })),
+  },
+  // CommandCode's catalog URL needs no auth, but the route's token guard above
+  // still requires a configured connection, so an empty key cannot enumerate it.
+  commandcode: {
+    customResolver: async () => {
+      const result = await resolveCommandCodeModels();
+      if (result?.models?.length) return { models: result.models };
+      return {
+        models: getStaticProviderModels("commandcode"),
+        warning: "CommandCode returned no live models; falling back to static catalog.",
+      };
+    },
   },
   // Live list lets new Claude models show up without waiting for a gateway release.
   // Two credential shapes: an OAuth token authenticates as Bearer with the oauth beta,
