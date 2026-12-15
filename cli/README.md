@@ -27,21 +27,7 @@ Claude Code / Codex / Cursor / Cline settings:
   Model:    provider/model   e.g. antigravity/claude-sonnet-4-6
 ```
 
-## 🔌 Connect to a Remote KRouter9
 
-Already running KRouter9 on another machine (e.g. a team server on your LAN)? Point this machine's CLI tools at it — no local server is started:
-
-```bash
-npx krouter9 connect http://<server-host>:20128                       # pick tools interactively
-npx krouter9 connect http://<server-host>:20128 --tools claude,codex  # or choose up front
-npx krouter9 connect --reset --tools claude,codex                     # undo
-```
-
-It logs in with the dashboard password (hidden prompt), reuses or creates an API key named `cli-<hostname>`, and writes each tool's config (backing up the original once as `*.bak-krouter9`).
-
-Supported: `claude`, `codex`, `opencode`, `droid`, `crush`, `kilo`, `cline`, or `all`. Other options: `--model`, `--opus/--sonnet/--haiku/--fable`, `--api-key`, `--key-name`, `--print-env`. See `krouter9 connect --help`.
-
-> ⚠️ Over plain `http://` the password and API key are sent unencrypted — use a trusted LAN/VPN or put HTTPS in front. The API key is stored in each tool's config file.
 
 ---
 

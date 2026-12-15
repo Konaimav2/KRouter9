@@ -91,10 +91,11 @@ if (args[0] === "xai" && args[1] === "video") {
   return;
 }
 
-// `krouter9 connect <url>` configures local CLI tools against a remote server —
-// no local server, no runtime deps. Usable via `npx krouter9 connect …`.
-if (args[0] === "connect") {
-  const { run } = require("./src/cli/commands/connect");
+// `krouter9 connect <url>` configures local CLI tools against a remote server, and
+// `krouter9 show` prints what they're currently set to — no local server, no
+// runtime deps. Usable via `npx krouter9 …`.
+if (args[0] === "connect" || args[0] === "show") {
+  const { run } = require(args[0] === "show" ? "./src/cli/commands/show" : "./src/cli/commands/connect");
   run(args.slice(1))
     .then((code) => process.exit(code))
     .catch((err) => {
@@ -180,6 +181,8 @@ Options:
 Commands:
   connect <server-url> Configure CLI tools for a remote krouter9 server
                       (npx krouter9 connect http://host:20128 — no install needed)
+  show [tool…]        Show each CLI tool's current krouter9 config and models
+                      (e.g. krouter9 show claude)
   xai video --prompt "..." --output video.mp4
                       Generate a Grok Imagine video via the running gateway
                       (see: ${APP_NAME} xai video --help)
