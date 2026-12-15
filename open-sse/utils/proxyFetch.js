@@ -2,6 +2,7 @@ import { Readable } from "stream";
 import {
   MEMORY_CONFIG,
   FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+  FETCH_CONNECT_TIMEOUT_MS,
   STALE_SOCKET_ERROR_CODES,
   NON_STALE_SOCKET_ERROR_CODES,
   STALE_SOCKET_ERROR_SUBSTRINGS,
@@ -366,10 +367,32 @@ async function fetchWithKeepAliveRecovery(url, options, proxyUrl, forceFreshSock
   }
 }
 
+function makeAbortError(signal) {
+  const reason = signal?.reason;
+  if (reason && typeof reason === "object" && reason.name === "AbortError") return reason;
+  const err = new Error("The operation was aborted");
+  err.name = "AbortError";
+  if (reason !== undefined) err.cause = reason;
+  return err;
+}
+
+function isBypassFatalError(error, signal) {
+  return signal?.aborted
+    || error?.name === "AbortError"
+    || error?.name === "TimeoutError"
+    || error?.code === "ETIMEDOUT";
+}
+
 /**
- * Create HTTPS request with manual socket connection (bypass DNS)
+ * Create HTTPS request with manual socket connection (bypass DNS).
+ * Honors options.signal (rejects upfront if aborted, destroys socket/request
+ * on abort, propagates abort into the response body) and enforces a connect
+ * timeout so a hung target can never pin the request forever.
  */
 async function createBypassRequest(parsedUrl, realIP, options) {
+  const signal = options?.signal;
+  if (signal?.aborted) throw makeAbortError(signal);
+
   const httpsModule = await import("https");
   const netModule = await import("net");
   // CJS modules expose exports via .default in ESM dynamic import context
@@ -377,9 +400,71 @@ async function createBypassRequest(parsedUrl, realIP, options) {
   const net = netModule.default ?? netModule;
 
   return new Promise((resolve, reject) => {
-    const socket = new net.Socket();
+    let settled = false;
+    let socket = null;
+    let req = null;
+    let res = null;
+    let connectTimer = null;
+
+    const removeAbortListener = () => {
+      try { signal?.removeEventListener?.("abort", onAbort); } catch { /* noop */ }
+    };
+    const destroyAll = (err) => {
+      try { req?.destroy?.(err); } catch { /* noop */ }
+      try { res?.destroy?.(err); } catch { /* noop */ }
+      try { socket?.destroy?.(); } catch { /* noop */ }
+    };
+    const clearConnectTimer = () => {
+      if (connectTimer) clearTimeout(connectTimer);
+      connectTimer = null;
+    };
+    const fail = (err) => {
+      if (settled) {
+        // Response already handed to the caller: propagate the failure into
+        // the in-flight body stream.
+        destroyAll(err);
+        return;
+      }
+      settled = true;
+      clearConnectTimer();
+      removeAbortListener();
+      destroyAll(err);
+      reject(err);
+    };
+    const onAbort = () => {
+      fail(makeAbortError(signal));
+    };
+    const onConnectTimeout = () => {
+      const err = new Error(`MITM bypass connect timed out after ${FETCH_CONNECT_TIMEOUT_MS}ms`);
+      err.name = "TimeoutError";
+      err.code = "ETIMEDOUT";
+      fail(err);
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        fail(makeAbortError(signal));
+        return;
+      }
+      signal.addEventListener?.("abort", onAbort, { once: true });
+    }
+
+    connectTimer = setTimeout(onConnectTimeout, FETCH_CONNECT_TIMEOUT_MS);
+    connectTimer?.unref?.();
+
+    socket = new net.Socket();
+    if (typeof socket.setTimeout === "function") {
+      socket.setTimeout(FETCH_CONNECT_TIMEOUT_MS, onConnectTimeout);
+    }
 
     socket.connect(HTTPS_PORT, realIP, () => {
+      if (settled) {
+        try { socket.destroy(); } catch { /* noop */ }
+        return;
+      }
+      clearConnectTimer();
+      if (typeof socket.setTimeout === "function") socket.setTimeout(0);
+
       const reqOptions = {
         socket,
         // SNI + cert hostname are validated against the hostname the caller
@@ -397,31 +482,49 @@ async function createBypassRequest(parsedUrl, realIP, options) {
         },
       };
 
-      const req = https.request(reqOptions, (res) => {
-        const response = {
-          ok: res.statusCode >= HTTP_SUCCESS_MIN && res.statusCode < HTTP_SUCCESS_MAX,
-          status: res.statusCode,
-          statusText: res.statusMessage,
-          headers: new Map(Object.entries(res.headers)),
-          body: Readable.toWeb(res),
-          text: async () => {
-            const chunks = [];
-            for await (const chunk of res) chunks.push(chunk);
-            return Buffer.concat(chunks).toString();
-          },
-          json: async () => JSON.parse(await response.text()),
-        };
-        resolve(response);
-      });
+      try {
+        req = https.request(reqOptions, (incoming) => {
+          if (settled) {
+            try { incoming.destroy?.(); } catch { /* noop */ }
+            return;
+          }
+          res = incoming;
+          const cleanupBodyAbort = () => removeAbortListener();
+          try { res.once?.("close", cleanupBodyAbort); } catch { /* noop */ }
+          try { res.once?.("end", cleanupBodyAbort); } catch { /* noop */ }
+          if (signal?.aborted) {
+            fail(makeAbortError(signal));
+            return;
+          }
+          settled = true;
+          const response = {
+            ok: res.statusCode >= HTTP_SUCCESS_MIN && res.statusCode < HTTP_SUCCESS_MAX,
+            status: res.statusCode,
+            statusText: res.statusMessage,
+            headers: new Map(Object.entries(res.headers)),
+            body: Readable.toWeb(res),
+            text: async () => {
+              const chunks = [];
+              for await (const chunk of res) chunks.push(chunk);
+              return Buffer.concat(chunks).toString();
+            },
+            json: async () => JSON.parse(await response.text()),
+          };
+          resolve(response);
+        });
+      } catch (err) {
+        fail(err);
+        return;
+      }
 
-      req.on("error", reject);
+      req.on("error", fail);
       if (options.body) {
         req.write(typeof options.body === "string" ? options.body : JSON.stringify(options.body));
       }
       req.end();
     });
 
-    socket.on("error", reject);
+    socket.on("error", fail);
   });
 }
 
@@ -482,10 +585,14 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
     }
     // No proxy — manually resolve real IP to bypass DNS spoof
     try {
+      if (options?.signal?.aborted) throw makeAbortError(options.signal);
       const parsedUrl = new URL(targetUrl);
       const realIP = await resolveRealIP(parsedUrl.hostname);
       if (realIP) return await createBypassRequest(parsedUrl, realIP, options);
     } catch (error) {
+      // Aborts and connect timeouts must surface to the caller instead of
+      // silently retrying via the native fetch path.
+      if (isBypassFatalError(error, options?.signal)) throw error;
       console.warn(`[ProxyFetch] MITM bypass failed: ${error.message}`);
     }
   }
