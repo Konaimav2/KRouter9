@@ -13,6 +13,7 @@ import {
 import { OpenCodeAuthError, OPENCODE_MESSAGES } from "@/lib/oauth/opencodeErrors.js";
 
 const refreshLocks = new Map();
+export const OPENCODE_REFRESH_TIMEOUT_MS = 30_000;
 
 function nowFrom(options) {
   if (typeof options?.now === "function") return options.now();
@@ -62,6 +63,9 @@ export async function ensureFreshOpenCodeCredentials(credentials, options = {}) 
   const loadCredentials = options.loadCredentials || loadOpenCodeCredentials;
   const updateTokens = options.updateTokens || updateOpenCodeTokens;
   const now = () => nowFrom(options);
+  const timeoutMs = Number.isFinite(Number(options?.timeoutMs)) && Number(options.timeoutMs) > 0
+    ? Number(options.timeoutMs)
+    : OPENCODE_REFRESH_TIMEOUT_MS;
 
   const currentNow = now();
   const expired = isOpenCodeCredentialExpired(credentials, currentNow);
@@ -110,6 +114,7 @@ export async function ensureFreshOpenCodeCredentials(credentials, options = {}) 
           grant_type: "refresh_token",
           refresh_token: refreshToken,
         }),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       if (isOpenCodeCredentialExpired(current, now())) {
@@ -122,6 +127,11 @@ export async function ensureFreshOpenCodeCredentials(credentials, options = {}) 
     }
 
     if (!response?.ok) {
+      try {
+        await response?.body?.cancel?.();
+      } catch {
+        // body already consumed or locked
+      }
       if (isOpenCodeCredentialExpired(current, now())) {
         throw new OpenCodeAuthError(
           401,

@@ -23,6 +23,7 @@ import {
 } from "./loginSessionStore.js";
 
 const DEVICE_REQUEST_TIMEOUT_MS = 30_000;
+const IDENTITY_REQUEST_TIMEOUT_MS = 10_000;
 const OPENCODE_IDENTITY_UA = "opencode/latest/2.0.15/cli";
 
 export { OPENCODE_BASE_CONSOLE_URL, OPENCODE_CLIENT_ID };
@@ -216,8 +217,32 @@ export async function exchangeOpenCodeDeviceToken(deviceCode, {
   };
 }
 
-/** Best-effort user email + first org lookup; failures never break the login. */
-export async function fetchOpenCodeIdentityAndOrg(accessToken, fetchImpl = proxyAwareFetch) {
+async function fetchIdentityJson(fetchImpl, url, headers, timeoutMs) {
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return null;
+  }
+  if (!response?.ok) {
+    try {
+      await response?.body?.cancel?.();
+    } catch {
+      // body already consumed or locked
+    }
+    return null;
+  }
+  return readJson(response);
+}
+
+/** Best-effort user email + first org lookup; failures and timeouts never break the login. */
+export async function fetchOpenCodeIdentityAndOrg(accessToken, fetchImpl = proxyAwareFetch, options = {}) {
+  const timeoutMs = Number.isFinite(Number(options?.timeoutMs)) && Number(options.timeoutMs) > 0
+    ? Number(options.timeoutMs)
+    : IDENTITY_REQUEST_TIMEOUT_MS;
   const headers = {
     Authorization: `Bearer ${accessToken}`,
     Accept: "application/json",
@@ -227,19 +252,24 @@ export async function fetchOpenCodeIdentityAndOrg(accessToken, fetchImpl = proxy
   let orgId = null;
   let orgName = null;
   try {
-    const userResponse = await fetchImpl(`${OPENCODE_BASE_CONSOLE_URL}/api/user`, { headers });
-    if (userResponse.ok) {
-      email = textField(await readJson(userResponse), "email");
-    }
+    const userPayload = await fetchIdentityJson(
+      fetchImpl,
+      `${OPENCODE_BASE_CONSOLE_URL}/api/user`,
+      headers,
+      timeoutMs,
+    );
+    email = textField(userPayload, "email");
   } catch { /* best effort */ }
   try {
-    const orgsResponse = await fetchImpl(`${OPENCODE_BASE_CONSOLE_URL}/api/orgs`, { headers });
-    if (orgsResponse.ok) {
-      const list = await readJson(orgsResponse);
-      if (Array.isArray(list) && list.length > 0) {
-        orgId = textField(list[0], "id");
-        orgName = textField(list[0], "name");
-      }
+    const orgsPayload = await fetchIdentityJson(
+      fetchImpl,
+      `${OPENCODE_BASE_CONSOLE_URL}/api/orgs`,
+      headers,
+      timeoutMs,
+    );
+    if (Array.isArray(orgsPayload) && orgsPayload.length > 0) {
+      orgId = textField(orgsPayload[0], "id");
+      orgName = textField(orgsPayload[0], "name");
     }
   } catch { /* best effort */ }
   return { email, orgId, orgName };

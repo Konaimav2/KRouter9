@@ -106,6 +106,7 @@ describe("OpenCode Console auth resolution", () => {
     const [url, options] = fetchMock.mock.calls[0];
     expect(url).toBe(TOKEN_URL);
     expect(options.method).toBe("POST");
+    expect(options.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(options.body)).toEqual({
       client_id: "opencode-cli",
       grant_type: "refresh_token",
@@ -193,6 +194,43 @@ describe("OpenCode Console auth resolution", () => {
       status: 500,
       message: "OpenCode token refresh failed: network down",
     });
+  });
+
+  it("aborts a stalled refresh request after the configured timeout", async () => {
+    const now = Date.now();
+    setConnection({ tokenExpiresAt: now - 1_000, refreshToken: "rt_old" });
+    let seenSignal = null;
+    fetchMock.mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+      seenSignal = options.signal;
+      options.signal.addEventListener("abort", () => reject(options.signal.reason || new Error("aborted")), { once: true });
+    }));
+
+    await expect(resolveOpenCodeAuth({ timeoutMs: 20 })).rejects.toMatchObject({
+      status: 500,
+      message: expect.stringMatching(/refresh failed/i),
+    });
+    expect(seenSignal).toBeInstanceOf(AbortSignal);
+    expect(seenSignal.aborted).toBe(true);
+    expect(credentials.update).not.toHaveBeenCalled();
+  });
+
+  it("cancels a non-OK refresh response body", async () => {
+    const now = Date.now();
+    setConnection({ tokenExpiresAt: now + 60_000, refreshToken: "rt_old" });
+    let cancelled = false;
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("busy"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(stream, { status: 500 }));
+
+    const auth = await resolveOpenCodeAuth();
+    expect(auth).toMatchObject({ authorization: "Bearer st_live", connected: true });
+    expect(cancelled).toBe(true);
   });
 
   it("rejects a refresh response without access_token", async () => {

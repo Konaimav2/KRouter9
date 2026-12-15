@@ -47,7 +47,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 }));
 
 import { _resetLoginSessions } from "../../src/lib/oauth/loginSessionStore.js";
-import { connectOpenCodeDevice } from "../../src/lib/oauth/opencodeDevice.js";
+import { connectOpenCodeDevice, fetchOpenCodeIdentityAndOrg } from "../../src/lib/oauth/opencodeDevice.js";
 import { GET as deviceGET } from "../../src/app/api/oauth/opencode/device/route.js";
 import { GET as deviceCodeGET } from "../../src/app/api/oauth/opencode/device-code/route.js";
 import { GET as pollGET, POST as pollPOST } from "../../src/app/api/oauth/opencode/poll/route.js";
@@ -351,5 +351,49 @@ describe("GET/POST /api/oauth/opencode/poll", () => {
       success: true,
       connection: { provider: "opencode" },
     });
+  });
+});
+
+describe("OpenCode identity lookups — timeout/cancel", () => {
+  it("passes an AbortSignal to both identity requests", async () => {
+    const signals = [];
+    const fetchImpl = vi.fn(async (url, options) => {
+      signals.push({ url, signal: options?.signal });
+      if (url.endsWith("/api/user")) return json({ email: "user@example.com" });
+      if (url.endsWith("/api/orgs")) return json([{ id: "org_1", name: "Team Org" }]);
+      return json({}, 404);
+    });
+
+    const identity = await fetchOpenCodeIdentityAndOrg("st_tok", fetchImpl);
+    expect(identity).toEqual({ email: "user@example.com", orgId: "org_1", orgName: "Team Org" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(signals).toHaveLength(2);
+    for (const { signal } of signals) {
+      expect(signal).toBeInstanceOf(AbortSignal);
+    }
+  });
+
+  it("times out a stalled lookup and cancels non-OK bodies", async () => {
+    let cancelled = false;
+    const fetchImpl = vi.fn((url, options) => {
+      if (url.endsWith("/api/user")) {
+        return new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(options.signal.reason || new Error("aborted")), { once: true });
+        });
+      }
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("nope"));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 503 }));
+    });
+
+    const identity = await fetchOpenCodeIdentityAndOrg("st_tok", fetchImpl, { timeoutMs: 20 });
+    expect(identity).toEqual({ email: null, orgId: null, orgName: null });
+    expect(cancelled).toBe(true);
   });
 });
