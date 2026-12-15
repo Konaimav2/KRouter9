@@ -13,7 +13,7 @@ export {
   getProxyPools, getProxyPoolById,
   createProxyPool, updateProxyPool, deleteProxyPool,
   getApiKeys, getApiKeyById, createApiKey, updateApiKey, deleteApiKey, validateApiKey, rotateApiKey, getApiKeyByKey,
-  sanitizeApiKeyRow, maskGatewayKey,
+  sanitizeApiKeyRow, maskGatewayKey, reconcileUsageFromLogs,
   getCombos, getComboById, getComboByName,
   createCombo, updateCombo, deleteCombo,
   getModelAliases, setModelAlias, deleteModelAlias,

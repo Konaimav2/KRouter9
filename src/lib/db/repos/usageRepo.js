@@ -90,6 +90,20 @@ function getLocalDateKey(timestamp) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// A usage row bills the API key only when the request actually succeeded:
+// success rows carry "ok" (default), "success" (embeddings) or an HTTP 200
+// status; failures carry a numeric/string error status and must not charge.
+function isSuccessfulStatus(status) {
+  if (status === undefined || status === null || status === "") return true;
+  if (status === 200) return true;
+  const normalized = String(status).trim().toLowerCase();
+  return normalized === "ok"
+    || normalized === "success"
+    || normalized === "completed"
+    || normalized === "200"
+    || normalized === "200 ok";
+}
+
 /**
  * Human-readable label for a usage row's provider.
  *
@@ -388,21 +402,25 @@ export async function saveRequestUsage(entry) {
       db.run(`INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(next)]);
 
       // KRouter9 credit accounting (V3 prepaid): converge on the prepaid model.
-      // Charge real usage FIRST, then consume the refund, so a failing
-      // transaction cannot lose a reservation (fail-closed overcharge, never
-      // free usage). Done in the SAME transaction as the history insert.
+      // A successful request bills its observed usage even when it reserved no
+      // budget; a failed/non-200 request bills nothing and only releases the
+      // pending reservation. Charge real usage FIRST, then consume the refund,
+      // so a failing transaction cannot lose a reservation (fail-closed
+      // overcharge, never free usage). Done in the SAME transaction as the
+      // history insert.
       try {
         if (entry.apiKey) {
-          const chargeCost = Number(entry.cost) || 0;
-          const chargeTokens = (promptTokens || 0) + (completionTokens || 0);
+          const succeeded = isSuccessfulStatus(entry.status);
+          const chargeCost = succeeded ? (Number(entry.cost) || 0) : 0;
+          const chargeTokens = succeeded ? (promptTokens || 0) + (completionTokens || 0) : 0;
           if (chargeCost > 0 || chargeTokens > 0) {
             db.run(`UPDATE apiKeys SET usageCost = MAX(0, COALESCE(usageCost,0) + ?), usageTokens = MAX(0, COALESCE(usageTokens,0) + ?) WHERE key = ?`,
               [chargeCost, chargeTokens, entry.apiKey]);
-            const { refundCost, refundTokens } = consumePendingReservation(entry.apiKey);
-            if (refundCost > 0 || refundTokens > 0) {
-              db.run(`UPDATE apiKeys SET usageCost = MAX(0, COALESCE(usageCost,0) - ?), usageTokens = MAX(0, COALESCE(usageTokens,0) - ?) WHERE key = ?`,
-                [refundCost, refundTokens, entry.apiKey]);
-            }
+          }
+          const { refundCost, refundTokens } = consumePendingReservation(entry.apiKey);
+          if (refundCost > 0 || refundTokens > 0) {
+            db.run(`UPDATE apiKeys SET usageCost = MAX(0, COALESCE(usageCost,0) - ?), usageTokens = MAX(0, COALESCE(usageTokens,0) - ?) WHERE key = ?`,
+              [refundCost, refundTokens, entry.apiKey]);
           }
         }
       } catch (_creditErr) { /* fail-open: credit accounting never breaks usage logging */ }

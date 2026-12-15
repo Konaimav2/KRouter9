@@ -32,7 +32,7 @@ export {
 // API keys
 export {
   getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, rotateApiKey, deleteApiKey, validateApiKey,
-  sanitizeApiKeyRow, maskGatewayKey,
+  sanitizeApiKeyRow, maskGatewayKey, reconcileUsageFromLogs,
 } from "./repos/apiKeysRepo.js";
 
 // Combos

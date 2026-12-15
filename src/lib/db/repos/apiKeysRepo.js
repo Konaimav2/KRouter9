@@ -153,6 +153,67 @@ export async function deleteApiKey(id) {
   return (res?.changes ?? 0) > 0;
 }
 
+// SQL predicate for statuses that represent a billed, successful request.
+// Keep in sync with isSuccessfulStatus() in usageRepo.js.
+const SUCCESSFUL_LOG_STATUS = `(
+  status IS NULL
+  OR TRIM(CAST(status AS TEXT)) = ''
+  OR LOWER(TRIM(CAST(status AS TEXT))) IN ('ok', 'success', 'completed', '200', '200 ok')
+)`;
+
+/**
+ * Raises each key's usage to the totals its own request log already records,
+ * and never lowers a stored value.
+ *
+ * A key served by a route that billed nothing kept usage_tokens at zero while
+ * usageHistory held its tokens; the boot repair reconciles those counters.
+ * Only successful rows count, and the raise is one-way: a key holding more
+ * than its log proves was billed by an older path, and reducing it would
+ * silently refund quota already consumed. The cost comparison carries a float
+ * tolerance so cents-level rounding does not rewrite a key's spend on every
+ * boot. Returns how many keys it raised.
+ */
+export async function reconcileUsageFromLogs(adapter = null) {
+  const db = adapter || await getAdapter();
+  const rows = db.all(
+    `SELECT apiKey AS apiKey,
+            SUM(COALESCE(promptTokens, 0) + COALESCE(completionTokens, 0)) AS tokens,
+            SUM(COALESCE(cost, 0)) AS cost
+     FROM usageHistory
+     WHERE apiKey IS NOT NULL AND apiKey != '' AND ${SUCCESSFUL_LOG_STATUS}
+     GROUP BY apiKey`
+  );
+  if (!rows || rows.length === 0) return 0;
+
+  const totals = new Map();
+  for (const row of rows) {
+    totals.set(row.apiKey, {
+      tokens: Number(row.tokens) || 0,
+      cost: Number(row.cost) || 0,
+    });
+  }
+
+  let raised = 0;
+  db.transaction(() => {
+    const keys = db.all(`SELECT id, key, usageTokens, usageCost FROM apiKeys`);
+    for (const key of keys) {
+      const logged = totals.get(key.key);
+      if (!logged) continue;
+      const storedTokens = Number(key.usageTokens) || 0;
+      const storedCost = Number(key.usageCost) || 0;
+      const tokensBehind = storedTokens < logged.tokens;
+      const costBehind = storedCost + 0.000000001 < logged.cost;
+      if (!tokensBehind && !costBehind) continue;
+      db.run(
+        `UPDATE apiKeys SET usageTokens = MAX(COALESCE(usageTokens, 0), ?), usageCost = MAX(COALESCE(usageCost, 0), ?) WHERE id = ?`,
+        [logged.tokens, logged.cost, key.id]
+      );
+      raised += 1;
+    }
+  });
+  return raised;
+}
+
 export async function validateApiKey(key) {
   const db = await getAdapter();
   const row = db.get(`SELECT isActive, expiresAt FROM apiKeys WHERE key = ?`, [key]);

@@ -478,7 +478,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
   const retirement = getOpencodeRetirement(provider, model);
   if (retirement) {
     log.warn("CHAT", `[${provider}/${model}] ${retirement.message}`);
-    saveRequestError({ provider, model, status: HTTP_STATUS.GONE, endpoint: clientRawRequest?.endpoint });
+    saveRequestError({ provider, model, status: HTTP_STATUS.GONE, apiKey, endpoint: clientRawRequest?.endpoint });
     return errorResponse(HTTP_STATUS.GONE, `[${provider}/${model}] ${retirement.message}`);
   }
 
@@ -544,7 +544,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
         elapsedMs: rotationElapsedMs,
         deadlineMs: ACCOUNT_ROTATION_DEADLINE_MS,
       });
-      saveRequestError({ provider, model, status, endpoint: clientRawRequest?.endpoint });
+      saveRequestError({ provider, model, status, apiKey, endpoint: clientRawRequest?.endpoint });
       return errorResponse(status, lastError || "All accounts unavailable", lastHeaders);
     }
     rotationAttempts++;
@@ -567,16 +567,16 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
           : [502, 503, 504].includes(poolErrorCode) ? poolErrorCode
           : HTTP_STATUS.SERVICE_UNAVAILABLE;
         log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`, { status });
-        saveRequestError({ provider, model, status, endpoint: clientRawRequest?.endpoint });
+        saveRequestError({ provider, model, status, apiKey, endpoint: clientRawRequest?.endpoint });
         return unavailableResponse(status, `[${provider}/${model}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman, lastHeaders);
       }
       if (excludeConnectionIds.size === 0) {
         log.warn("AUTH", `No active credentials for provider: ${provider}`);
-        saveRequestError({ provider, model, status: HTTP_STATUS.NOT_FOUND, endpoint: clientRawRequest?.endpoint });
+        saveRequestError({ provider, model, status: HTTP_STATUS.NOT_FOUND, apiKey, endpoint: clientRawRequest?.endpoint });
         return errorResponse(HTTP_STATUS.NOT_FOUND, `No active credentials for provider: ${provider}`);
       }
       log.warn("CHAT", "No more accounts available", { provider });
-      saveRequestError({ provider, model, status: lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, endpoint: clientRawRequest?.endpoint });
+      saveRequestError({ provider, model, status: lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, apiKey, endpoint: clientRawRequest?.endpoint });
       return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable", lastHeaders);
     }
 
@@ -689,6 +689,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
       );
       saveRequestError({
         provider, model, status: result.status,
+        apiKey,
         connectionId: credentials.connectionId,
         endpoint: clientRawRequest?.endpoint,
       });
@@ -728,6 +729,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
 
     saveRequestError({
       provider, model, status: result.status,
+      apiKey,
       connectionId: credentials.connectionId,
       endpoint: clientRawRequest?.endpoint,
     });
