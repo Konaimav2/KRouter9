@@ -44,6 +44,7 @@ async function resolveImageInput(value) {
   if (!trimmed) return null;
   if (/^https?:\/\//i.test(trimmed)) {
     const b64 = await urlToBase64(trimmed);
+    if (!b64) throw new Error("Failed to fetch image input");
     return { bytes: base64ToBytes(b64), b64 };
   }
   const match = /^data:image\/[^;]+;base64,(.+)$/i.exec(trimmed);
