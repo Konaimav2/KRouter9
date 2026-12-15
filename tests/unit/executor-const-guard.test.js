@@ -55,9 +55,11 @@ describe("OpenCode Free endpoint routing", () => {
   it("keeps the free lane on the live fetcher with no stale Responses pin", () => {
     expect(opencode.transport.format).toBeUndefined();
     // The Muse Spark contributor IDs were retired upstream (2026-10-25). Routing still
-    // recognizes the family by pattern (covered below), but nothing is pinned statically,
-    // so the free lane selects from the live catalog only.
-    expect(opencode.models).toEqual([]);
+    // recognizes the family by pattern (covered below), and the only static row is
+    // Union Alpha (Anthropic Messages lane), so the rest of the free lane selects from
+    // the live catalog.
+    expect(opencode.models.map((m) => m.id)).toEqual(["union-alpha"]);
+    expect(opencode.models.find((m) => m.id === "union-alpha")?.targetFormat).toBe("claude");
   });
 
   it("routes Muse Spark to /responses and every other model to /chat/completions", () => {

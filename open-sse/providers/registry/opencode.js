@@ -23,7 +23,10 @@ export default {
   // The two Muse Spark contributor IDs were retired upstream (verified 2026-10-25 against
   // https://opencode.ai/zen/v1/models and /inference/v1/models). This lane is driven by
   // modelsFetcher + passthroughModels, so the live catalog is the selection list.
-  models: [],
+  // Endpoint formats differ per model, so declare non-chat models explicitly.
+  models: [
+    { id: "union-alpha", name: "Union Alpha Free", targetFormat: "claude" },
+  ],
   modelsFetcher: { url: "https://opencode.ai/zen/v1/models", type: "opencode-free" },
   passthroughModels: true,
 };

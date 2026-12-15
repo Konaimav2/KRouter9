@@ -48,7 +48,7 @@ describe("FR-8 retired OpenCode free models", () => {
 
   it("leaves the free lane on the live fetcher instead of a stale static list", () => {
     expect(opencodeFree.passthroughModels).toBe(true);
-    expect(opencodeFree.models).toEqual([]);
+    expect(opencodeFree.models.map((model) => model.id)).toEqual(["union-alpha"]);
     expect(opencodeFree.modelsFetcher).toMatchObject({ type: "opencode-free" });
   });
 
