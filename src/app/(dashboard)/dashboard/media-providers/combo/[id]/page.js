@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable react-hooks/purity */
 
 import Icon from "@/shared/components/Icon";
 import { useParams, notFound, useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ export default function ComboDetailPage() {
         setKeysError("Failed to load API keys");
         setKeyError("Failed to load API keys");
       }
-      if (connsRes.ok) setConnections((await connsRes.json()).connections || []);
+      if (connsRes.ok) setConnections(((await connsRes.json()).connections || []).filter((x) => x.isActive !== false));
       if (!comboRes.ok) {
         setCombo(null);
         setLoadState(comboRes.status === 404 ? "not-found" : "failed");
@@ -189,6 +190,22 @@ export default function ComboDetailPage() {
     const value = model?.value || model;
     if (!value || !providers.includes(value)) return;
     const next = providers.filter((p) => p !== value);
+    setProviders(next);
+    await saveCombo({ models: next });
+  };
+
+  const handleAddModels = async (items) => {
+    const vals = items.map((m) => m?.value || m?.name || m).filter(Boolean);
+    const next = [...new Set([...providers, ...vals])];
+    if (next.length === providers.length) return;
+    setProviders(next);
+    await saveCombo({ models: next });
+  };
+
+  const handleDeselectModels = async (items) => {
+    const vals = new Set(items.map((m) => m?.value || m?.name || m).filter(Boolean));
+    const next = providers.filter((value) => !vals.has(value));
+    if (next.length === providers.length) return;
     setProviders(next);
     await saveCombo({ models: next });
   };
@@ -539,6 +556,8 @@ export default function ComboDetailPage() {
           onClose={() => setShowPicker(false)}
           onSelect={handleAddModel}
           onDeselect={handleDeselectModel}
+          onSelectBatch={handleAddModels}
+          onDeselectBatch={handleDeselectModels}
           activeProviders={connections}
           modelAliases={modelAliases}
           title={`Add ${kindLabel} Model`}

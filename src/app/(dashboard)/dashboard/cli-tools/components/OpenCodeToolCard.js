@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable react-hooks/immutability, react-hooks/set-state-in-effect */
 
 import Icon from "@/shared/components/Icon";
 import { useState, useEffect, useRef } from "react";
@@ -474,6 +475,19 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
             const remaining = selectedModels.filter(m => m !== model.value);
             setSelectedModels(remaining);
             if (activeModel === model.value) {
+              setActiveModel(remaining[0] || "");
+            }
+          }}
+          onSelectBatch={(items) => {
+            const vals = items.map((m) => m?.value || m?.name || m).filter(Boolean);
+            setSelectedModels((prev) => [...new Set([...prev, ...vals])]);
+            if (!activeModel && vals[0]) setActiveModel(vals[0]);
+          }}
+          onDeselectBatch={(items) => {
+            const vals = new Set(items.map((m) => m?.value || m?.name || m).filter(Boolean));
+            const remaining = selectedModels.filter(m => !vals.has(m));
+            setSelectedModels(remaining);
+            if (activeModel && vals.has(activeModel)) {
               setActiveModel(remaining[0] || "");
             }
           }}

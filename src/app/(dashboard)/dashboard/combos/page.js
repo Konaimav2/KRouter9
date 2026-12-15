@@ -91,7 +91,7 @@ export default function CombosPage() {
       // Only LLM combos here - webSearch/webFetch combos belong to media-providers/web
       if (combosRes.ok) setCombos((combosData.combos || []).filter(c => !c.kind || c.kind === "llm"));
       if (providersRes.ok) {
-        setActiveProviders(providersData.connections || []);
+        setActiveProviders((providersData.connections || []).filter((c) => c.isActive !== false));
       }
       setComboStrategies(settingsData.comboStrategies || {});
       const rawAdapter = settingsData.capacityAdapter || {};
@@ -662,7 +662,7 @@ function ComboCard({ combo, getCaps, activeProviders = [], copied, onCopy, onDel
       <span className="sr-only" aria-live="polite">{announcement}</span>
 
       {showJudgeSelect && <ModelSelectModal isOpen={showJudgeSelect} onClose={() => setShowJudgeSelect(false)} onSelect={(model) => { onSetStrategy({ judgeModel: model?.value || "" }); setShowJudgeSelect(false); }} activeProviders={activeProviders} title="Select judge model" addedModelValues={judge ? [judge] : []} closeOnSelect />}
-      {showAddModel && <ModelSelectModal isOpen={showAddModel} onClose={() => setShowAddModel(false)} onSelect={(model) => { if (routeLocked) return; if (model?.value && !draftModels.includes(model.value)) setDraftModels([...draftModels, model.value]); }} onDeselect={(model) => { if (routeLocked) return; setDraftModels(draftModels.filter((value) => value !== model?.value)); }} activeProviders={activeProviders} title={`Add model to ${combo.name}`} addedModelValues={draftModels} includeCombos excludeComboNames={[combo.name]} closeOnSelect={false} />}
+      {showAddModel && <ModelSelectModal isOpen={showAddModel} onClose={() => setShowAddModel(false)} onSelect={(model) => { if (routeLocked) return; if (model?.value && !draftModels.includes(model.value)) setDraftModels([...draftModels, model.value]); }} onDeselect={(model) => { if (routeLocked) return; setDraftModels(draftModels.filter((value) => value !== model?.value)); }} onSelectBatch={(items) => { if (routeLocked) return; const vals = items.map((m) => m?.value || m?.name || m).filter(Boolean); setDraftModels((prev) => [...new Set([...prev, ...vals])]); }} onDeselectBatch={(items) => { if (routeLocked) return; const vals = new Set(items.map((m) => m?.value || m?.name || m).filter(Boolean)); setDraftModels((prev) => prev.filter((value) => !vals.has(value))); }} activeProviders={activeProviders} title={`Add model to ${combo.name}`} addedModelValues={draftModels} includeCombos excludeComboNames={[combo.name]} closeOnSelect={false} />}
     </article>
   );
 }
@@ -740,7 +740,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
         <button type="button" disabled={!enabled} onClick={() => setShowModelSelect(true)} className="flex min-h-12 w-full items-center justify-center gap-2 border border-dashed border-[var(--color-primary-border)] font-medium text-[var(--color-primary)] disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)]"><Icon name="add" size={17} />Add fallback model</button>
       </div>}
       <span className="sr-only" aria-live="polite">{announcement}</span>
-      {showModelSelect && <ModelSelectModal isOpen={showModelSelect} onClose={() => setShowModelSelect(false)} onSelect={handleAdd} onDeselect={(model) => { const next = models.filter((value) => value !== model?.value); patch({ models: next.length === 0 ? [DEFAULT_FALLBACK_MODEL] : next }); }} activeProviders={activeProviders} title={`Add ${cap.label} model`} addedModelValues={models} capFilter={cap.key} includeCombos closeOnSelect={false} />}
+      {showModelSelect && <ModelSelectModal isOpen={showModelSelect} onClose={() => setShowModelSelect(false)} onSelect={handleAdd} onDeselect={(model) => { const next = models.filter((value) => value !== model?.value); patch({ models: next.length === 0 ? [DEFAULT_FALLBACK_MODEL] : next }); }} onSelectBatch={(items) => { const vals = items.map((m) => m?.value || m?.name || m).filter(Boolean); const next = [...new Set([...models, ...vals])]; patch({ models: next.length === 0 ? [DEFAULT_FALLBACK_MODEL] : next }); }} onDeselectBatch={(items) => { const vals = new Set(items.map((m) => m?.value || m?.name || m).filter(Boolean)); const next = models.filter((value) => !vals.has(value)); patch({ models: next.length === 0 ? [DEFAULT_FALLBACK_MODEL] : next }); }} activeProviders={activeProviders} title={`Add ${cap.label} model`} addedModelValues={models} capFilter={cap.key} includeCombos closeOnSelect={false} />}
     </article>
   );
 }
