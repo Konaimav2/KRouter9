@@ -179,10 +179,12 @@ export function createSSEStream(options = {}) {
 
   // Responses API clients (Codex, sub2api /v1/responses): usage lives on
   // response.completed → response.usage. Same buffer/estimate policy as chat usage.
+  const isRealUsage = (u) => hasValidUsage(u) && u?.estimated !== true;
+
   const applyResponsesCompletedUsage = (item) => {
     const completedResponse = item?.event === "response.completed" ? item.data?.response : null;
     if (!completedResponse || typeof completedResponse !== "object") return;
-    if (state.usage) {
+    if (isRealUsage(state.usage)) {
       completedResponse.usage = toResponsesUsage(addBufferToUsage(state.usage)) ?? completedResponse.usage;
     } else if (!completedResponse.usage && totalContentLength > 0) {
       const estimated = estimateUsage(body, totalContentLength, FORMATS.OPENAI);
@@ -372,14 +374,19 @@ export function createSSEStream(options = {}) {
 
               const isFinishChunk = parsed.choices?.[0]?.finish_reason
                 || parsed.choices?.[0]?.delta?.finish_reason;
-              if (isFinishChunk && !hasValidUsage(parsed.usage)) {
+              if (isFinishChunk && isRealUsage(usage)) {
+                const buffered = addBufferToUsage(usage);
+                parsed.usage = filterUsageForFormat(buffered, FORMATS.OPENAI);
+                output = `data: ${JSON.stringify(parsed)}\n`;
+                injectedUsage = true;
+              } else if (isFinishChunk && !hasValidUsage(parsed.usage)) {
                 const estimated = estimateUsage(body, totalContentLength, FORMATS.OPENAI);
                 parsed.usage = filterUsageForFormat(estimated, FORMATS.OPENAI);
                 output = `data: ${JSON.stringify(parsed)}\n`;
                 usage = estimated;
                 injectedUsage = true;
               } else if (isFinishChunk && usage) {
-                const buffered = addBufferToUsage(usage);
+                const buffered = usage?.estimated === true ? usage : addBufferToUsage(usage);
                 parsed.usage = filterUsageForFormat(buffered, FORMATS.OPENAI);
                 output = `data: ${JSON.stringify(parsed)}\n`;
                 injectedUsage = true;
@@ -551,15 +558,19 @@ export function createSSEStream(options = {}) {
               continue; // Skip this empty chunk
             }
 
-            // Inject estimated usage if finish chunk has no valid usage
+            // Inject estimated usage if finish chunk has no valid usage. Real usage
+            // always wins: never replace it with an estimate or double-buffer one.
             const isFinishChunk = item.type === "message_delta" || item.choices?.[0]?.finish_reason;
-            if (state.finishReason && isFinishChunk && !hasValidUsage(item.usage) && totalContentLength > 0) {
+            if (state.finishReason && isFinishChunk && isRealUsage(state.usage)) {
+              // Add buffer and filter usage for client (but keep original in state.usage for logging)
+              const buffered = addBufferToUsage(state.usage);
+              item.usage = filterUsageForFormat(buffered, sourceFormat);
+            } else if (state.finishReason && isFinishChunk && !hasValidUsage(item.usage) && totalContentLength > 0) {
               const estimated = estimateUsage(body, totalContentLength, sourceFormat);
               item.usage = filterUsageForFormat(estimated, sourceFormat); // Filter + already has buffer
               state.usage = estimated;
             } else if (state.finishReason && isFinishChunk && state.usage) {
-              // Add buffer and filter usage for client (but keep original in state.usage for logging)
-              const buffered = addBufferToUsage(state.usage);
+              const buffered = state.usage?.estimated === true ? state.usage : addBufferToUsage(state.usage);
               item.usage = filterUsageForFormat(buffered, sourceFormat);
             }
 

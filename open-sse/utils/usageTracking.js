@@ -323,6 +323,12 @@ export function extractUsage(chunk) {
 export function mergeUsage(prev, next) {
   if (!prev) return next || null;
   if (!next) return prev;
+  // Estimated placeholders (injected for client compatibility) never override
+  // real upstream usage. Once real usage arrives it replaces the estimate
+  // outright instead of max-merging — the estimate carries BUFFER_TOKENS and
+  // would otherwise win nearly every comparison.
+  if (prev.estimated === true && next.estimated !== true) return { ...next };
+  if (next.estimated === true && prev.estimated !== true) return prev;
   const merged = { ...prev };
   for (const [k, v] of Object.entries(next)) {
     // typeof NaN === "number" — guard with Number.isFinite so one malformed
