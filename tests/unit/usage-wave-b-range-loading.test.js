@@ -20,17 +20,17 @@ describe("F23 custom range URL state", () => {
   it("invalid deep-linked range shows recovery, does not mount fetching surface", () => { const tree = page("startDate=2026-09-01").render(); expect(nodes(tree, named("UsageDashboard"))).toHaveLength(0); expect(renderToStaticMarkup(tree)).toContain('role="alert"'); });
 });
 describe("F21 region loading and F23 requests", () => {
-  it("chart keeps stale trend/table with inline refresh feedback", () => { const h = hooks([[{ label: "old", tokens: 45, cost: 2 }], true]); const fn = compile("components/UsageChart.js", { react: h.react, "prop-types": propTypes, recharts: chartMocks }).default; const html = renderToStaticMarkup(h.render(fn, { period: "7d" })); expect(html).toContain("old"); expect(html).toContain("Refreshing"); expect(html).not.toContain("Loading usage trend"); });
+  it("chart keeps stale trend/table with inline refresh feedback", () => { const h = hooks([[{ label: "old", tokens: 45, cost: 2 }], true]); const fn = compile("components/UsageChart.js", { react: h.react, "prop-types": propTypes, recharts: chartMocks, "./tokenDisplay": { fmtCompactTokens: (n) => String(n ?? 0) } }).default; const html = renderToStaticMarkup(h.render(fn, { period: "7d" })); expect(html).toContain("old"); expect(html).toContain("Refreshing"); expect(html).not.toContain("Loading usage trend"); });
   it("keys keep stale selected metrics with inline feedback", () => { const h = hooks([[{ keyName: "Build", requests: 3, series: [] }], "Build", "", "provider", true, "", false]); const fn = compile("components/PerKeyUsageSection.js", { react: h.react, "./usageMeta.js": { aggregatePerKey: (v) => v } }).default; const html = renderToStaticMarkup(h.render(fn, { period: "7d" })); expect(html).toContain("Build"); expect(html).toContain("Refreshing"); expect(html).not.toContain("Loading API-key usage"); });
   it("initial keys skeleton retains region heading", () => { const h = hooks(); const fn = compile("components/PerKeyUsageSection.js", { react: h.react, "./usageMeta.js": { aggregatePerKey: (v) => v } }).default; expect(renderToStaticMarkup(h.render(fn, { period: "7d" }))).toMatch(/<h2[^>]*>Keys<\/h2>/); });
   it("empty keys after failed load show error/retry rather than no-keys success", () => { const h = hooks([[], "", "", "provider", false, "failed", false]); const fn = compile("components/PerKeyUsageSection.js", { react: h.react, "./usageMeta.js": { aggregatePerKey: (v) => v } }).default; const html = renderToStaticMarkup(h.render(fn, { period: "7d" })); expect(html).toContain("Retry"); expect(html).toContain('role="alert"'); expect(html).not.toContain("No API keys"); });
-  it.each(["chart", "keys"])("%s fetch encodes shared custom scope", async (kind) => { const h = hooks(); const fn = kind === "chart" ? compile("components/UsageChart.js", { react: h.react, "prop-types": propTypes, recharts: chartMocks }).default : compile("components/PerKeyUsageSection.js", { react: h.react, "./usageMeta.js": { aggregatePerKey: () => [] } }).default; const query = new URLSearchParams({ period: "7d", startDate: "2026-09-01T00:00:00.000Z", endDate: "2026-09-02T00:00:00.000Z" }).toString(); vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => kind === "chart" ? [] : { byApiKey: {} } }))); h.render(fn, { period: "7d", scopeQuery: query }); h.effects[0](); await Promise.resolve(); await Promise.resolve(); expect(fetch.mock.calls[0][0]).toBe(`/api/usage/${kind === "chart" ? "chart" : "stats"}?${query}`); });
+  it.each(["chart", "keys"])("%s fetch encodes shared custom scope", async (kind) => { const h = hooks(); const fn = kind === "chart" ? compile("components/UsageChart.js", { react: h.react, "prop-types": propTypes, recharts: chartMocks, "./tokenDisplay": { fmtCompactTokens: (n) => String(n ?? 0) } }).default : compile("components/PerKeyUsageSection.js", { react: h.react, "./usageMeta.js": { aggregatePerKey: () => [] } }).default; const query = new URLSearchParams({ period: "7d", startDate: "2026-09-01T00:00:00.000Z", endDate: "2026-09-02T00:00:00.000Z" }).toString(); vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => kind === "chart" ? [] : { byApiKey: {} } }))); h.render(fn, { period: "7d", scopeQuery: query }); h.effects[0](); await Promise.resolve(); await Promise.resolve(); expect(fetch.mock.calls[0][0]).toBe(`/api/usage/${kind === "chart" ? "chart" : "stats"}?${query}`); });
 });
 
 describe("scope race protection", () => {
   it("chart ignores a late old-scope response", async () => {
     const h = hooks();
-    const fn = compile("components/UsageChart.js", { react: h.react, "prop-types": propTypes, recharts: chartMocks }).default;
+    const fn = compile("components/UsageChart.js", { react: h.react, "prop-types": propTypes, recharts: chartMocks, "./tokenDisplay": { fmtCompactTokens: (n) => String(n ?? 0) } }).default;
     const completions = [];
     vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => completions.push(resolve))));
     h.render(fn, { period: "7d" }); h.effects[0]();
@@ -43,7 +43,7 @@ describe("scope race protection", () => {
   });
   it("chart and keys keep completed empty regions when refreshing", () => {
     const chartH = hooks([[], true, "", true]);
-    const chart = compile("components/UsageChart.js", { react: chartH.react, "prop-types": propTypes, recharts: chartMocks }).default;
+    const chart = compile("components/UsageChart.js", { react: chartH.react, "prop-types": propTypes, recharts: chartMocks, "./tokenDisplay": { fmtCompactTokens: (n) => String(n ?? 0) } }).default;
     const chartHtml = renderToStaticMarkup(chartH.render(chart, { period: "7d" }));
     expect(chartHtml).toContain("Refreshing"); expect(chartHtml).not.toContain("Loading usage trend");
     const keyH = hooks([[], "", "", "provider", true, "", false, true]);

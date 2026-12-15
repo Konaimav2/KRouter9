@@ -74,8 +74,8 @@ describe("connection lock reason is always informative", () => {
   it("keeps a real upstream message and bounds it", async () => {
     const long = "x".repeat(300);
     await markAccountUnavailable("conn-1", 500, long, "codex", "gpt-6.1-sol");
-    expect(writtenReason()).toHaveLength(100);
-    expect(writtenReason()).toBe("x".repeat(100));
+    expect(writtenReason()).toHaveLength(200);
+    expect(writtenReason()).toBe("x".repeat(200));
   });
 
   it("holds an entitlement error for a day instead of five minutes", async () => {

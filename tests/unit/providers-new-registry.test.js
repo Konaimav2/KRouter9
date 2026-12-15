@@ -56,7 +56,7 @@ describe("new providers registry wiring (agentrouter/bai-api/tokenharbor)", () =
     }
   });
 
-  it("keeps index length consistent (123 baseline + nous/opencode-zen/bedrock/bedrock-xai = 127)", () => {
-    expect(REGISTRY.length).toBe(127);
+  it("keeps index length consistent (127 at 3.3.0 + 11 W12 provider entries = 138)", () => {
+    expect(REGISTRY.length).toBe(138);
   });
 });

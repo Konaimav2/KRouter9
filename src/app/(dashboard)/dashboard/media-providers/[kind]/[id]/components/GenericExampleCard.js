@@ -516,6 +516,7 @@ export function GenericExampleCard({ providerId, kind }) {
               <label className="inline-flex items-center gap-2 text-sm text-text-main">
                 <input
                   type="checkbox"
+                  aria-label={f.label}
                   checked={extraValues[f.key] === true}
                   onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.checked }))}
                   className="size-4 accent-primary"

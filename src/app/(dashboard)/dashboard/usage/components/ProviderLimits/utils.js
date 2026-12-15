@@ -737,7 +737,7 @@ export function parseQuotaData(provider, data) {
       case "minimax-code":
       case "minimax-code-global":
         // Service already returns dashboard-shaped rows: a credits balance
-        // (isCreditBalance → 💰 with the amount as total) plus M Plan rate
+        // (isCreditBalance -> credit balance with the amount as total) plus M Plan rate
         // windows as 0-100 percent rows. Pass through, preserving extras.
         if (data.quotas) {
           Object.entries(data.quotas).forEach(([name, quota]) => {
