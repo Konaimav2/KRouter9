@@ -620,7 +620,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
     const errMsg = formatProviderError(new Error(message), provider, model, statusCode);
     if (log?.errorLine) {
-      const urlStr = providerUrl ? `\n    URL: ${providerUrl}` : "";
+      const urlStr = providerUrl ? `\n    URL: ${maskUrlSecrets(providerUrl)}` : "";
       log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
     }
     // Log the upstream status/headers so 403/504/5xx errors survive as explicit records.
@@ -635,7 +635,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       sourceFormat: sourceFormat || null,
       targetFormat: targetFormat || null,
       statusCode,
-      url: providerUrl || null,
+      url: providerUrl ? maskUrlSecrets(providerUrl) : null,
     });
     return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
   }

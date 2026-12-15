@@ -1,3 +1,5 @@
+import { maskUrlSecrets } from "./networkError.js";
+
 // Check if running in Node.js environment (has fs module)
 const isNode = typeof process !== "undefined" && process.versions?.node && typeof window === "undefined";
 
@@ -316,7 +318,8 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
     logTargetRequest(url, headers, body) {
       writeJsonFile(sessionPath, "4_req_target.json", {
         timestamp: new Date().toISOString(),
-        url,
+        // URL credentials (Vertex ?key=, userinfo/query) must never hit disk.
+        url: maskUrlSecrets(url),
         headers: maskSensitiveHeaders(headers),
         body
       });
@@ -384,7 +387,7 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
         lastChunk: null,
         error: error?.message || String(error),
         stack: (error?.stack || "").slice(0, 800),
-        url: extra.url || null,
+        url: maskUrlSecrets(extra.url || null),
         code: extra.code || null,
         urlIndex: extra.urlIndex ?? null,
       });
@@ -440,7 +443,7 @@ export function logError(provider, { error, url, model, requestBody }) {
       type: "error",
       provider,
       model,
-      url,
+      url: maskUrlSecrets(url),
       error: error?.message || String(error),
       stack: error?.stack,
       requestBody
