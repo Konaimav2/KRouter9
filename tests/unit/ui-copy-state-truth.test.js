@@ -94,6 +94,10 @@ describe("CLI Tools copy tells the truth about setup and catalog state", () => {
     expect(page).not.toContain("Installed clients");
   });
 
+  it("uses the standard page heading scale for Client setup", () => {
+    expect(page).toMatch(/<h1 className="[^"]*\btext-xl\b[^"]*">Client setup<\/h1>/);
+  });
+
   it("keeps the default no-detector/no-snippet state honest with a guide next step and disabled Copy", () => {
     expect(wizard).toContain("Not scanned: no local detector");
     expect(wizard).toContain("No scanner registered for this client.");

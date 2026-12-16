@@ -122,7 +122,7 @@ function UsageContent() {
 
   return (
     <div className="flex min-w-0 flex-col gap-[var(--space-6)] px-1 sm:px-0">
-      <header className="flex flex-wrap items-center justify-between gap-[var(--space-3)]"><div><h1 className="text-[length:var(--text-xl)] font-semibold">Usage</h1><p className="text-sm text-[var(--color-text-muted)]">Live updates</p></div></header>
+      <header className="flex flex-wrap items-center justify-between gap-[var(--space-3)]"><div><h1 className="text-xl font-semibold">Usage</h1><p className="text-sm text-[var(--color-text-muted)]">Live updates</p></div></header>
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <SegmentedControl
           options={[

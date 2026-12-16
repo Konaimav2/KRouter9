@@ -63,6 +63,13 @@ describe("P0 typography scale", () => {
     expect(output).not.toMatch(/--text-sm:\s*[^;]*\/[^;]*;/);
   });
 
+  it("uses the text-xl utility instead of arbitrary --text-xl font-size on page headings", () => {
+    const offenders = SRC_FILES
+      .filter((file) => readFileSync(file, "utf8").includes("text-[length:var(--text-xl)]"))
+      .map((file) => file.slice(ROOT.length));
+    expect(offenders).toEqual([]);
+  });
+
   it("keeps the 11px micro floor across UI source", () => {
     const offenders = [];
     for (const file of SRC_FILES) {
