@@ -97,6 +97,14 @@ describe("Usage mobile containment", () => {
     expect(html).not.toContain("\u2014");
   });
 
+  it("Recent requests table fits the Route activity panel without clipping Time", () => {
+    const src = read("src/app/(dashboard)/dashboard/usage/components/UsageDashboard.js");
+    expect(src).toContain("w-full min-w-[320px] table-fixed border-collapse");
+    expect(src).not.toContain("min-w-[430px]");
+    expect(src).toMatch(/<colgroup>[\s\S]*?<\/colgroup>/);
+    expect(src).toMatch(/px-2 py-2 text-right">Time<\/th>/);
+  });
+
   it("UsageDashboard source has no em dash and keeps layout width constrained", () => {
     const src = read("src/app/(dashboard)/dashboard/usage/components/UsageDashboard.js");
     expect(src).not.toContain("\u2014");

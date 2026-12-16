@@ -97,17 +97,25 @@ function RecentRequests({ requests = [] }) {
         <div className="grid h-[260px] place-items-center px-6 text-center text-sm text-[var(--color-text-muted)]">No data yet. Send a request through <code>/v1</code>.</div>
       ) : (
         <div className="max-h-[430px] w-full max-w-full overflow-auto custom-scrollbar" tabIndex={0} role="region" aria-label="Recent requests table">
-          <table className="w-full min-w-[430px] border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-[var(--table-header-bg)] text-[var(--color-text-muted)]"><tr><th className="sticky left-0 z-20 bg-[var(--table-header-bg)] px-3 py-2 text-left">Status</th><th className="px-3 py-2 text-left">Model / provider</th><th className="px-3 py-2 text-left">Key</th><th className="px-3 py-2 text-left">Error</th><th className="px-3 py-2 text-right">In / out</th><th className="px-3 py-2 text-right">Time</th></tr></thead>
+          <table className="w-full min-w-[320px] table-fixed border-collapse text-xs">
+            <colgroup>
+              <col className="w-[15%]" />
+              <col className="w-[22%]" />
+              <col className="w-[13%]" />
+              <col className="w-[14%]" />
+              <col className="w-[21%]" />
+              <col className="w-[15%]" />
+            </colgroup>
+            <thead className="sticky top-0 z-10 bg-[var(--table-header-bg)] text-[var(--color-text-muted)]"><tr><th className="sticky left-0 z-20 bg-[var(--table-header-bg)] px-3 py-2 text-left">Status</th><th className="px-2 py-2 text-left">Model / provider</th><th className="px-2 py-2 text-left">Key</th><th className="px-2 py-2 text-left">Error</th><th className="px-2 py-2 text-right">In / out</th><th className="px-2 py-2 text-right">Time</th></tr></thead>
             <tbody>{requests.map((request, index) => {
               const status = statusInfo(request);
               return <tr key={`${request.timestamp}-${index}`} className="group border-t border-[var(--ledger-rule)] hover:bg-[var(--table-row-hover)]">
-                <td className={`sticky left-0 z-[1] bg-[var(--ledger-bg)] px-3 py-2 font-medium group-hover:bg-[var(--table-row-hover)] ${status.success ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}`}><span className="inline-flex items-center gap-1.5">{status.success ? <CircleCheck aria-hidden="true" size={14} /> : <CircleX aria-hidden="true" size={14} />} {status.text}</span></td>
-                <td className="max-w-[180px] px-3 py-2"><span className="font-mono tabular-nums block truncate text-[var(--color-text)]">{request.model}</span><span className="block truncate text-[var(--color-text-muted)]">{request.provider || "Unknown provider"}</span></td>
-                <td className="max-w-[140px] px-3 py-2 font-mono text-[var(--color-text-muted)]">{request.keyName || request.apiKeyMasked || "-"}</td>
-                <td className="max-w-[180px] truncate px-3 py-2 text-[var(--color-danger)]">{request.errorExcerpt || request.error || "-"}</td>
-                <td className="font-mono tabular-nums px-3 py-2 text-right"><span className="text-[var(--color-success)]">← {fmt(request.promptTokens)}</span> / <span className="text-[var(--color-danger)]">{fmt(request.completionTokens)} →</span></td>
-                <td className="px-3 py-2 text-right text-[var(--color-text-muted)]"><TimeAgo timestamp={request.timestamp} /></td>
+                <td className={`sticky left-0 z-[1] bg-[var(--ledger-bg)] px-3 py-2 font-medium group-hover:bg-[var(--table-row-hover)] ${status.success ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}`}><span className="inline-flex max-w-full items-center gap-1.5 truncate">{status.success ? <CircleCheck aria-hidden="true" size={14} className="shrink-0" /> : <CircleX aria-hidden="true" size={14} className="shrink-0" />} {status.text}</span></td>
+                <td className="truncate px-2 py-2"><span className="font-mono tabular-nums block truncate text-[var(--color-text)]">{request.model}</span><span className="block truncate text-[var(--color-text-muted)]">{request.provider || "Unknown provider"}</span></td>
+                <td className="truncate px-2 py-2 font-mono text-[var(--color-text-muted)]">{request.keyName || request.apiKeyMasked || "-"}</td>
+                <td className="truncate px-2 py-2 text-[var(--color-danger)]">{request.errorExcerpt || request.error || "-"}</td>
+                <td className="truncate px-2 py-2 text-right font-mono tabular-nums"><span className="text-[var(--color-success)]">← {fmt(request.promptTokens)}</span> / <span className="text-[var(--color-danger)]">{fmt(request.completionTokens)} →</span></td>
+                <td className="truncate px-2 py-2 text-right text-[var(--color-text-muted)]"><TimeAgo timestamp={request.timestamp} /></td>
               </tr>;
             })}</tbody>
           </table>
