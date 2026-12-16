@@ -141,7 +141,7 @@ export async function POST(request) {
       model: modelId,
     };
 
-    const header = "# CodeWhale config — managed by KRouter9\n\n";
+    const header = "# CodeWhale config - managed by KRouter9\n\n";
     const content = header + stringifyTOML(existing);
 
     await writeConfigFile(configPath, content, "utf-8");

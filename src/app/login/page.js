@@ -73,7 +73,7 @@ export default function LoginPage() {
         if (data.resetHint) setResetHint(data.resetHint);
         if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
       }
-    } catch { setError("Network error — try again."); }
+    } catch { setError("Network error. Try again."); }
     finally { setLoading(false); }
   };
 
@@ -83,7 +83,7 @@ export default function LoginPage() {
       const response = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: password, newPassword }) });
       if (response.ok) window.location.assign("/dashboard");
       else { const data = await response.json(); setError(data.error || "Failed to set password"); }
-    } catch { setError("Network error — try again."); }
+    } catch { setError("Network error. Try again."); }
     finally { setLoading(false); }
   };
 
@@ -94,7 +94,7 @@ export default function LoginPage() {
   const ssoAvailable = samlAvailable || oidcAvailable;
   const passwordAvailable = authMode === "password" || authMode === "both" || !ssoAvailable;
 
-  const networkError = error === "Network error — try again.";
+  const networkError = error === "Network error. Try again.";
   const accessState = hasPassword === null
     ? { shape: "hollow", label: "Checking access", tone: "neutral" }
     : error
@@ -206,7 +206,7 @@ export default function LoginPage() {
                         {hasPassword === false ? (
                           <div className="flex gap-3 border-y border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-3 py-3 text-sm font-medium text-[var(--color-danger)]">
                             <Icon name="error" className="shrink-0" />
-                            <span>Default password in use — set a real password in Settings before exposing this dashboard.</span>
+                            <span>Default password in use. Set a real password in Settings before exposing this dashboard.</span>
                           </div>
                         ) : null}
                       </form>

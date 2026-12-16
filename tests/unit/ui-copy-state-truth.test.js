@@ -46,6 +46,7 @@ describe("R-02 copy: no em dash in user-facing UI strings", () => {
   it("has zero U+2014 characters in string literals, template text, or JSX text", () => {
     const files = [
       ...walk(DASH),
+      ...walk("src/app").filter((file) => !file.startsWith(DASH)),
       ...walk("src/shared/components"),
       "src/shared/constants/cliTools.js",
       "src/shared/constants/skills.js",

@@ -29,7 +29,7 @@ export async function POST() {
         return NextResponse.json({ success: true, alreadyRunning: true, managedPid: getManagedPid() });
       }
       if (!status.python && !status.installed) {
-        return NextResponse.json({ error: "Headroom CLI not installed — run `pip install \"headroom-ai[proxy]\"` first", code: "NOT_INSTALLED" }, { status: 400 });
+        return NextResponse.json({ error: "Headroom CLI not installed: run `pip install \"headroom-ai[proxy]\"` first", code: "NOT_INSTALLED" }, { status: 400 });
       }
     }
   } catch {
