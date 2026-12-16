@@ -451,8 +451,16 @@ label:has(> input[type="checkbox"]),label:has(> input[type="radio"]) { min-heigh
 pre[tabindex]:focus-visible,[role="region"][tabindex]:focus-visible { box-shadow:inset var(--focus-ring); }
 
 /* React Flow zoom controls: keep the 44px touch minimum (the library default
-   is 26x26) while the 12px icons stay the same visual size. */
-.react-flow-controls-custom .react-flow__controls-button { width:var(--touch-min); height:var(--touch-min); min-width:var(--touch-min); min-height:var(--touch-min); }
+   is 26x26) while the 12px icons stay the same visual size. The library ships
+   light-only button colors, so theme every state from the semantic tokens. */
+.react-flow-controls-custom { overflow:hidden; border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-surface-raised); box-shadow:var(--shadow-soft); }
+.react-flow-controls-custom .react-flow__controls-button { width:var(--touch-min); height:var(--touch-min); min-width:var(--touch-min); min-height:var(--touch-min); background:var(--color-surface-raised); border-bottom:1px solid var(--color-border); color:var(--color-text-main); fill:var(--color-text-main); }
+.react-flow-controls-custom .react-flow__controls-button svg { fill:var(--color-text-muted); }
+.react-flow-controls-custom .react-flow__controls-button:hover { background:var(--color-surface-hover); color:var(--color-text); }
+.react-flow-controls-custom .react-flow__controls-button:hover svg { fill:var(--color-text); }
+.react-flow-controls-custom .react-flow__controls-button:focus-visible { position:relative; z-index:1; box-shadow:var(--focus-ring); }
+.react-flow-controls-custom .react-flow__controls-button:disabled { background:var(--color-surface-raised); color:var(--color-text-disabled); }
+.react-flow-controls-custom .react-flow__controls-button:disabled svg { fill:var(--color-text-disabled); }
 
 /* Wave F3: hit-target grows a compact control's pointer area to 44x44
    (--touch-min) with a centred ::after box; the visual keeps its size. An

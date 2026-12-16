@@ -14,6 +14,12 @@ describe("touch targets", () => {
     const rule = css.match(/\.react-flow-controls-custom \.react-flow__controls-button\s*\{([^}]*)\}/)?.[1] || "";
     expect(rule).toMatch(/width:var\(--touch-min\)/);
     expect(rule).toMatch(/height:var\(--touch-min\)/);
+    expect(rule).toMatch(/background:var\(--color-surface-raised\)/);
+    expect(rule).toMatch(/border-bottom:1px solid var\(--color-border\)/);
+    expect(rule).toMatch(/color:var\(--color-text-main\)/);
+    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button svg\s*\{[^}]*fill:var\(--color-text-muted\)/);
+    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button:hover\s*\{[^}]*background:var\(--color-surface-hover\)/);
+    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button:focus-visible\s*\{[^}]*box-shadow:var\(--focus-ring\)/);
   });
 
   it("Antigravity Custom Headers and Add Model expand hit areas", () => {
