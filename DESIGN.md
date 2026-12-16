@@ -284,7 +284,7 @@ These are required release flows, not claims of shipped capability. The supplied
 
 ## 9. Per-surface layout specs
 
-The following are 3.3.0 requirements, not claims that the audited UI already meets them.
+The following are 3.4.0 requirements, not claims that the audited UI already meets them.
 
 ### 9.1 CLI Tools — One-Click Setup
 
@@ -388,7 +388,7 @@ The following are 3.3.0 requirements, not claims that the audited UI already mee
 
 ## 10. Component library
 
-Contracts below are 3.3.0 requirements using shipped Switchboard Ledger tokens, not claims of audited compliance. Unspecified treatments remain Open Questions.
+Contracts below are 3.4.0 requirements using shipped Switchboard Ledger tokens, not claims of audited compliance. Unspecified treatments remain Open Questions.
 
 | Component | Variants / dimensions | Required states and contract |
 |---|---|---|
@@ -500,11 +500,11 @@ Ratios use the supplied solid foreground and background colors; they do not esta
 | Feedback | Make pending, success, and error feedback available to assistive technology without requiring color perception or moving focus unnecessarily. |
 | Status / data | Preserve explicit state labels and table relationships, including stacked presentations. Color and wash reinforce meaning, never replace it. |
 | Targets | Enforce the `2.75rem` touch minimum. Audited quota and Translator controls below that floor require correction. |
-| Reduced motion — shipped | Globally enforced in `src/app/globals.css:169`, `src/app/globals.css:287`, and `src/app/globals.css:367`: animations and transitions are disabled with `!important`; scroll behavior becomes `auto` with `!important`. |
+| Reduced motion — shipped | Globally enforced in `src/app/globals.css:192`, `src/app/globals.css:320`, and `src/app/globals.css:400`: animations and transitions are disabled with `!important`; scroll behavior becomes `auto` with `!important`. |
 | Reduced motion — verification | Per-surface behavior under suppression remains unverified; confirm state changes and operation feedback remain perceivable without transitions or animation. |
 | Audit boundary | Findings are source-derived. Rendered behavior, rendered contrast, keyboard/focus behavior, assistive-technology output, and per-surface responsive coverage remain unverified. |
 
-## 14. Out of Scope for 3.3.0
+## 14. Out of Scope for 3.4.0
 
 | Exclusion | Boundary |
 |---|---|
@@ -513,7 +513,7 @@ Ratios use the supplied solid foreground and background colors; they do not esta
 | First-run onboarding wizard | Not scheduled; distinct from the in-scope CLI Tools setup wizard. |
 | Virtualized lists | Virtualized 50+ row lists are not scheduled. |
 | Fork feature backlog | `docs/FEATURES.md` items from forks are not scheduled. |
-| CLI version change | `cli/` stays `1.0.0`; the application release moves to `3.3.0` at release time. |
+| Release versions | `cli/` ships at `1.1.0` (`cli/package.json`); the application ships at `3.4.0` (`package.json`). |
 | Combo schema migration | No display-label migration or schema change; member rename retains the existing string-array representation. |
 
 ## 15. Open Questions
