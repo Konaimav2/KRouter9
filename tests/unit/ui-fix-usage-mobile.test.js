@@ -97,11 +97,19 @@ describe("Usage mobile containment", () => {
     expect(html).not.toContain("\u2014");
   });
 
-  it("Recent requests table fits the Route activity panel without clipping Time", () => {
+  it("Recent requests table fits the Route activity panel without clipping Time or In / out", () => {
     const src = read("src/app/(dashboard)/dashboard/usage/components/UsageDashboard.js");
-    expect(src).toContain("w-full min-w-[320px] table-fixed border-collapse");
+    expect(src).toContain("w-full min-w-[400px] table-fixed border-collapse");
+    expect(src).not.toContain("min-w-[320px]");
     expect(src).not.toContain("min-w-[430px]");
-    expect(src).toMatch(/<colgroup>[\s\S]*?<\/colgroup>/);
+    const colgroup = src.match(/<colgroup>[\s\S]*?<\/colgroup>/)?.[0] || "";
+    const widths = [...colgroup.matchAll(/w-\[(\d+)%\]/g)].map((match) => Number(match[1]));
+    expect(widths).toHaveLength(6);
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBe(100);
+    expect(widths[4]).toBeGreaterThanOrEqual(27);
+    expect(widths[5]).toBeGreaterThanOrEqual(15);
+    const tableWidth = Number(src.match(/min-w-\[(\d+)px\] table-fixed/)?.[1]);
+    expect(widths[4] / 100 * tableWidth).toBeGreaterThanOrEqual(110);
     expect(src).toMatch(/px-2 py-2 text-right">Time<\/th>/);
   });
 

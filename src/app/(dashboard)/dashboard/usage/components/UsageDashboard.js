@@ -97,14 +97,14 @@ function RecentRequests({ requests = [] }) {
         <div className="grid h-[260px] place-items-center px-6 text-center text-sm text-[var(--color-text-muted)]">No data yet. Send a request through <code>/v1</code>.</div>
       ) : (
         <div className="max-h-[430px] w-full max-w-full overflow-auto custom-scrollbar" tabIndex={0} role="region" aria-label="Recent requests table">
-          <table className="w-full min-w-[320px] table-fixed border-collapse text-xs">
+          <table className="w-full min-w-[400px] table-fixed border-collapse text-xs">
             <colgroup>
               <col className="w-[15%]" />
-              <col className="w-[22%]" />
-              <col className="w-[13%]" />
-              <col className="w-[14%]" />
-              <col className="w-[21%]" />
-              <col className="w-[15%]" />
+              <col className="w-[18%]" />
+              <col className="w-[10%]" />
+              <col className="w-[12%]" />
+              <col className="w-[28%]" />
+              <col className="w-[17%]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-[var(--table-header-bg)] text-[var(--color-text-muted)]"><tr><th className="sticky left-0 z-20 bg-[var(--table-header-bg)] px-3 py-2 text-left">Status</th><th className="px-2 py-2 text-left">Model / provider</th><th className="px-2 py-2 text-left">Key</th><th className="px-2 py-2 text-left">Error</th><th className="px-2 py-2 text-right">In / out</th><th className="px-2 py-2 text-right">Time</th></tr></thead>
             <tbody>{requests.map((request, index) => {
