@@ -376,7 +376,7 @@ function HeaderSearch() {
   if (!visible) return null;
 
   return (
-    <div className="relative hidden w-[180px] sm:block lg:w-[260px]">
+    <div className="relative hidden w-[160px] sm:block lg:w-[200px]">
       <Icon name="search" className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none" />
       <input
         type="text"
@@ -385,7 +385,7 @@ function HeaderSearch() {
         onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
         placeholder={placeholder}
         aria-label={placeholder || "Search this page"}
-        className="h-11 w-full rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-8 text-sm focus:border-[var(--input-border-focus)] focus:outline-none"
+        className={`h-11 w-full rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 text-sm focus:border-[var(--input-border-focus)] focus:outline-none ${query ? "pr-8" : "pr-2"}`}
       />
       {query && (
         <button

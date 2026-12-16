@@ -94,7 +94,7 @@ export default function ProvidersPage() {
   const unregisterSearch = useHeaderSearchStore((s) => s.unregister);
 
   useEffect(() => {
-    registerSearch("Search providers...");
+    registerSearch("Search");
     return () => unregisterSearch();
   }, [registerSearch, unregisterSearch]);
 

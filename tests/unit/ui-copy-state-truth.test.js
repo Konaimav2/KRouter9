@@ -103,6 +103,11 @@ describe("CLI Tools copy tells the truth about setup and catalog state", () => {
     expect(wizard).not.toContain("One-Click");
   });
 
+  it("wraps a missing-snippet message instead of clipping it in pre", () => {
+    expect(wizard).toMatch(/snippet \? "overflow-x-auto" : "whitespace-pre-wrap break-words"/);
+    expect(wizard).toContain("min-w-0 flex-1 break-words whitespace-pre-wrap");
+  });
+
   it("does not repeat the row description as its endpoint details", () => {
     expect(summary).toContain("endpoint !== tool.description");
     expect(summary).toContain("showEndpoint");
@@ -384,5 +389,20 @@ describe("ConnectionRow renders enabled state separately from last-test error", 
       connection: { id: "c2", name: "Account", testStatus: "error", isActive: false },
     }));
     expect(html).toContain("Disabled");
+  });
+});
+
+describe("duplicate warning marker and clipped search placeholder", () => {
+  it("RISK_NOTICE relies on the warning Icon instead of a duplicated emoji", () => {
+    const display = read("src/shared/constants/providersDisplay.js");
+    expect(display).toContain('export const RISK_NOTICE = "Risk Notice: ');
+    expect(display).not.toContain("\u26a0\ufe0f");
+  });
+
+  it("header search placeholder is short enough for the ribbon column", () => {
+    expect(read(`${DASH}dashboard/providers/page.js`)).toContain('registerSearch("Search")');
+    const header = read("src/shared/components/Header.js");
+    expect(header).toMatch(/relative hidden w-\[160px\] sm:block lg:w-\[200px\]/);
+    expect(header).not.toContain("Search providers...");
   });
 });

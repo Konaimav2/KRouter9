@@ -425,9 +425,9 @@ export default function SetupWizardCard({ tools = [] }) {
             suppressHydrationWarning
             tabIndex={0}
             aria-label="Command"
-            className="flex min-h-[48px] flex-1 items-center overflow-x-auto rounded border border-[var(--color-border)] bg-[var(--color-code-bg)] px-3 py-3 font-mono text-xs text-[var(--color-code-fg)]"
+            className={`flex min-h-[48px] min-w-0 flex-1 items-center rounded border border-[var(--color-border)] bg-[var(--color-code-bg)] px-3 py-3 font-mono text-xs text-[var(--color-code-fg)] ${snippet ? "overflow-x-auto" : "whitespace-pre-wrap break-words"}`}
           >
-            <code>{!origin ? "Resolving gateway URL…" : snippet || "No copy-paste snippet is declared for this client."}</code>
+            <code className={snippet ? undefined : "min-w-0 flex-1 break-words whitespace-pre-wrap"}>{!origin ? "Resolving gateway URL…" : snippet || "No copy-paste snippet is declared for this client."}</code>
           </pre>
           <button
             type="button"
