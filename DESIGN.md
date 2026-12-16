@@ -504,7 +504,7 @@ Ratios use the supplied solid foreground and background colors; they do not esta
 | Reduced motion — verification | Per-surface behavior under suppression remains unverified; confirm state changes and operation feedback remain perceivable without transitions or animation. |
 | Audit boundary | Source findings remain source-derived. Rendered behavior, computed contrast, keyboard/focus and responsive containment were verified live on 7 audited dashboard routes x 2 viewports (1440x900, 390x844) on image `sha-fe37d0d`; assistive-technology output, other routes, and full destructive/modal flows remain unverified. |
 
-## 14. Out of Scope for 3.4.0
+## 14. Out of Scope for 3.5.0
 
 | Exclusion | Boundary |
 |---|---|
@@ -513,7 +513,7 @@ Ratios use the supplied solid foreground and background colors; they do not esta
 | First-run onboarding wizard | Not scheduled; distinct from the in-scope CLI Tools setup wizard. |
 | Virtualized lists | Virtualized 50+ row lists are not scheduled. |
 | Fork feature backlog | `docs/FEATURES.md` items from forks are not scheduled. |
-| Release versions | `cli/` ships at `1.1.0` (`cli/package.json`); the application ships at `3.4.0` (`package.json`). |
+| Release versions | `cli/` ships at `1.1.0` (`cli/package.json`); the application ships at `3.5.0` (`package.json`). |
 | Combo schema migration | No display-label migration or schema change; member rename retains the existing string-array representation. |
 
 ## 15. Open Questions

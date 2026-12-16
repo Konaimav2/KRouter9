@@ -1,3 +1,31 @@
+# v3.5.0 (2026-12-16)
+
+Follow-up release to 3.4.0 with security hardening, engine reliability fixes and dashboard polish. CLI remains at 1.1.0.
+
+## Features
+- **Version check**: `/api/version` now resolves the latest application release from GitHub Releases instead of the npm CLI package version.
+- **Dashboard typography**: minimum label size is 11px, standard dashboard pages use 22px/28px headings, provider detail pages use 28px/34px on mobile and 36px/40px on desktop, radii and the 3px focus ring follow design tokens; other pages keep their existing heading sizes.
+- **Gateway status**: the header reads `Gateway healthy` with `Last checked`, and stale translated text no longer overwrites live status updates.
+- **Usage**: mobile horizontal overflow is fixed; the route activity table fits its panel with sticky controls; the recent requests table fits the desktop panel including `In / out` and `Time` and scrolls inside its region on mobile with the first column pinned; React Flow controls use theme colors with 44px targets.
+- **CLI Tools**: the no-snippet message wraps, copy state is clearly disabled when no snippet is declared, and headings use `Client setup` and `Registered clients` with a setup guide link.
+- **Accessibility and copy**: one semantic `h1` per page (the ribbon title is no longer an `h1`); Endpoint, ConnectionRow and provider lane labels are truthful; the provider risk notice shows one warning marker; header search uses `Search`; visible em dashes are removed from UI copy.
+
+## Fixes
+- **Security**: management GET responses for `/api/settings`, `/api/webhooks`, `/api/automation/ammail` and `/api/automation/codebuddy` mask secret values and expose `has*` presence flags; spawn-capable routes (`/api/pxpipe/*`, `/api/headroom/restart`, `/api/headroom/extras`, `/api/automation/codebuddy*`) are local-only; the ammail webhook accepts signed callbacks and verifies a non-empty secret with constant-time HMAC over the raw body; DNS-resolved loopback SSRF is blocked in provider-node validation and cowork MCP probes; database export/import preserves API-key credit, quota, rate-limit and usage fields.
+- **Automation**: CodeBuddy uses real provider-connection helpers, Cloudflare AI setup returns a JSON response, spawn secrets pass through the environment with redacted logs, and delete handlers await the database connection.
+- **Usage and budgets**: stream usage accounting uses real upstream usage instead of estimates; prepaid budget reservations settle on zero usage, cache hits and early errors; failed non-chat requests refund their estimate.
+- **Streaming and translation**: non-streaming responses are translated to the client format for every supported format, and non-SSE upstream failures return their HTTP status and error.
+- **Request handling**: HTTP/2 cleartext downgrade body buffering is bounded with timeouts; oversized request bodies are rejected before buffering; non-chat bodies require authentication.
+- **Networking and caching**: provider URL credentials (for example Vertex `?key=`) are masked in request logs, error records and console errors; MITM DNS-bypass requests honor abort signals and connect timeouts, with 502 on DNS failures; provider fetches and retries share timeout signals; fusion reuses a lone panel response and reserves budget per upstream call; response cache keys include all generation-affecting fields; image URL conversion routes through the shared SSRF fetcher.
+
+## Behavior Changes
+- Remote unauthenticated calls to spawn-capable routes return 403 `Local only` instead of 401; they remain denied.
+- Management GET responses expose `has*` secret-presence flags.
+
+## Known Issues
+- On mobile, the Usage start/end date inputs truncate the placeholder to `mm/dd`.
+- Opening an LLM combo id on the media-combo detail page can show missing provider icons (404).
+
 # v3.4.0 (2026-12-16)
 
 Major release covering the 2026-11 upstream sync plus gateway security, stream and translator fixes, and dashboard/CLI updates. CLI 1.1.0 is included.
