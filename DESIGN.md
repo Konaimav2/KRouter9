@@ -502,7 +502,7 @@ Ratios use the supplied solid foreground and background colors; they do not esta
 | Targets | Enforce the `2.75rem` touch minimum. Audited quota and Translator controls below that floor require correction. |
 | Reduced motion — shipped | Globally enforced in `src/app/globals.css:192`, `src/app/globals.css:320`, and `src/app/globals.css:400`: animations and transitions are disabled with `!important`; scroll behavior becomes `auto` with `!important`. |
 | Reduced motion — verification | Per-surface behavior under suppression remains unverified; confirm state changes and operation feedback remain perceivable without transitions or animation. |
-| Audit boundary | Findings are source-derived. Rendered behavior, rendered contrast, keyboard/focus behavior, assistive-technology output, and per-surface responsive coverage remain unverified. |
+| Audit boundary | Source findings remain source-derived. Rendered behavior, computed contrast, keyboard/focus and responsive containment were verified live on 7 audited dashboard routes x 2 viewports (1440x900, 390x844) on image `sha-fe37d0d`; assistive-technology output, other routes, and full destructive/modal flows remain unverified. |
 
 ## 14. Out of Scope for 3.4.0
 
