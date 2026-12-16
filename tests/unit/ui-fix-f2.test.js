@@ -373,7 +373,7 @@ describe("F6 docs, landing and misc axe rows", () => {
 // =================================================================================
 describe("F7 touch targets", () => {
   it.each([`${DASH}providers/[id]/ConnectionRow.js`, `${DASH}providers/components/ConnectionsCard.js`])("%s: Proxy / Auto-ping / Edit / Delete row actions are 44px", (file) => {
-    const actions = scan(file).filter((el) => el.tag === "button" && /\bflex-col\b/.test(cls(el)) && /text-\[10px\]/.test(el.text));
+    const actions = scan(file).filter((el) => el.tag === "button" && /\bflex-col\b/.test(cls(el)) && /text-micro/.test(el.text));
     expect(actions.length).toBeGreaterThanOrEqual(3);
     for (const el of actions) expect(is44(cls(el)), `${file}:${el.line}`).toBe(true);
   });

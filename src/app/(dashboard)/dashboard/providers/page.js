@@ -465,7 +465,7 @@ export default function ProvidersPage() {
   }
 
   return (
-    <section className="min-w-0 overflow-hidden border border-[var(--color-border-strong)] bg-[var(--color-surface)]" aria-label="Provider routing instrument">
+    <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" aria-label="Provider routing instrument">
       <header className="border-b border-[var(--color-border-strong)] bg-[var(--color-surface-strong)]">
         <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div className="min-w-0"><h2 className="text-xl font-semibold">Connection scope</h2><p className="mt-1 max-w-3xl text-sm text-[var(--color-text-muted)]">Filter the live matrix, inspect evidence, then enter the exact provider lane that needs intervention.</p></div>
@@ -562,11 +562,11 @@ function ProviderSignalRow({ position, providerId, provider, stats, authType, on
   return (
     <div className={`grid min-h-[var(--row-h-comfortable)] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 sm:grid-cols-[2.5rem_minmax(180px,1.4fr)_minmax(220px,1fr)_auto] ${allDisabled ? "bg-[var(--color-surface-strong)]" : "hover:bg-[var(--color-surface-hover)]"}`}>
       <span className="border-r border-[var(--color-route-bidirectional)] pr-3 text-center font-mono text-xs tabular-nums text-[var(--color-primary)]">{String(position).padStart(2, "0")}</span>
-      <Link href={providerHref} className="flex min-w-0 items-center gap-3 rounded-[var(--radius-xs)] focus-visible:shadow-[var(--focus-ring)]">
+      <Link href={providerHref} className="hit-target flex min-w-0 items-center gap-3 rounded-[var(--radius-xs)] focus-visible:shadow-[var(--focus-ring)]">
         <ProviderIcon src={iconPath} alt={provider.name} size={30} className="size-8 shrink-0 rounded-[var(--radius-sm)] object-contain" fallbackText={provider.textIcon || provider.id.slice(0, 2).toUpperCase()} fallbackColor={provider.color} />
         <span className="min-w-0"><span className="block truncate font-semibold">{provider.name}</span>{provider.displaySlug ? <span className="block break-all font-mono text-xs text-[var(--color-text-muted)]">{provider.displaySlug}</span> : <span className="block text-xs text-[var(--color-text-muted)]">{authLabel}</span>}</span>
       </Link>
-      <Link href={providerHref} className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[3.25rem] text-xs sm:col-span-1 sm:pl-0">
+      <Link href={providerHref} className="hit-target col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[3.25rem] text-xs sm:col-span-1 sm:pl-0">
         <span className="inline-flex items-center gap-2"><StatusGlyph type={state} /><span>{stateLabel}</span></span>
         <span className="inline-grid grid-flow-col auto-cols-max items-baseline gap-3 text-[var(--color-text-muted)]">
           <span className="inline-grid grid-cols-[auto_auto] items-baseline gap-1"><span className="font-mono tabular-nums text-[var(--color-text)]">{connected}</span><span>ready</span></span>
@@ -655,7 +655,7 @@ function ProviderTestResultsView({ results }) {
             </span>
           )}
           <span
-            className={`shrink-0 text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${
+            className={`shrink-0 text-micro uppercase font-bold px-1.5 py-0.5 rounded ${
               r.valid
                 ? "bg-emerald-500/15 text-emerald-400"
                 : "bg-red-500/15 text-red-400"

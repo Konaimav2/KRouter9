@@ -32,7 +32,7 @@ export default function ProviderIcon({
           width: size,
           height: size,
           color: fallbackColor,
-          fontSize: Math.max(10, Math.floor(size * 0.38)),
+          fontSize: Math.max(11, Math.floor(size * 0.38)),
         }}
       >
         {fallbackText}

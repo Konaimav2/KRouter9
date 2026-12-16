@@ -102,14 +102,14 @@ export default function MaskedProxyValue({
       <span className={`inline-flex max-w-full items-center gap-1 ${className}`}>
         <code
           data-testid="proxy-revealed"
-          className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-[10px] text-text-main dark:bg-white/5"
+          className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-micro text-text-main dark:bg-white/5"
         >
           {revealed}
         </code>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded text-[10px] text-primary hover:bg-black/5 dark:hover:bg-white/5"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded text-micro text-primary hover:bg-black/5 dark:hover:bg-white/5"
           title="Copy to clipboard"
         >
           <Icon name={copied ? "check" : "content_copy"} className="text-[14px] align-middle" />
@@ -117,7 +117,7 @@ export default function MaskedProxyValue({
         <button
           type="button"
           onClick={handleHide}
-          className="shrink-0 rounded px-1 py-0.5 text-[10px] text-text-muted hover:bg-black/5 dark:hover:bg-white/5"
+          className="shrink-0 rounded px-1 py-0.5 text-micro text-text-muted hover:bg-black/5 dark:hover:bg-white/5"
           title="Hide again"
         >
           <Icon name="visibility_off" className="text-[14px] align-middle" />
@@ -130,24 +130,24 @@ export default function MaskedProxyValue({
     <span className={`inline-flex max-w-full items-center gap-1 ${className}`}>
       <code
         data-testid="proxy-masked"
-        className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-[10px] text-text-muted blur-[3px] select-none dark:bg-white/5"
+        className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-micro text-text-muted blur-[3px] select-none dark:bg-white/5"
         title={hasAuth ? "Credentials hidden" : undefined}
       >
         {masked}
       </code>
-      {hasAuth && <span className="shrink-0 text-[10px] text-text-muted">auth hidden</span>}
+      {hasAuth && <span className="shrink-0 text-micro text-text-muted">auth hidden</span>}
       {revealUrl && (
         <button
           type="button"
           onClick={() => { setError(""); setConfirmOpen(true); }}
           disabled={loading}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded text-[10px] text-primary hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded text-micro text-primary hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
           title="Reveal full URL (audit-logged)"
         >
           <Icon name="visibility" className="text-[14px] align-middle" />
         </button>
       )}
-      {error && <span className="shrink-0 text-[10px] text-red-500">{error}</span>}
+      {error && <span className="shrink-0 text-micro text-red-500">{error}</span>}
       <ConfirmModal
         isOpen={confirmOpen}
         onClose={() => setConfirmOpen(false)}

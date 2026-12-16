@@ -176,10 +176,10 @@ export default function MitmToolCard({
             {/* Hosts */}
             {mitmHosts.length > 0 && (
               <div className="mt-2 rounded-md border border-border bg-surface/50 px-2 py-1.5">
-                <p className="text-[10px] font-medium tracking-wide text-text-main/80 mb-1">
+                <p className="text-micro font-medium tracking-wide text-text-main/80 mb-1">
                   Edit hosts file manually to add the following entries:
                 </p>
-                <ul className="list-none space-y-0.5 font-mono text-[10px] text-text-muted break-all">
+                <ul className="list-none space-y-0.5 font-mono text-micro text-text-muted break-all">
                   {mitmHosts.map((h) => (
                     <li key={h}>127.0.0.1 {h}</li>
                   ))}
@@ -190,7 +190,7 @@ export default function MitmToolCard({
             <div className="flex flex-col gap-0.5 text-[11px] text-text-muted px-1">
               <p>Toggle DNS to redirect {tool.name} traffic through KRouter9 via MITM.</p>
               {!dnsActive && (
-                <p className="text-amber-600 text-[10px] mt-1">
+                <p className="text-amber-600 text-micro mt-1">
                   ⚠️ Enable DNS to edit model mappings
                 </p>
               )}

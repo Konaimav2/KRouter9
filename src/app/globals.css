@@ -51,9 +51,6 @@
   --font-ui:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;
   --font-data:"Commit Mono","SFMono-Regular",Consolas,monospace;
   --font-weight-regular:400; --font-weight-medium:500; --font-weight-semibold:600; --font-weight-bold:700;
-  --text-micro:.6875rem/1rem; --text-xs:.75rem/1rem; --text-sm:.875rem/1.25rem;
-  --text-md:1rem/1.5rem; --text-lg:1.125rem/1.5rem; --text-xl:1.375rem/1.75rem;
-  --text-2xl:1.75rem/2.125rem; --text-3xl:2.25rem/2.5rem;
   --tracking-tight:-.02em; --tracking-normal:0; --tracking-label:.08em; --tracking-micro:.12em;
   --space-0:0; --space-1:.25rem; --space-2:.5rem; --space-3:.75rem; --space-4:1rem;
   --space-5:1.25rem; --space-6:1.5rem; --space-8:2rem; --space-10:2.5rem;
@@ -151,12 +148,26 @@
   --shadow-focus:var(--shadow-focus); --font-sans:var(--font-ui); --font-mono:var(--font-data);
 }
 
+/* Tailwind v4 type scale. Each size is a separate theme variable from its
+   line-height (--text-*--line-height); the old :root slash shorthand was not a
+   valid font-size and collapsed every text-* utility to inherited 16px. */
+@theme {
+  --text-micro:.6875rem; --text-micro--line-height:1rem;
+  --text-xs:.75rem; --text-xs--line-height:1rem;
+  --text-sm:.875rem; --text-sm--line-height:1.25rem;
+  --text-md:1rem; --text-md--line-height:1.5rem;
+  --text-lg:1.125rem; --text-lg--line-height:1.5rem;
+  --text-xl:1.375rem; --text-xl--line-height:1.75rem;
+  --text-2xl:1.75rem; --text-2xl--line-height:2.125rem;
+  --text-3xl:2.25rem; --text-3xl--line-height:2.5rem;
+}
+
 html { background:var(--color-canvas); scroll-behavior:smooth; }
 html.dashboard-scroll-lock,html.dashboard-scroll-lock body { overflow:hidden; }
 body { margin:0; background:var(--color-canvas); color:var(--color-text); font-family:var(--font-ui); -webkit-font-smoothing:antialiased; }
 code,pre,kbd,samp,.font-mono { font-family:var(--font-data)!important; font-variant-numeric:tabular-nums slashed-zero; }
 ::selection { background:var(--color-primary-border); color:var(--color-text); }
-:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
+:focus-visible { outline:none; box-shadow:var(--focus-ring); }
 input,textarea,select { accent-color:var(--color-primary); caret-color:var(--color-primary); }
 input::placeholder,textarea::placeholder { color:var(--input-placeholder); }
 select { color-scheme:inherit; }
@@ -184,7 +195,14 @@ button:disabled,[role="button"][aria-disabled="true"] { cursor:not-allowed; }
 /* Switchboard Ledger compatibility overrides (must remain last). */
 .btn-cta,.animate-border-glow,.animate-pulse-glow,.topology-router-core,.topology-router-icon,.topology-router-label,.topology-edge-kame,.topology-edge-halo,.topology-edge-plasma { animation:none!important; box-shadow:none!important; filter:none!important; text-shadow:none!important; }
 .btn-cta::before { display:none!important; }
-.rounded-xl,.rounded-2xl,.rounded-3xl,[class*="rounded-[14px]"],[class*="rounded-[20px]"],[class*="rounded-[26px]"] { border-radius:var(--radius-md); }
+.rounded-xl,.rounded-2xl,.rounded-3xl,[class*="rounded-[10px]"],[class*="rounded-[14px]"],[class*="rounded-[18px]"],[class*="rounded-[20px]"],[class*="rounded-[26px]"] { border-radius:var(--radius-md); }
+.rounded { border-radius:var(--radius-sm); }
+
+/* Usage tables: first column stays pinned while the wide metric columns scroll
+   inside their own container (DESIGN.md section 12). */
+.usage-table thead th:first-child { position:sticky; left:0; z-index:20; background:var(--table-header-bg); }
+.usage-table tbody td:first-child { position:sticky; left:0; z-index:1; background:var(--color-surface); }
+.usage-table tbody tr:hover td:first-child { background:var(--color-surface-hover); }
 
 /* Route Matrix shell */
 :root {
@@ -192,8 +210,8 @@ button:disabled,[role="button"][aria-disabled="true"] { cursor:not-allowed; }
   --layout-task-tray:248px;
   --layout-route-ribbon:56px;
   --layout-mobile-dock:56px;
-  --radius-field:3px;
-  --radius-control:6px;
+  --radius-field:var(--radius-xs);
+  --radius-control:var(--radius-sm);
   --route-stroke:2px;
   --divider-stroke:1px;
   --shadow-tray:12px 0 32px rgb(0 0 0/.28);
@@ -229,14 +247,14 @@ button:disabled,[role="button"][aria-disabled="true"] { cursor:not-allowed; }
 .command-spine { position:relative; z-index:calc(var(--z-drawer) + 1); display:flex; min-height:0; flex-direction:column; border-right:var(--divider-stroke) solid var(--nav-rule); background:var(--nav-bg); color:var(--nav-fg); }
 .command-spine__brand { display:grid; height:var(--layout-route-ribbon); flex:none; place-items:center; border-bottom:var(--divider-stroke) solid var(--nav-rule); }
 .command-spine__zones { display:flex; flex:1; flex-direction:column; padding-block:var(--space-3); }
-.command-zone { position:relative; display:flex; min-height:68px; flex-direction:column; align-items:center; justify-content:center; gap:4px; border-left:3px solid transparent; color:var(--nav-muted); font-size:11px; font-weight:600; line-height:1; transition:background var(--duration-base) var(--ease-standard),color var(--duration-base) var(--ease-standard); }
+.command-zone { position:relative; display:flex; min-height:68px; flex-direction:column; align-items:center; justify-content:center; gap:4px; border-left:3px solid transparent; color:var(--nav-muted); font-size:var(--text-micro); font-weight:600; line-height:1; transition:background var(--duration-base) var(--ease-standard),color var(--duration-base) var(--ease-standard); }
 .command-zone:hover { background:rgb(255 255 255/.05); color:var(--nav-fg); }
 .command-zone.is-current { border-left-color:var(--color-nav-active); background:var(--nav-active-bg); color:var(--color-nav-active); }
 .command-spine__utility { display:flex; flex-direction:column; gap:var(--space-1); border-top:var(--divider-stroke) solid var(--nav-rule); padding:var(--space-2) 0; }
-.command-utility { display:flex; min-height:52px; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--nav-fg); font-size:9px; line-height:1.15; text-align:center; }
+.command-utility { display:flex; min-height:52px; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--nav-fg); font-size:var(--text-micro); line-height:1.15; text-align:center; }
 .command-utility:hover { background:rgb(255 255 255/.05); color:var(--nav-fg); }
 .command-utility--danger { color:var(--color-rail-danger); }
-.command-ready { padding:4px; color:var(--nav-muted); font:9px var(--font-data); text-align:center; }
+.command-ready { padding:4px; color:var(--nav-muted); font-family:var(--font-data); font-size:var(--text-micro); line-height:1.15; text-align:center; }
 .task-tray-backdrop { position:fixed; z-index:var(--z-menu); inset:0 0 0 var(--layout-command-spine); background:rgb(0 0 0/.24); }
 .task-tray { position:fixed; z-index:var(--z-drawer); inset:0 auto 0 var(--layout-command-spine); width:var(--layout-task-tray); overflow-y:auto; border-right:var(--divider-stroke) solid var(--color-border-strong); background:var(--color-surface-raised); box-shadow:var(--shadow-tray); animation:task-tray-in var(--duration-base) var(--ease-enter); }
 @keyframes task-tray-in { from { opacity:0; transform:translateX(-10px); } }
@@ -428,9 +446,13 @@ html.overlay-scroll-lock,html.overlay-scroll-lock body { overflow:hidden; oversc
 label:has(> input[type="checkbox"]),label:has(> input[type="radio"]) { min-height:var(--touch-min); }
 .route-ribbon__actions input { min-height:var(--touch-min); }
 .route-ribbon__actions button[aria-label="Clear search"] { display:grid; min-width:var(--touch-min); min-height:var(--touch-min); place-items:center; right:0; }
-/* Keyboard scroll regions sit inside overflow-hidden frames; an inset ring
-   stays visible where the default 2px outset outline would be clipped. */
-pre[tabindex]:focus-visible,[role="region"][tabindex]:focus-visible { outline-offset:-2px; }
+/* Keyboard scroll regions sit inside overflow-hidden frames; an inset 3px
+   primary-border ring stays visible where the outer focus ring would clip. */
+pre[tabindex]:focus-visible,[role="region"][tabindex]:focus-visible { box-shadow:inset var(--focus-ring); }
+
+/* React Flow zoom controls: keep the 44px touch minimum (the library default
+   is 26x26) while the 12px icons stay the same visual size. */
+.react-flow-controls-custom .react-flow__controls-button { width:var(--touch-min); height:var(--touch-min); min-width:var(--touch-min); min-height:var(--touch-min); }
 
 /* Wave F3: hit-target grows a compact control's pointer area to 44x44
    (--touch-min) with a centred ::after box; the visual keeps its size. An

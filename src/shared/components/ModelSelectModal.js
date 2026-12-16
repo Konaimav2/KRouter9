@@ -681,12 +681,12 @@ export default function ModelSelectModal({
           />
           <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
             {parsedQuery.isRegex && (
-              <span className="rounded bg-primary/10 px-1 font-mono text-[10px] font-medium text-primary">
+              <span className="rounded bg-primary/10 px-1 font-mono text-micro font-medium text-primary">
                 regex
               </span>
             )}
             {parsedQuery.negativeTerms.length > 0 && !parsedQuery.isRegex && (
-              <span className="rounded bg-amber-500/10 px-1 font-mono text-[10px] font-medium text-amber-500">
+              <span className="rounded bg-amber-500/10 px-1 font-mono text-micro font-medium text-amber-500">
                 !exclude
               </span>
             )}
@@ -746,7 +746,7 @@ export default function ModelSelectModal({
             <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5">
               <Icon name="layers" size={14} className="text-primary" />
               <span className="text-xs font-medium text-primary">Combos</span>
-              <span className="text-[10px] text-text-muted">({filteredCombos.length})</span>
+              <span className="text-micro text-text-muted">({filteredCombos.length})</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {filteredCombos.map((combo) => {
@@ -807,7 +807,7 @@ export default function ModelSelectModal({
                     <Icon name="check" size={12} className="leading-none" />
                   )}
                   <span>{group.name}</span>
-                  <span className={`rounded px-1 py-0.5 font-mono text-[10px] ${isWildcardAdded ? "bg-[var(--color-surface)]/20 text-[var(--color-on-primary)]" : "border border-border/50 bg-surface-2 text-text-muted"}`}>
+                  <span className={`rounded px-1 py-0.5 font-mono text-micro ${isWildcardAdded ? "bg-[var(--color-surface)]/20 text-[var(--color-on-primary)]" : "border border-border/50 bg-surface-2 text-text-muted"}`}>
                     {wildcardValue}
                   </span>
                 </button>
@@ -816,7 +816,7 @@ export default function ModelSelectModal({
                   {group.name}
                 </span>
               )}
-              <span className="text-[10px] text-text-muted">
+              <span className="text-micro text-text-muted">
                 ({group.models.length})
               </span>
             </div>
@@ -854,7 +854,7 @@ export default function ModelSelectModal({
                       ) : model.isCustom ? (
                         <>
                           {model.name}
-                          <span className="text-[9px] opacity-60 font-normal">custom</span>
+                          <span className="text-micro opacity-60 font-normal">custom</span>
                           <CapacityBadges caps={getCaps(model.value)} />
                         </>
                       ) : (

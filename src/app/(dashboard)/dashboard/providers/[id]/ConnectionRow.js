@@ -231,7 +231,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, index =
                 {proxyDisplayText}
               </span>
               {maskedProxyUrl && (
-                <code className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-[10px] text-text-muted dark:bg-white/5 sm:max-w-[260px]">
+                <code className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-micro text-text-muted dark:bg-white/5 sm:max-w-[260px]">
                   {maskedProxyUrl}
                 </code>
               )}
@@ -256,7 +256,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, index =
                 disabled={updatingProxy}
               >
                 <Icon name={updatingProxy ? "progress_activity" : "lan"} size={18} className={updatingProxy ? "animate-spin" : ""} />
-                <span className="text-[10px] leading-tight">Proxy</span>
+                <span className="text-micro leading-tight">Proxy</span>
               </button>
               {showProxyDropdown && typeof document !== "undefined" && createPortal(
                 <div
@@ -291,17 +291,17 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, index =
                 className={`flex min-h-11 w-full min-w-11 flex-col items-center justify-center rounded px-2 py-1 transition-colors hover:bg-black/5 dark:hover:bg-white/5 ${autoPing.on ? "text-primary" : "text-text-muted hover:text-primary"}`}
               >
                 <Icon name="bolt" size={18} />
-                <span className="text-[10px] leading-tight">Auto-ping</span>
+                <span className="text-micro leading-tight">Auto-ping</span>
               </button>
             </Tooltip>
           )}
           <button onClick={onEdit} className="flex min-h-11 min-w-11 flex-col items-center justify-center rounded px-2 py-1 text-text-muted hover:bg-black/5 hover:text-primary dark:hover:bg-white/5">
             <Icon name="edit" size={18} />
-            <span className="text-[10px] leading-tight">Edit</span>
+            <span className="text-micro leading-tight">Edit</span>
           </button>
           <button onClick={onDelete} className="flex min-h-11 min-w-11 flex-col items-center justify-center rounded px-2 py-1 text-red-700 dark:text-red-400 hover:bg-red-500/10">
             <Icon name="delete" size={18} />
-            <span className="text-[10px] leading-tight">Delete</span>
+            <span className="text-micro leading-tight">Delete</span>
           </button>
         </div>
         <Toggle

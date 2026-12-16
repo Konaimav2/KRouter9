@@ -728,7 +728,7 @@ export default function TokenSaverClient() {
             <div id={stage.index === "01" ? "rtk-stage" : undefined} key={stage.index} className="scroll-mt-24 grid gap-3 border-b border-border p-4 last:border-b-0 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-center">
               <span className="font-mono text-xs tabular-nums text-primary">{stage.index}</span>
               <div><h3 className="font-semibold">{stage.title}</h3><p className="mt-1 text-sm text-text-muted">{stage.detail}</p><p className={`mt-1 text-xs ${stage.enabled ? "text-success" : "text-text-muted"}`}>{stage.enabled ? "Enabled" : stage.disabled ? "Waiting for verification" : "Disabled"}</p></div>
-              {stage.href ? <a href={stage.href} className="inline-flex min-h-11 items-center px-3 text-sm text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Set up Headroom</a>
+              {stage.href ? <a href={stage.href} className="inline-flex min-h-11 items-center px-3 text-sm text-primary underline underline-offset-4 focus-visible:shadow-[var(--focus-ring)]">Set up Headroom</a>
                 : <Toggle checked={stage.enabled} disabled={stage.disabled} ariaLabel={`${stage.title} enabled`} onChange={() => stage.toggle(!stage.enabled)} />}
             </div>
           ))}
@@ -772,7 +772,7 @@ export default function TokenSaverClient() {
                   <td className="p-2 font-medium">
                     <div>
                       <span>Output compression</span>
-                      <span className="block text-[10px] text-text-muted">Headroom</span>
+                      <span className="block text-micro text-text-muted">Headroom</span>
                     </div>
                   </td>
                   <td className="p-2">
@@ -791,7 +791,7 @@ export default function TokenSaverClient() {
                       ) : (
                         <span className="text-text-muted">Awaiting measured traffic</span>
                       )}
-                      <span className="block text-[10px] text-text-muted">
+                      <span className="block text-micro text-text-muted">
                         {"Headroom service totals, not this gateway's billing"}
                       </span>
                     </div>
@@ -896,7 +896,7 @@ export default function TokenSaverClient() {
             {pendingExtras.length > 0 && <Button size="sm" onClick={handleInstallExtras} disabled={extrasActionLoading}>{extrasActionLoading ? "Installing…" : `Install [proxy,${pendingExtras.join(",")}]`}</Button>}
             {extrasActionError && <p className="mt-2 text-xs text-danger">{extrasActionError}</p>}
             {restartingProxy && <p className="mt-2 text-xs text-text-muted">Restarting proxy…</p>}
-            {(extrasActionLoading || removingExtra) && installLog && <pre tabIndex={0} aria-label="Install log" className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap bg-[var(--color-code-bg)] p-2 text-[10px] leading-tight text-[var(--color-code-fg)]">{installLog}</pre>}
+            {(extrasActionLoading || removingExtra) && installLog && <pre tabIndex={0} aria-label="Install log" className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap bg-[var(--color-code-bg)] p-2 text-micro leading-tight text-[var(--color-code-fg)]">{installLog}</pre>}
             <p className="mt-2 text-xs text-text-muted">Installing adds the package; activate an installed extra with its toggle. The code extra enables AST compression. The ml extra enables Kompress-v2 and adds about 1 GB.</p>
           </div>
         )}

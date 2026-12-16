@@ -1,0 +1,126 @@
+// Usage mobile layout and labels: no main-level horizontal overflow at mobile
+// widths, Route activity stacks below xl, tables pin their first column, and
+// the Recent requests region is labelled truthfully without em dashes.
+import React from "react";
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { transformSync } from "@babel/core";
+import presetReact from "next/dist/compiled/babel/preset-react";
+import transformModulesCommonjs from "next/dist/compiled/babel/plugin-transform-modules-commonjs";
+import { describe, expect, it, vi } from "vitest";
+
+const ROOT = new URL("../../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, ROOT), "utf8");
+
+function compile(file, mocks, reactModule = React) {
+  const sourcePath = new URL(`../../src/app/(dashboard)/dashboard/usage/${file}`, import.meta.url);
+  const compiled = transformSync(readFileSync(sourcePath, "utf8"), {
+    filename: sourcePath.pathname,
+    presets: [[presetReact, { runtime: "classic" }]],
+    plugins: [transformModulesCommonjs],
+  }).code;
+  const loaded = { exports: {} };
+  new Function("require", "module", "exports", "React", compiled)(
+    (specifier) => {
+      if (specifier === "react") return reactModule;
+      if (!(specifier in mocks)) throw new Error(`Unexpected usage import: ${specifier}`);
+      return mocks[specifier];
+    },
+    loaded,
+    loaded.exports,
+    React,
+  );
+  return loaded.exports;
+}
+
+function hookReact(initialValues = []) {
+  let stateIndex = 0;
+  return {
+    ...React,
+    useCallback: (callback) => callback,
+    useEffect: () => undefined,
+    useMemo: (factory) => factory(),
+    useRef: (current) => ({ current }),
+    useState: (initial) => {
+      const index = stateIndex++;
+      const value = index < initialValues.length
+        ? initialValues[index]
+        : typeof initial === "function" ? initial() : initial;
+      return [value, vi.fn()];
+    },
+  };
+}
+
+describe("Usage mobile containment", () => {
+  it("UsageDashboard renders single-column Route activity and a labelled pinned Recent requests table", () => {
+    const stats = {
+      totalRequests: 1,
+      totalPromptTokens: 12,
+      totalCompletionTokens: 7,
+      totalCost: 0.1,
+      byModel: {},
+      byAccount: {},
+      byApiKey: {},
+      byEndpoint: {},
+      pending: {},
+      activeRequests: [],
+      recentRequests: [{
+        timestamp: new Date().toISOString(),
+        status: "OK",
+        model: "model-a",
+        provider: "provider-a",
+        promptTokens: 12,
+        completionTokens: 7,
+      }],
+    };
+    const fakeReact = hookReact(["model", stats, [], false, false, "", false]);
+    const { default: UsageDashboard } = compile("components/UsageDashboard.js", {
+      "next/link": ({ children }) => React.createElement("a", null, children),
+      "next/navigation": { useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() },
+      "@/shared/components/LoadFailedState": () => null,
+      "@/shared/components/Badge": ({ children }) => React.createElement("span", null, children),
+      "lucide-react": { CircleCheck: () => null, CircleX: () => null },
+      "@/shared/constants/providers": { AI_PROVIDERS: {}, FREE_PROVIDERS: {} },
+      "./OverviewCards": { __esModule: true, default: () => null },
+      "./UsageChart": { __esModule: true, default: () => null },
+      "./UsageTable": { __esModule: true, default: () => null, fmt: String, fmtTime: String },
+      "next/dynamic": { __esModule: true, default: () => () => null },
+    }, fakeReact);
+    const html = renderToStaticMarkup(UsageDashboard({ period: "today", mode: "costs" }));
+
+    expect(html).toContain('aria-label="Recent requests table"');
+    expect(html).not.toContain("Usage breakdown table");
+    expect(html).toContain("grid-cols-1");
+    expect(html).toContain("xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]");
+    expect(html).toMatch(/sticky left-0[^"]*px-3 py-2/);
+    expect(html).toContain("min-w-0 max-w-full");
+    expect(html).not.toContain("\u2014");
+  });
+
+  it("UsageDashboard source has no em dash and keeps layout width constrained", () => {
+    const src = read("src/app/(dashboard)/dashboard/usage/components/UsageDashboard.js");
+    expect(src).not.toContain("\u2014");
+    expect(src).toMatch(/className="w-full min-w-0 max-w-full space-y-/);
+    expect(src).toMatch(/grid min-w-0 max-w-full grid-cols-1/);
+    expect(src).toMatch(/min-h-\[320px\] w-full min-w-0 max-w-full overflow-hidden/);
+    expect(src).toMatch(/max-h-\[430px\] w-full max-w-full overflow-auto/);
+  });
+
+  it("UsageTable labels its scroll region and pins the first column", () => {
+    const src = read("src/app/(dashboard)/dashboard/usage/components/UsageTable.js");
+    expect(src).toContain('role="region" aria-label="Usage breakdown table"');
+    expect(src).toContain("usage-table");
+    expect(src).toMatch(/w-full max-w-full overflow-x-auto overscroll-x-contain/);
+    const css = read("src/app/globals.css");
+    expect(css).toMatch(/\.usage-table thead th:first-child\s*\{[^}]*position:sticky;\s*left:0;/);
+    expect(css).toMatch(/\.usage-table tbody td:first-child\s*\{[^}]*position:sticky;\s*left:0;/);
+  });
+
+  it("topology and chart wrappers cannot widen the Usage surface", () => {
+    const topology = read("src/app/(dashboard)/dashboard/usage/components/ProviderTopology.js");
+    expect(topology).toMatch(/ref=\{containerRef\} className="[^"]*w-full min-w-0 max-w-full overflow-hidden/);
+    const chart = read("src/app/(dashboard)/dashboard/usage/components/UsageChart.js");
+    expect(chart).toMatch(/className="flex w-full min-w-0 max-w-full flex-col gap-3 overflow-hidden/);
+    expect(chart).toMatch(/className="w-full min-w-0 max-w-full overflow-hidden"/);
+  });
+});

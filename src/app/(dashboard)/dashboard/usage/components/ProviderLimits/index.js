@@ -1050,7 +1050,7 @@ export default function ProviderLimits() {
               Auto-refresh
             </span>
             {autoRefresh && (
-              <span className="text-[10px] text-text-muted tabular-nums">
+              <span className="text-micro text-text-muted tabular-nums">
                 ({countdown}s)
               </span>
             )}
@@ -1139,16 +1139,16 @@ export default function ProviderLimits() {
                       ) : null}
                       {conn.provider === "kiro" && (
                         <div className="mt-1 flex flex-wrap items-center gap-1">
-                          <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-[10px] font-semibold text-brand-600 dark:text-brand-300">
+                          <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-micro font-semibold text-brand-600 dark:text-brand-300">
                             {kiroMethodLabel(conn)}
                           </span>
                           {kiroRegion(conn) && (
-                            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-micro font-semibold text-blue-600 dark:text-blue-400">
                               {kiroRegion(conn)}
                             </span>
                           )}
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded-full px-2 py-0.5 text-micro font-semibold ${
                               isInactive
                                 ? "bg-surface-2 text-text-muted"
                                 : conn.testStatus === "active" || conn.testStatus === "success"
@@ -1168,7 +1168,7 @@ export default function ProviderLimits() {
                               type="button"
                               onClick={() => copy(conn.providerSpecificData.profileArn, conn.id)}
                               title={conn.providerSpecificData.profileArn}
-                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border-subtle px-2 py-0.5 text-[10px] text-text-muted transition-colors hover:text-primary"
+                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border-subtle px-2 py-0.5 text-micro text-text-muted transition-colors hover:text-primary"
                             >
                               <Icon name={copied === conn.id ? "check" : "content_copy"} size={12} />
                               <code className="truncate font-mono">
@@ -1188,7 +1188,7 @@ export default function ProviderLimits() {
                       aria-expanded={!isCollapsed}
                       aria-controls={`quota-body-${conn.id}`}
                       onClick={() => setCollapsedAccounts((current) => ({ ...current, [conn.id]: !isCollapsed }))}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
                     >
                       <Icon name={isCollapsed ? "expand_more" : "expand_less"} size={18} />
                     </button>
@@ -1210,7 +1210,7 @@ export default function ProviderLimits() {
                                 ? `Use one Codex reset credit. ${resetCreditCount} available.`
                                 : "No Codex reset credits available"
                             }
-                            className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary/60 disabled:cursor-not-allowed disabled:opacity-60 ${
+                            className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-60 ${
                               resetCreditCount > 0
                                 ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
                                 : "border-black/10 bg-black/[0.02] text-text-muted dark:border-white/10 dark:bg-white/[0.03]"
@@ -1343,12 +1343,12 @@ export default function ProviderLimits() {
                   </>
                 )}
                 {quota?.message && !hasNoQuotas && !error && !isLoading && (
-                  <p className="mt-2 px-1 text-[10px] leading-relaxed text-text-muted">
+                  <p className="mt-2 px-1 text-micro leading-relaxed text-text-muted">
                     {quota.message}
                   </p>
                 )}
                 {hiddenQuotaRows.length > 0 && (
-                  <div className="mt-2 flex min-w-0 items-center gap-1 border-t border-black/5 pt-2 text-[10px] text-text-muted dark:border-white/5">
+                  <div className="mt-2 flex min-w-0 items-center gap-1 border-t border-black/5 pt-2 text-micro text-text-muted dark:border-white/5">
                     <Icon name="visibility_off" size={14} className="shrink-0" />
                     <span className="shrink-0">Hidden:</span>
                     <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap pb-2">

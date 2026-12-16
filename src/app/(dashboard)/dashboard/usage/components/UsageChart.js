@@ -57,7 +57,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
     : data.some((d) => Number(d.tokens) > 0);
 
   return (
-    <div className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-3 overflow-hidden p-3 sm:p-4">
       {loading && (loaded || data.length > 0) && <span role="status" className="text-xs text-[var(--color-text-muted)]">Refreshing…</span>}
       {error && <div role="alert" className="text-sm text-[var(--color-danger)]">{error} <button type="button" className="inline-flex min-h-[var(--touch-min)] items-center px-2 underline" onClick={fetchData}>Retry</button></div>}
       {loading && !loaded && !data.length ? (
@@ -79,6 +79,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
           </div>
         )
       ) : (
+        <div className="w-full min-w-0 max-w-full overflow-hidden">
         <ResponsiveContainer width="100%" height={220}>
           <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
             <defs>
@@ -94,13 +95,13 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
             <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.1} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
+              tick={{ fontSize: 11, fill: "currentColor", fillOpacity: 0.5 }}
               tickLine={false}
               axisLine={false}
               interval="preserveStartEnd"
             />
             <YAxis
-              tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
+              tick={{ fontSize: 11, fill: "currentColor", fillOpacity: 0.5 }}
               tickLine={false}
               axisLine={false}
               tickFormatter={chartMode === "tokens" ? fmtCompactTokens : fmtCost}
@@ -110,7 +111,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
               contentStyle={{
                 backgroundColor: "var(--color-bg)",
                 border: "1px solid var(--color-border)",
-                borderRadius: "8px",
+                borderRadius: "var(--radius-md)",
                 fontSize: "12px",
               }}
               formatter={(value, name) =>
@@ -140,6 +141,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
             )}
           </AreaChart>
         </ResponsiveContainer>
+        </div>
       )}
       {hasData && (() => {
         const metric = chartMode === "tokens" ? "tokens" : "cost";

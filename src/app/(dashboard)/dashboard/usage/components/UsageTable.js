@@ -158,19 +158,19 @@ export default function UsageTable({
   const totalColSpan = columns.length + valueColumns.length;
 
   return (
-    <div className="overflow-hidden">
+    <div className="min-w-0 max-w-full overflow-hidden">
       <div className="p-4 border-b border-border bg-surface-2/50">
         <h3 className="font-semibold">{title}</h3>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-surface-2/30 text-text-muted uppercase text-xs">
+      <div className="w-full max-w-full overflow-x-auto overscroll-x-contain" tabIndex={0} role="region" aria-label="Usage breakdown table">
+        <table className="usage-table w-full text-sm text-left">
+          <thead className="bg-[var(--table-header-bg)] text-text-muted uppercase text-xs">
             <tr>
               {columns.map((col) => (
-                <th key={col.field} aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className={`px-6 py-3 hover:bg-[var(--color-surface-hover)] ${col.align === "right" ? "text-right" : ""}`}><button type="button" className="min-h-[var(--touch-min)] w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
+                <th key={col.field} aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className={`px-6 py-3 hover:bg-[var(--color-surface-hover)] ${col.align === "right" ? "text-right" : ""}`}><button type="button" className="min-h-[var(--touch-min)] min-w-11 w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
               ))}
               {valueColumns.map((col) => (
-                <th key={col.field} aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className="px-6 py-3 text-right hover:bg-[var(--color-surface-hover)]"><button type="button" className="min-h-[var(--touch-min)] w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
+                <th key={col.field} aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className="px-6 py-3 text-right hover:bg-[var(--color-surface-hover)]"><button type="button" className="min-h-[var(--touch-min)] min-w-11 w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
               ))}
             </tr>
           </thead>
@@ -181,7 +181,7 @@ export default function UsageTable({
                 <tr className="group-summary hover:bg-[var(--color-surface-hover)] transition-colors">
                   <td className="px-6 py-3">
                     <div className="flex items-center gap-2">
-                      <button type="button" aria-expanded={expanded.has(group.groupKey)} aria-label={`${expanded.has(group.groupKey) ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--touch-min)] items-center gap-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"><ChevronRight aria-hidden="true" size={18} className={`text-[var(--color-text-muted)] transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`} /><span className={`font-medium transition-colors ${group.summary.pending > 0 ? "text-[var(--color-primary)]" : ""}`}>{group.groupKey}</span></button>
+                      <button type="button" aria-expanded={expanded.has(group.groupKey)} aria-label={`${expanded.has(group.groupKey) ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--touch-min)] items-center gap-2 text-left focus-visible:shadow-[var(--focus-ring)]"><ChevronRight aria-hidden="true" size={18} className={`text-[var(--color-text-muted)] transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`} /><span className={`font-medium transition-colors ${group.summary.pending > 0 ? "text-[var(--color-primary)]" : ""}`}>{group.groupKey}</span></button>
                     </div>
                   </td>
                   {renderSummaryCells(group)}

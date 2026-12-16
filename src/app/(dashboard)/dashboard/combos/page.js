@@ -273,7 +273,7 @@ export default function CombosPage() {
   }
 
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden border border-[var(--color-border-strong)] bg-[var(--color-surface)]" role="region" aria-label="Combo routing instrument">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" role="region" aria-label="Combo routing instrument">
       <section className="border-b border-[var(--color-border-strong)]" aria-labelledby="route-mode-title">
         <header className="border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-3"><h2 id="route-mode-title" className="font-semibold">Routing model</h2><p className="text-xs text-[var(--color-text-muted)]">One alias, three ways to route a request.</p></header>
         <div className="grid gap-px overflow-hidden border border-[var(--color-border)] bg-[var(--color-border)] md:grid-cols-3">
@@ -565,7 +565,7 @@ function ComboCard({ combo, getCaps, activeProviders = [], copied, onCopy, onDel
           <span className="flex size-8 shrink-0 items-center justify-center border border-[var(--color-route-bidirectional)] font-mono text-xs tabular-nums text-[var(--color-primary)]">{String(combo.models.length).padStart(2, "0")}</span>
           <span className="min-w-0"><code className="block truncate font-mono text-sm font-semibold">{combo.name}</code><span className="text-xs text-[var(--color-text-muted)]">{combo.models.length} member{combo.models.length === 1 ? "" : "s"}</span></span>
         </div>
-        <div className="hidden items-center gap-2 lg:flex" role="group" aria-label="Ordered route preview">{combo.models.slice(0, 4).map((model, index) => <span key={`${model}-${index}`} className="flex min-w-0 items-center gap-2"><span className="flex size-7 shrink-0 items-center justify-center border border-[var(--route-line)] font-mono text-[10px] text-[var(--color-primary)]">{String(index + 1).padStart(2, "0")}</span><code className="max-w-28 truncate font-mono text-[11px]">{model}</code>{index < Math.min(combo.models.length, 4) - 1 ? <Icon name="arrow_forward" size={14} className="text-[var(--color-text-muted)]" /> : null}</span>)}</div>
+        <div className="hidden items-center gap-2 lg:flex" role="group" aria-label="Ordered route preview">{combo.models.slice(0, 4).map((model, index) => <span key={`${model}-${index}`} className="flex min-w-0 items-center gap-2"><span className="flex size-7 shrink-0 items-center justify-center border border-[var(--route-line)] font-mono text-micro text-[var(--color-primary)]">{String(index + 1).padStart(2, "0")}</span><code className="max-w-28 truncate font-mono text-[11px]">{model}</code>{index < Math.min(combo.models.length, 4) - 1 ? <Icon name="arrow_forward" size={14} className="text-[var(--color-text-muted)]" /> : null}</span>)}</div>
         <div className="flex items-center justify-end gap-1">
           <ActionButton icon={copied === `combo-${combo.id}` ? "check" : "copy"} label="Copy" onClick={() => onCopy(combo.name, `combo-${combo.id}`)} />
           <ActionButton icon={testing ? "progress_activity" : "play_arrow"} label={testing ? "Testing" : "Test"} onClick={testCombo} disabled={testing || combo.models.length === 0} spin={testing} />
@@ -668,7 +668,7 @@ function ComboCard({ combo, getCaps, activeProviders = [], copied, onCopy, onDel
 }
 
 function ActionButton({ icon, label, onClick, danger = false, disabled = false, spin = false }) {
-  return <button type="button" onClick={onClick} disabled={disabled} className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-2 text-[10px] transition-colors duration-[var(--duration-base)] ease-[var(--ease-standard)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 ${danger ? "text-[var(--color-danger)] hover:bg-[var(--color-danger-wash)]" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"}`}><Icon name={icon} size={17} className={spin ? "animate-spin" : ""} /><span>{label}</span></button>;
+  return <button type="button" onClick={onClick} disabled={disabled} className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-2 text-micro transition-colors duration-[var(--duration-base)] ease-[var(--ease-standard)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 ${danger ? "text-[var(--color-danger)] hover:bg-[var(--color-danger-wash)]" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"}`}><Icon name={icon} size={17} className={spin ? "animate-spin" : ""} /><span>{label}</span></button>;
 }
 
 function IconButton({ icon, label, onClick, disabled = false, danger = false }) {
@@ -790,7 +790,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onRename, onMoveUp, onMo
       </button>
 
       {/* Index badge */}
-      <span className="text-[10px] font-medium text-text-muted w-3 text-center shrink-0">{index + 1}</span>
+      <span className="text-micro font-medium text-text-muted w-3 text-center shrink-0">{index + 1}</span>
 
       {/* Inline editable model value */}
       {renaming ? (
@@ -968,7 +968,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
               placeholder="my-combo"
               error={nameError}
             />
-            <p className="text-[10px] text-text-muted mt-0.5">
+            <p className="text-micro text-text-muted mt-0.5">
               Only letters, numbers, -, _ and . allowed
             </p>
           </div>

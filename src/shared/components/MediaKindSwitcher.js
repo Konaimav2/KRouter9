@@ -47,7 +47,7 @@ export default function MediaKindSwitcher() {
                 href={link.href}
                 aria-current={selected ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                  "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors focus-visible:shadow-[var(--focus-ring)]",
                   selected
                     ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
                     : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]",

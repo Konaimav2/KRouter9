@@ -247,5 +247,5 @@ export default function TranslatorPage() {
 }
 
 function MetaBadge({ label, value }) {
-  return <span className="inline-flex max-w-full items-center gap-1 border border-[var(--badge-border)] bg-[var(--badge-bg)] px-2 py-1 font-mono text-xs text-[var(--badge-fg)]"><span className="font-sans text-[10px] text-[var(--color-text-subtle)]">{label}:</span><span className="max-w-52 truncate">{value}</span></span>;
+  return <span className="inline-flex max-w-full items-center gap-1 border border-[var(--badge-border)] bg-[var(--badge-bg)] px-2 py-1 font-mono text-xs text-[var(--badge-fg)]"><span className="font-sans text-micro text-[var(--color-text-subtle)]">{label}:</span><span className="max-w-52 truncate">{value}</span></span>;
 }

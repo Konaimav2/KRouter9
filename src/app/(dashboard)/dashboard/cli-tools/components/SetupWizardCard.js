@@ -243,7 +243,7 @@ export default function SetupWizardCard({ tools = [] }) {
 
         {!scanError && scanResults !== null && (
           <div className="flex flex-col gap-1 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
-            <span className="px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+            <span className="px-1 text-micro font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               Scan Results ({scanResults.filter((r) => r.detected).length} detected)
             </span>
             <div className="flex flex-col divide-y divide-[var(--color-border)]">
@@ -267,7 +267,7 @@ export default function SetupWizardCard({ tools = [] }) {
                       <span className="truncate">{result.name}</span>
                       {result.detected && result.evidence?.length > 0 && (
                         <span
-                          className="truncate font-mono text-[10px] text-[var(--color-text-muted)]"
+                          className="truncate font-mono text-micro text-[var(--color-text-muted)]"
                           title={result.evidence.join(", ")}
                         >
                           {result.evidence[0]}

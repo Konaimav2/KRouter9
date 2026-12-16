@@ -131,7 +131,7 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
           {hasAnyProxy && (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="text-[11px] text-text-muted truncate max-w-[420px]" title={proxyDisplayText}>{proxyDisplayText}</span>
-              {maskedProxyUrl && <code className="text-[10px] font-mono bg-black/5 dark:bg-white/5 px-1 py-0.5 rounded text-text-muted">{maskedProxyUrl}</code>}
+              {maskedProxyUrl && <code className="text-micro font-mono bg-black/5 dark:bg-white/5 px-1 py-0.5 rounded text-text-muted">{maskedProxyUrl}</code>}
               {noProxyText && <span className="text-[11px] text-text-muted truncate max-w-[320px]" title={noProxyText}>no_proxy: {noProxyText}</span>}
             </div>
           )}
@@ -147,7 +147,7 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
                 disabled={updatingProxy}
               >
                 <Icon name={updatingProxy ? "progress_activity" : "lan"} size={18} className={updatingProxy ? "animate-spin" : ""} />
-                <span className="text-[10px] leading-tight">Proxy</span>
+                <span className="text-micro leading-tight">Proxy</span>
               </button>
               {showProxyDropdown && (
                 <div className="absolute right-0 top-full mt-1 z-50 bg-bg border border-border rounded-lg shadow-lg py-1 min-w-[160px]">
@@ -161,11 +161,11 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
           )}
           <button onClick={onEdit} className="flex min-h-11 min-w-11 flex-col items-center justify-center px-2 py-1 rounded hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary">
             <Icon name="edit" size={18} />
-            <span className="text-[10px] leading-tight">Edit</span>
+            <span className="text-micro leading-tight">Edit</span>
           </button>
           <button onClick={onDelete} className="flex min-h-11 min-w-11 flex-col items-center justify-center px-2 py-1 rounded hover:bg-red-500/10 text-red-700 dark:text-red-400">
             <Icon name="delete" size={18} />
-            <span className="text-[10px] leading-tight">Delete</span>
+            <span className="text-micro leading-tight">Delete</span>
           </button>
         </div>
         <Toggle size="sm" checked={connection.isActive ?? true} onChange={onToggleActive} title={(connection.isActive ?? true) ? "Disable" : "Enable"} />

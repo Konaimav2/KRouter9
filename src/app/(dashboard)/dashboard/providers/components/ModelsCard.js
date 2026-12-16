@@ -21,14 +21,14 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
         <Icon name={testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"} size={16} style={iconColor ? { color: iconColor } : undefined} />
         <div className="flex min-w-0 flex-col gap-1">
           <code className="break-all rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-muted">{fullModel}</code>
-          {model.name && <span className="text-[9px] text-text-muted italic pl-1">{model.name}</span>}
+          {model.name && <span className="text-micro text-text-muted italic pl-1">{model.name}</span>}
         </div>
         {onTest && (
           <div className="relative group/btn">
             <button type="button" onClick={onTest} disabled={isTesting} aria-label={`Test ${fullModel}`} className={`-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted transition-opacity hover:bg-surface-2 hover:text-primary ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"}`}>
               <Icon name={isTesting ? "progress_activity" : "science"} size={14} className={isTesting ? "animate-spin" : ""} />
             </button>
-            <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+            <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-micro text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
               {isTesting ? "Testing..." : "Test"}
             </span>
           </div>
@@ -37,11 +37,11 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
           <button type="button" onClick={() => onCopy(fullModel, `model-${model.id}`)} aria-label={`Copy ${fullModel}`} className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-2 hover:text-primary">
             <Icon name={copied === `model-${model.id}` ? "check" : "content_copy"} size={14} />
           </button>
-          <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+          <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-micro text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
             {copied === `model-${model.id}` ? "Copied!" : "Copy"}
           </span>
         </div>
-        {isFree && <span className="text-[10px] font-bold text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded">FREE</span>}
+        {isFree && <span className="text-micro font-bold text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded">FREE</span>}
         {isCustom && (
           <button type="button" onClick={onDeleteAlias} aria-label={`Remove ${fullModel}`} className="ml-auto -my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" title="Remove custom model">
             <Icon name="close" size={14} />

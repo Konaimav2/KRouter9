@@ -34,7 +34,7 @@ export default function MitmLinkCard({ tool, rowNumber }) {
         </div>
       </div>
       <div className="min-w-0">
-        <span className="inline-flex border border-[var(--badge-border)] bg-[var(--badge-bg)] px-2 py-1 text-[10px] font-medium text-[var(--badge-fg)]">
+        <span className="inline-flex border border-[var(--badge-border)] bg-[var(--badge-bg)] px-2 py-1 text-micro font-medium text-[var(--badge-fg)]">
           MITM
         </span>
         <p className="data-text mt-1 truncate text-xs text-[var(--color-text-muted)]">

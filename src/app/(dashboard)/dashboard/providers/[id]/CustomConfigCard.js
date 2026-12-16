@@ -91,7 +91,7 @@ export default function CustomConfigCard({ providerId }) {
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between text-left"
+        className="hit-target flex w-full items-center justify-between text-left"
       >
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-primary text-[20px]">tune</span>
