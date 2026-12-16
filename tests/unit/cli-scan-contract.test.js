@@ -115,8 +115,8 @@ describe("SetupWizardCard auto-detect integration", () => {
     expect(WIZARD_SRC).toContain("!scanError && scanResults !== null");
   });
 
-  it("displays the 'Not scanned — no local detector' fallback for unscanned tools", () => {
-    expect(WIZARD_SRC).toContain("Not scanned — no local detector");
+  it("displays the 'Not scanned: no local detector' fallback for unscanned tools", () => {
+    expect(WIZARD_SRC).toContain("Not scanned: no local detector");
   });
 
   it("clicking a scan result selects the tool and advances to Step 2", () => {

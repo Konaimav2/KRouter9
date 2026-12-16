@@ -15,7 +15,7 @@ export default function CapacityBadges({ caps, className = "", colorOverride, si
   return (
     <span className={`inline-flex items-center gap-0.5 ${className}`}>
       {active.map((k) => (
-        <Tooltip key={k} text={`${CAPACITY_META[k].label} — ${CAPACITY_META[k].desc}`}>
+        <Tooltip key={k} text={`${CAPACITY_META[k].label}: ${CAPACITY_META[k].desc}`}>
           <Icon
             name={CAPACITY_META[k].icon}
             className={`leading-none cursor-help ${colorOverride || CAPACITY_META[k].color}`}

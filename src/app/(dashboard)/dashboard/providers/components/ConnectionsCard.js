@@ -126,7 +126,7 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
             {displayConnectionError(connection) && connection.isActive !== false && (
               <span className="text-xs text-red-700 dark:text-red-400 truncate max-w-[300px]" title={displayConnectionError(connection)}>{displayConnectionError(connection)}</span>
             )}
-            <span className="text-xs text-text-muted">#{connection.priority > 0 ? connection.priority : "—"}</span>
+            <span className="text-xs text-text-muted">#{connection.priority > 0 ? connection.priority : "-"}</span>
           </div>
           {hasAnyProxy && (
             <div className="mt-1 flex flex-wrap items-center gap-2">

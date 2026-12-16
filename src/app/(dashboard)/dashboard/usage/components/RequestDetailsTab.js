@@ -333,33 +333,33 @@ export default function RequestDetailsTab() {
                        </span>
                      </td>
                     <td className="max-w-[140px] truncate p-4 font-mono text-sm text-text-muted" title={detail.clientIp || ""}>
-                      {detail.clientIp || "—"}
+                      {detail.clientIp || "-"}
                     </td>
                     <td className="whitespace-nowrap p-4 text-sm">
                       <span className={cn(
                         "inline-block rounded px-2 py-0.5 text-xs font-semibold",
                         detail.status === "success" ? "bg-green-500/15 text-green-600" : "bg-red-500/15 text-red-600"
                       )}>
-                        {detail.status || "—"}{detail.status !== "success" && (detail.statusCode ?? detail.httpStatus ?? detail.errorCode) ? ` · ${detail.statusCode ?? detail.httpStatus ?? detail.errorCode}` : ""}
+                        {detail.status || "-"}{detail.status !== "success" && (detail.statusCode ?? detail.httpStatus ?? detail.errorCode) ? ` · ${detail.statusCode ?? detail.httpStatus ?? detail.errorCode}` : ""}
                       </span>
                     </td>
-                    <td className="p-4 font-mono text-sm text-text-main">{listFields.statusCode ?? "—"}</td>
-                    <td className="max-w-[180px] p-4 text-sm text-text-main"><span>{listFields.keyName || "—"}</span>{listFields.apiKeyMasked && <span className="mt-1 block font-mono text-xs text-text-muted">{listFields.apiKeyMasked}</span>}</td>
-                    <td className="max-w-[260px] p-4 text-sm text-danger"><span className="line-clamp-2">{listFields.errorExcerpt || "—"}</span></td>
+                    <td className="p-4 font-mono text-sm text-text-main">{listFields.statusCode ?? "-"}</td>
+                    <td className="max-w-[180px] p-4 text-sm text-text-main"><span>{listFields.keyName || "-"}</span>{listFields.apiKeyMasked && <span className="mt-1 block font-mono text-xs text-text-muted">{listFields.apiKeyMasked}</span>}</td>
+                    <td className="max-w-[260px] p-4 text-sm text-danger"><span className="line-clamp-2">{listFields.errorExcerpt || "-"}</span></td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
                       {getInputTokens(detail.tokens).toLocaleString()}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {getCachedTokens(detail.tokens) > 0 ? getCachedTokens(detail.tokens).toLocaleString() : "—"}
+                      {getCachedTokens(detail.tokens) > 0 ? getCachedTokens(detail.tokens).toLocaleString() : "-"}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {getCacheCreationTokens(detail.tokens) > 0 ? getCacheCreationTokens(detail.tokens).toLocaleString() : "—"}
+                      {getCacheCreationTokens(detail.tokens) > 0 ? getCacheCreationTokens(detail.tokens).toLocaleString() : "-"}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
                       {getOutputTokens(detail.tokens).toLocaleString()}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {typeof detail.cost === "number" ? `$${detail.cost.toFixed(4)}` : "—"}
+                      {typeof detail.cost === "number" ? `$${detail.cost.toFixed(4)}` : "-"}
                     </td>
                     <td className="p-4 text-sm text-text-muted">
                       <div className="flex flex-col gap-0.5">
@@ -433,11 +433,11 @@ export default function RequestDetailsTab() {
               </div>
               <div>
                 <span className="text-text-muted">Status code:</span>{" "}
-                <span className="text-text-main font-mono">{deriveListFields(selectedDetail).statusCode ?? "—"}</span>
+                <span className="text-text-main font-mono">{deriveListFields(selectedDetail).statusCode ?? "-"}</span>
               </div>
               <div>
                 <span className="text-text-muted">API key:</span>{" "}
-                <span className="text-text-main">{deriveListFields(selectedDetail).keyName || "—"}</span>
+                <span className="text-text-main">{deriveListFields(selectedDetail).keyName || "-"}</span>
                 {deriveListFields(selectedDetail).apiKeyMasked && <span className="ml-2 font-mono text-xs text-text-muted">{deriveListFields(selectedDetail).apiKeyMasked}</span>}
               </div>
               {deriveListFields(selectedDetail).errorExcerpt && (
@@ -532,7 +532,7 @@ export default function RequestDetailsTab() {
                 ) : (
                   <p className="text-sm text-text-muted">
                     Reason: <span className="font-mono">{selectedDetail.pxpipe.reason}</span>
-                    {selectedDetail.pxpipe.detail ? ` — ${selectedDetail.pxpipe.detail}` : ""}
+                    {selectedDetail.pxpipe.detail ? `: ${selectedDetail.pxpipe.detail}` : ""}
                   </p>
                 )}
               </div>

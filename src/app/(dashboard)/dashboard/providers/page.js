@@ -466,6 +466,7 @@ export default function ProvidersPage() {
 
   return (
     <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" aria-label="Provider routing instrument">
+      <h1 className="sr-only">Providers</h1>
       <header className="border-b border-[var(--color-border-strong)] bg-[var(--color-surface-strong)]">
         <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div className="min-w-0"><h2 className="text-xl font-semibold">Connection scope</h2><p className="mt-1 max-w-3xl text-sm text-[var(--color-text-muted)]">Filter the live matrix, inspect evidence, then enter the exact provider lane that needs intervention.</p></div>
@@ -555,8 +556,18 @@ function ProviderSignalRow({ position, providerId, provider, stats, authType, on
   const iconPath = apiKey
     ? (isCompatible && provider.apiType ? (provider.apiType === "responses" ? "/providers/oai-r.png" : "/providers/oai-cc.png") : isAnthropicCompatible ? "/providers/anthropic-m.png" : getProviderIconSrc(provider.id))
     : `/providers/${provider.id}.png`;
-  const state = allDisabled ? "disabled" : error > 0 ? "error" : connected > 0 || provider.noAuth ? "connected" : "unknown";
-  const stateLabel = allDisabled ? "Disabled" : error > 0 ? (errorClass && errorClass !== "unknown" ? errorClassLabel(errorClass) : "Error") : connected > 0 || provider.noAuth ? "Connected" : "Not connected";
+  const partial = !allDisabled && connected > 0 && error > 0;
+  const errorLabel = errorClass && errorClass !== "unknown" ? errorClassLabel(errorClass) : "Error";
+  const state = allDisabled ? "disabled" : partial ? "warning" : error > 0 ? "error" : connected > 0 || provider.noAuth ? "connected" : "unknown";
+  const stateLabel = allDisabled
+    ? "Disabled"
+    : partial
+      ? `Partial: ${connected}/${total} ready (${errorLabel})`
+      : error > 0
+        ? errorLabel
+        : connected > 0 || provider.noAuth
+          ? "Connected"
+          : "Not connected";
   const authLabel = authType === "oauth" ? "OAuth" : authType === "free" ? "Free tier" : authType === "compatible" ? "Compatible" : "API key";
 
   return (

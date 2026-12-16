@@ -105,7 +105,7 @@ export default function OpencodeModelStatusCard() {
 
       {rows.length === 0 ? (
         <p className="text-sm text-text-muted">
-          {known === null ? "Loading known retirements…" : "No retired ids recorded — run a check."}
+          {known === null ? "Loading known retirements…" : "No retired ids recorded. Run a check."}
         </p>
       ) : (
         <ul className="divide-y divide-[var(--color-border)]">

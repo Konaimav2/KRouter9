@@ -107,14 +107,14 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
       // endpoint. Never fall back to a dummy value silently — an explicit error
       // forces the user to pick (or create) a real credential.
       if (!apiKey.hasKey) {
-        setMessage({ type: "error", text: "No API key selected — pick a key above (or create one in the Keys page) before applying." });
+        setMessage({ type: "error", text: "No API key selected. Pick a key above (or create one in the Keys page) before applying." });
         return;
       }
       const resolved = await apiKey.resolve({ fallback: "", label: "apply", retry: handleApplySettings });
       if (!resolved.ok) return;
       const keyToUse = resolved.key;
       if (!keyToUse || keyToUse === "sk_krouter9") {
-        setMessage({ type: "error", text: "No API key selected — pick a key above (or create one in the Keys page) before applying." });
+        setMessage({ type: "error", text: "No API key selected. Pick a key above (or create one in the Keys page) before applying." });
         return;
       }
 
@@ -174,7 +174,7 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
     setModalOpen(false);
   };
 
-  const manualFallbackKey = "<API_KEY_FROM_DASHBOARD — select a key above to fill this in>";
+  const manualFallbackKey = "<API_KEY_FROM_DASHBOARD: select a key above to fill this in>";
   // Preview shows the masked token; Copy passes the revealed key.
   const getManualConfigs = (keyToUse = apiKey.display(manualFallbackKey)) => {
 

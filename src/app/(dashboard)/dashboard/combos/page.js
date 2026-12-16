@@ -274,6 +274,7 @@ export default function CombosPage() {
 
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" role="region" aria-label="Combo routing instrument">
+      <h1 className="sr-only">Combos</h1>
       <section className="border-b border-[var(--color-border-strong)]" aria-labelledby="route-mode-title">
         <header className="border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-3"><h2 id="route-mode-title" className="font-semibold">Routing model</h2><p className="text-xs text-[var(--color-text-muted)]">One alias, three ways to route a request.</p></header>
         <div className="grid gap-px overflow-hidden border border-[var(--color-border)] bg-[var(--color-border)] md:grid-cols-3">
@@ -363,9 +364,9 @@ export default function CombosPage() {
 }
 
 const STRATEGY_OPTIONS = [
-  { value: "fallback", label: "Fallback — try in order", shortLabel: "Fallback" },
-  { value: "round-robin", label: "Round Robin — rotate", shortLabel: "Round robin" },
-  { value: "fusion", label: "Fusion — panel + judge", shortLabel: "Fusion" },
+  { value: "fallback", label: "Fallback: try in order", shortLabel: "Fallback" },
+  { value: "round-robin", label: "Round Robin: rotate", shortLabel: "Round robin" },
+  { value: "fusion", label: "Fusion: panel + judge", shortLabel: "Fusion" },
 ];
 
 function ComboCard({ combo, getCaps, activeProviders = [], copied, onCopy, onDelete, onChangeModels, onRename, strategy = {}, onSetStrategy, expanded = false, onToggleExpanded = () => {} }) {
@@ -579,7 +580,7 @@ function ComboCard({ combo, getCaps, activeProviders = [], copied, onCopy, onDel
       {isFusion && (
         <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-2 text-xs">
           <Icon name="gavel" size={16} className="text-[var(--color-text-muted)]" /><span className="font-medium">Judge</span>
-          <button type="button" onClick={() => setShowJudgeSelect(true)} className="min-h-11 max-w-full truncate border border-dashed border-[var(--color-primary-border)] px-2 font-mono text-[var(--color-primary)]">{judge || `Auto — ${combo.models[0] || "first model"}`}</button>
+          <button type="button" onClick={() => setShowJudgeSelect(true)} className="min-h-11 max-w-full truncate border border-dashed border-[var(--color-primary-border)] px-2 font-mono text-[var(--color-primary)]">{judge || `Auto: ${combo.models[0] || "first model"}`}</button>
           {judge && <button type="button" onClick={() => onSetStrategy({ judgeModel: "" })} className="min-h-11 px-2 text-[var(--color-danger)]">Reset</button>}
         </div>
       )}

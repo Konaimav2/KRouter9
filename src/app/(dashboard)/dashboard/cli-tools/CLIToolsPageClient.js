@@ -73,14 +73,14 @@ export default function CLIToolsPageClient({ machineId }) {
       <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
         <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
           <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-          <h2 className="font-semibold">One-Click Setup</h2>
+          <h1 className="font-semibold">Client setup</h1>
         </header>
         <SetupWizardCard tools={setupTools} />
       </section>
       <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
         <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
           <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">02</span>
-          <h2 className="font-semibold">Installed clients</h2>
+          <h2 className="font-semibold">Registered clients</h2>
           <span className="data-text ml-auto text-xs text-[var(--color-text-muted)]">
             {regularTools.length} registered
           </span>

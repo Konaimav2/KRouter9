@@ -7,9 +7,9 @@ import { Button, Input, Select, Toggle } from "@/shared/components";
 import { ConfirmDialog, Dialog } from "@/shared/components/overlays";
 
 const POLICY_OPTIONS = [
-  { value: "off", label: "Off — all models allowed" },
-  { value: "whitelist", label: "Whitelist — only listed models" },
-  { value: "blacklist", label: "Blacklist — block listed models" },
+  { value: "off", label: "Off: all models allowed" },
+  { value: "whitelist", label: "Whitelist: only listed models" },
+  { value: "blacklist", label: "Blacklist: block listed models" },
 ];
 
 function asText(v) {
@@ -126,7 +126,7 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
         <Input
           value={manualEntry}
           onChange={(e) => setManualEntry(e.target.value)}
-          placeholder="provider/model-id — type, then Add"
+          placeholder="provider/model-id: type, then Add"
           hint={which === "blocked" ? "These models are rejected with 403." : "Empty = allow all. Matches trailing segment too."}
         />
         <Button variant="secondary" onClick={() => addManualEntry(which)} disabled={!manualEntry.trim()}>

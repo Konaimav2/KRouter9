@@ -703,7 +703,7 @@ export default function ProxyPoolsPage() {
 
         {freeLaneBindings.rotation.length > 0 && (
           <div className="border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-3 py-2 text-[11px] text-text-muted">
-            Rotation active for {freeLaneBindings.rotation.map((lane) => `${lane.providerId} (${lane.strategy})`).join(", ")} — every active pool is used, and the free lane refuses direct egress if none is usable.
+            Rotation active for {freeLaneBindings.rotation.map((lane) => `${lane.providerId} (${lane.strategy})`).join(", ")}. Every active pool is used, and the free lane refuses direct egress if none is usable.
           </div>
         )}
 
@@ -794,7 +794,7 @@ export default function ProxyPoolsPage() {
             </p>
             <ul className="text-xs text-text-muted list-disc pl-4 space-y-0.5">
               <li>Your IP is replaced by Vercel&apos;s dynamic edge IPs (hundreds of IPs across 20+ global regions)</li>
-              <li>Vercel serves millions of apps — providers can&apos;t block Vercel IPs without affecting legitimate traffic</li>
+              <li>Vercel serves millions of apps, so providers can&apos;t block Vercel IPs without affecting legitimate traffic</li>
               <li>Free tier: 100GB bandwidth/month, 500K edge invocations</li>
               <li>Deploy multiple relays on different accounts for more IP diversity</li>
             </ul>

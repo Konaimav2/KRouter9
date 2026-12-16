@@ -160,7 +160,7 @@ export default function ConsoleLogClient() {
         </div>
       </header>
 
-      {!live && <p className="border-x border-border bg-[var(--color-warning-wash)] px-4 py-2 text-sm text-warning" role="status">Paused — {bufferedCount} new lines buffered.</p>}
+      {!live && <p className="border-x border-border bg-[var(--color-warning-wash)] px-4 py-2 text-sm text-warning" role="status">Paused: {bufferedCount} new lines buffered.</p>}
       <section className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-field)] border border-border bg-surface" aria-label="Gateway console log">
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-surface p-3">
           <div className="inline-flex rounded-[var(--radius-control)] border border-border-strong p-0.5" role="radiogroup" aria-label="Log stream mode">

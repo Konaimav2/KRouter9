@@ -28,4 +28,9 @@ describe("endpoint row disabled readability and actions layout", () => {
     expect(row.props.children[4].props.className).toContain("flex-wrap");
     expect(row.props.children[4].props.className).toContain("min-w-0");
   });
+  it("defaults to Configured instead of claiming unverified reachability", () => {
+    const row = mod.exports.default({ label: "Local", url: "/v1" });
+    expect(row.props.children[1].props.children).toBe("Configured");
+    expect(row.props.children[1].props.className).toContain("text-text-muted");
+  });
 });

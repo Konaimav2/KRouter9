@@ -660,7 +660,7 @@ export default function ModelSelectModal({
           {allowProviderWildcard
             ? "Click to add/remove a model, or click a provider name for wildcard (e.g. provider/*). Search supports exclusions (e.g. claude -haiku) and RegEx (/pattern/)."
             : "Click to add, click again to remove. Search supports exclusions (e.g. claude -haiku) and RegEx (/pattern/)."}
-          {includeCombos && capFilter && " Combos are listed for convenience — capability is checked against their members at request time."}
+          {includeCombos && capFilter && " Combos are listed for convenience; capability is checked against their members at request time."}
         </span>
       </div>
 

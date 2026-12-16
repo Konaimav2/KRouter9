@@ -144,7 +144,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
           }
         }
         if (!keyToUse) {
-          setKeyError("No API key selected — pick a key or enter one manually");
+          setKeyError("No API key selected. Pick a key or enter one manually");
           setLoading(false);
           setPendingAction(null);
           return;
@@ -375,7 +375,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
           {serverIsWindows && !isAdmin && (
             <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600 border border-red-500/20">
               <Icon name="shield_lock" className="text-[14px]" />
-              <span>Administrator required — restart KRouter9 as Administrator to use MITM</span>
+              <span>Administrator required: restart KRouter9 as Administrator to use MITM</span>
             </div>
           )}
         </div>

@@ -662,7 +662,7 @@ export default function APIPageClient({ machineId }) {
 
       if (data.needsLogin && data.authUrl) {
         requestUserAuth(data.authUrl, "Open Login Page");
-        setTsProgress("Login required — click \"Open Login Page\" to continue");
+        setTsProgress("Login required. Click \"Open Login Page\" to continue");
         for (let i = 0; i < 40; i++) {
           await new Promise((r) => setTimeout(r, 3000));
           try {
@@ -877,7 +877,7 @@ export default function APIPageClient({ machineId }) {
     <div className="min-w-0 max-w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2"><h1 className="text-[length:var(--text-xl)] font-semibold tracking-[-0.02em]">Endpoint &amp; API keys</h1><span className="text-xs text-text-muted">Local mode</span></div>
+          <div className="flex items-center gap-2"><h1 className="text-[length:var(--text-xl)] font-semibold tracking-[-0.02em]">Endpoint &amp; API keys</h1><span className="text-xs text-text-muted">Local gateway</span></div>
           <p className="mt-1 text-sm text-text-muted">Secure the <code className="font-[var(--font-data)]">/v1</code> gateway with a named credential.</p>
         </div>
         <Button icon="add" onClick={() => setShowAddModal(true)}>Create API key</Button>
@@ -894,7 +894,7 @@ export default function APIPageClient({ machineId }) {
       <section className="overflow-hidden rounded-[var(--radius-field)] border border-border bg-surface" aria-labelledby="endpoints-title">
         <header className="border-b border-border px-4 py-3"><h2 id="endpoints-title" className="font-semibold">Endpoints</h2></header>
         <div className="hidden grid-cols-[7rem_8rem_minmax(0,1fr)_7rem_minmax(9rem,auto)] border-b border-border bg-surface-2 px-4 py-2 text-xs font-semibold text-text-muted md:grid"><span>Route</span><span>Status</span><span>Base URL</span><span>Access</span><span>Actions</span></div>
-        <EndpointRow label="Local" url={currentEndpoint} copyId="local_url" copied={copied} onCopy={copyWithFeedback} status="Reachable" access="Host" />
+        <EndpointRow label="Local" url={currentEndpoint} copyId="local_url" copied={copied} onCopy={copyWithFeedback} status="Configured" access="Host" />
         <EndpointRow label="Cloudflare" url={tunnelEnabled ? `${tunnelPublicUrl || tunnelUrl}/v1` : "Not configured"} copyId="tunnel_url" copied={copied} onCopy={copyWithFeedback} status={tunnelLoading ? tunnelProgress || "Connecting" : tunnelEnabled ? (tunnelReachable ? "Connected" : "Reconnecting") : "Off"} access={tunnelDashboardAccess ? "Dashboard and API" : "API only"} disabled={!tunnelEnabled} actions={<Button size="sm" variant="secondary" disabled={tunnelLoading} onClick={() => tunnelEnabled ? setShowDisableTunnelModal(true) : setShowEnableTunnelModal(true)}>{tunnelEnabled ? "Disable" : "Enable"}</Button>} />
         <EndpointRow label="Tailscale" url={tsEnabled ? `${tsUrl}/v1` : "Not configured"} copyId="ts_url" copied={copied} onCopy={copyWithFeedback} status={tsLoading ? tsProgress || "Connecting" : tsEnabled ? (tsReachable ? "Connected" : "Reconnecting") : "Off"} access={tunnelDashboardAccess ? "Dashboard and API" : "API only"} disabled={!tsEnabled} actions={<Button size="sm" variant="secondary" disabled={tsLoading} onClick={() => tsEnabled ? setShowDisableTsModal(true) : handleOpenTsModal()}>{tsEnabled ? "Disable" : "Enable"}</Button>} />
         {(tunnelEnabled || tsEnabled) && <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3"><div><p className="text-sm font-medium">Dashboard access</p><p className="text-xs text-text-muted">Allow authenticated dashboard access through remote routes.</p></div><Toggle checked={tunnelDashboardAccess} ariaLabel="Allow dashboard access through remote routes" onChange={() => handleTunnelDashboardAccess(!tunnelDashboardAccess)} /></div>}

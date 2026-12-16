@@ -256,7 +256,7 @@ export default function BasicChatPageClient() {
         if (providersRes.status === 401) {
           if (!cancelled) {
             setProviderGroups([]);
-            setLoadError("Session expired — please log in again.");
+            setLoadError("Session expired. Please log in again.");
           }
           return;
         }
@@ -1044,6 +1044,7 @@ export default function BasicChatPageClient() {
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-canvas)] text-[var(--color-text)]" role="region" aria-label="Playground routing instrument">
+      <h1 className="sr-only">Playground</h1>
       <div className="relative mx-auto flex h-full min-h-0 w-full max-w-[var(--layout-content-max)] flex-1 flex-col lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="hidden min-h-0 border-r border-[var(--color-border)] bg-[var(--color-surface)] lg:flex lg:flex-col lg:row-span-2">
           <div className="border-b border-[var(--color-border)] p-3"><Button fullWidth icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div>

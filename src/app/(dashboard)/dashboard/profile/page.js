@@ -972,6 +972,7 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto w-full max-w-[72rem] px-1 sm:px-0">
+      <h1 className="sr-only">Settings</h1>
       {loadError && (
         <LoadFailedState
           className="mb-4"

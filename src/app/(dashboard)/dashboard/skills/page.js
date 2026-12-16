@@ -26,7 +26,7 @@ function SkillRow({ skill }) {
   return <article className="grid gap-[var(--space-3)] border-b border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)] p-[var(--space-4)] last:border-b-0 hover:bg-[var(--color-surface-hover)] sm:grid-cols-[minmax(10rem,0.8fr)_minmax(16rem,1.5fr)_minmax(9rem,0.6fr)_auto] sm:items-start">
     <div className="min-w-0"><h2 className="text-sm font-semibold text-[var(--color-text)]">{skill.name}</h2>{skill.isEntry && <span className="text-xs text-[var(--color-primary)]">Start here</span>}</div>
     <div className="min-w-0"><p className={`text-sm text-[var(--color-text-muted)] ${!expanded && longPurpose ? "line-clamp-2" : ""}`}>{skill.description}</p>{longPurpose && <button type="button" className="mt-1 inline-flex min-h-11 items-center text-xs text-[var(--color-primary)] hover:bg-[var(--color-surface-hover)] focus-visible:shadow-[var(--focus-ring)]" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "Collapse purpose" : "Show full purpose"}</button>}</div>
-    <code className="break-all font-mono text-xs text-[var(--color-text-muted)]">{skill.endpoint || "—"}</code>
+    <code className="break-all font-mono text-xs text-[var(--color-text-muted)]">{skill.endpoint || "-"}</code>
     <div className="flex flex-wrap gap-[var(--space-2)] sm:justify-end"><CopyButton value={rawUrl} label={`Copy link for ${skill.name}`} /><ActionMenu skill={skill} sourceUrl={sourceUrl} /></div>
   </article>;
 }

@@ -347,6 +347,7 @@ export default function ComboDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <h1 className="sr-only">Media combo: {combo.name}</h1>
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">

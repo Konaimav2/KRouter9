@@ -43,7 +43,8 @@ export default function ToolSummaryCard({ toolId, tool, status, rowNumber }) {
     status?.endpoint ||
     status?.model ||
     tool.settingsFile ||
-    tool.description;
+    "";
+  const showEndpoint = endpoint && endpoint !== tool.description;
 
   return (
     <div
@@ -85,9 +86,11 @@ export default function ToolSummaryCard({ toolId, tool, status, rowNumber }) {
           <span aria-hidden="true">{state.glyph}</span>
           <span>{state.label}</span>
         </p>
-        <p className="data-text mt-1 truncate text-xs text-[var(--color-text-muted)]">
-          {endpoint}
-        </p>
+        {showEndpoint && (
+          <p className="data-text mt-1 truncate text-xs text-[var(--color-text-muted)]">
+            {endpoint}
+          </p>
+        )}
       </div>
       <Link
         href={`/dashboard/cli-tools/${toolId}`}

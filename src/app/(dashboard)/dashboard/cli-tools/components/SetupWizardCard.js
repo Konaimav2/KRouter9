@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import Link from "next/link";
 import Icon from "@/shared/components/Icon";
 import { CLI_SCAN_TARGETS } from "@/shared/constants/cliScanTargets";
 
@@ -379,7 +380,7 @@ export default function SetupWizardCard({ tools = [] }) {
           </p>
         ) : (
           <p className="text-xs text-[var(--color-text-muted)]">
-            Not scanned — no local detector
+            Not scanned: no local detector
           </p>
         )}
 
@@ -395,7 +396,7 @@ export default function SetupWizardCard({ tools = [] }) {
           </p>
         ) : (
           <p className="text-xs text-[var(--color-text-muted)]">
-            No scanner registered for this client.
+            No scanner registered for this client. Follow the setup guide link below.
           </p>
         )}
         {selectedToolId && (tools.some((t) => t.id === selectedToolId) || selectedToolId === "vscode") ? (
@@ -439,6 +440,15 @@ export default function SetupWizardCard({ tools = [] }) {
             <span>{copied ? "Copied" : "Copy"}</span>
           </button>
         </div>
+        {origin && !snippet && selectedToolId ? (
+          <Link
+            href={`/dashboard/cli-tools/${selectedToolId}`}
+            className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-[var(--color-primary)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+          >
+            <span>Open {selected?.name || "client"} setup guide</span>
+            <Icon name="arrow_forward" size={14} />
+          </Link>
+        ) : null}
       </div>
     </div>
   );

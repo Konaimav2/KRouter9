@@ -184,7 +184,10 @@ describe("endpoint and API key dashboard surface", () => {
     const html = renderClient();
 
     expect(html).toContain("Endpoint &amp; API keys");
-    expect(html).toContain("Local|/v1|Reachable|Host");
+    expect(html).toContain("Local gateway");
+    expect(html).toContain("Local|/v1|Configured|Host");
+    expect(html).not.toContain("Local mode");
+    expect(html).not.toContain("Reachable");
     expect(html).toContain("Cloudflare|Not configured|Off|API only");
     expect(html).toContain("Tailscale|Not configured|Off|API only");
     expect(html).toContain("Alpha production");

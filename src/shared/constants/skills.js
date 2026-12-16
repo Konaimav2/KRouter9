@@ -13,7 +13,7 @@ export const SKILLS = [
   {
     id: "krouter9",
     name: "KRouter9 (Entry)",
-    description: "Setup + index of all capabilities. Start here — covers base URL, auth, model discovery, and links to every capability skill.",
+    description: "Setup + index of all capabilities. Start here: covers base URL, auth, model discovery, and links to every capability skill.",
     endpoint: null,
     icon: "hub",
     isEntry: true,

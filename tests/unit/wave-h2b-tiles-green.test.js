@@ -217,4 +217,12 @@ describe("f7a health tiles and eligible provider lanes", () => {
     expect(html).toContain("Codex");
     expect(html).not.toContain("No providers match");
   });
+
+  it("labels a partial lane with its ready/total fraction instead of the total error class", () => {
+    const html = markup([
+      connection("partial-1", "tokenharbor", "apikey", "active", ""),
+      connection("partial-2", "tokenharbor", "apikey", "error", "invalid api key"),
+    ]);
+    expect(html).toContain("Partial: 1/2 ready (auth-invalid)");
+  });
 });

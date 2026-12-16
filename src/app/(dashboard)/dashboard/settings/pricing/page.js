@@ -88,7 +88,7 @@ export default function PricingSettingsPage() {
             Total Models
           </div>
           <div className="text-2xl font-bold mt-1">
-            {loading ? "..." : loadError ? "—" : getModelCount()}
+            {loading ? "..." : loadError ? "-" : getModelCount()}
           </div>
         </Card>
         <Card className="p-4">
@@ -96,7 +96,7 @@ export default function PricingSettingsPage() {
             Providers
           </div>
           <div className="text-2xl font-bold mt-1">
-            {loading ? "..." : loadError ? "—" : getProviders().length}
+            {loading ? "..." : loadError ? "-" : getProviders().length}
           </div>
         </Card>
         <Card className="p-4">

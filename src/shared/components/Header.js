@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "./Icon";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import HeaderMenu from "@/shared/components/HeaderMenu";
@@ -167,7 +167,7 @@ const getPageInfo = (pathname) => {
   if (pathname.includes("/skills"))
     return {
       title: "Agent Skills",
-      description: "Copy a link and paste to your AI to use KRouter9 — no install needed",
+      description: "Copy a link and paste to your AI to use KRouter9. No install needed",
       icon: "extension",
       breadcrumbs: [],
     };
@@ -277,37 +277,48 @@ export default function Header() {
     }
   };
 
-  const checkGateway = async () => {
-    setGatewayState("checking");
+  const gatewayCheckRef = useRef({ seq: 0, mounted: true });
+
+  const checkGateway = useCallback(async ({ showChecking = false } = {}) => {
+    const check = gatewayCheckRef.current;
+    const seq = ++check.seq;
+    if (showChecking) setGatewayState("checking");
+    let nextState = "offline";
+    let timer;
     try {
-      const response = await fetch("/api/health", { cache: "no-store" });
-      setGatewayState(response.ok ? "connected" : "degraded");
+      const controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), 4000);
+      const response = await fetch("/api/health", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      nextState = response.ok ? "connected" : "degraded";
     } catch {
-      setGatewayState("offline");
+      nextState = "offline";
     } finally {
-      setLastChecked(new Date());
+      if (timer) clearTimeout(timer);
     }
-  };
+    if (!check.mounted || seq !== check.seq) return;
+    setGatewayState(nextState);
+    setLastChecked(new Date());
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/health", { cache: "no-store" })
-      .then((response) => {
-        if (!cancelled) setGatewayState(response.ok ? "connected" : "degraded");
-      })
-      .catch(() => {
-        if (!cancelled) setGatewayState("offline");
-      })
-      .finally(() => {
-        if (!cancelled) setLastChecked(new Date());
-      });
-    return () => { cancelled = true; };
-  }, []);
+    const check = gatewayCheckRef.current;
+    check.mounted = true;
+    // Initial read is async and only writes state after the request settles.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    checkGateway();
+    return () => {
+      check.mounted = false;
+      check.seq += 1;
+    };
+  }, [checkGateway]);
 
   const gatewayLabel = gatewayState === "checking"
     ? "Checking gateway"
     : gatewayState === "connected"
-      ? "Local"
+      ? "Gateway healthy"
       : gatewayState === "degraded"
         ? "Degraded"
         : "Offline";
@@ -323,12 +334,12 @@ export default function Header() {
                 return (
                   <div key={`${crumb.href || "current"}-${index}`} className={`items-center gap-1.5 sm:gap-2 min-w-0 ${index < breadcrumbs.length - 1 ? "hidden sm:flex shrink-0" : "flex flex-1"}`}>
                     {index > 0 ? <span aria-hidden="true" className="hidden text-[var(--color-text-subtle)] sm:inline">/</span> : null}
-                    {crumb.href ? <Link href={crumb.href} className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link> : <h1 className="min-w-0 truncate" title={label}>{label}</h1>}
+                    {crumb.href ? <Link href={crumb.href} className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link> : <span className="min-w-0 truncate" title={label}>{label}</span>}
                   </div>
                 );
               })}
             </nav>
-          ) : title ? <h1 className="route-ribbon__title">{translate(title)}</h1> : null}
+          ) : title ? <div className="route-ribbon__title">{translate(title)}</div> : null}
           {description ? <span className="sr-only">{translate(description)}</span> : null}
         </div>
 
@@ -336,8 +347,8 @@ export default function Header() {
           <span className="gateway-state__mark" aria-hidden="true" />
           <span>{gatewayLabel}</span>
           <span className="gateway-state__version">v{APP_CONFIG.version}</span>
-          {lastChecked ? <span className="sr-only">Last checked {lastChecked.toLocaleTimeString()}</span> : null}
-          {gatewayState === "offline" || gatewayState === "degraded" ? <button type="button" onClick={checkGateway}>Retry</button> : null}
+          {lastChecked ? <span className="gateway-state__checked" title={lastChecked.toLocaleString()}>Last checked {lastChecked.toLocaleTimeString()}</span> : null}
+          {gatewayState === "offline" || gatewayState === "degraded" ? <button type="button" onClick={() => checkGateway({ showChecking: true })}>Retry</button> : null}
         </div>
 
         <div className="route-ribbon__actions" role="group" aria-label="Page and application actions">

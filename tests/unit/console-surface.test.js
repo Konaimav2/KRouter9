@@ -145,7 +145,7 @@ describe("console log dashboard surface", () => {
     pause.props.onClick();
 
     const html = renderClient();
-    expect(html).toContain("Paused — 0 new lines buffered.");
+    expect(html).toContain("Paused: 0 new lines buffered.");
     expect(html).toContain("Live tail off");
   });
 

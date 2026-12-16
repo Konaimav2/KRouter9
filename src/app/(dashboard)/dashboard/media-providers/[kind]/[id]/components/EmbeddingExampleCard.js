@@ -262,7 +262,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
             value={apiKey}
             aria-label="API key (optional, overrides the stored key)"
             onChange={(e) => { setKeyError(""); setApiKey(e.target.value); }}
-            placeholder={maskedKeys.length > 0 ? "optional — overrides the stored key" : "sk-..."}
+            placeholder={maskedKeys.length > 0 ? "optional, overrides the stored key" : "sk-..."}
             className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary font-mono"
           />
         </Row>

@@ -303,9 +303,10 @@ describe("F10 media combo breadcrumb", () => {
     expect(markup).toContain("voice-chain");
     expect(markup).not.toContain(UUID);
     expect(markup).not.toContain('href="/dashboard/media-providers/combo"');
-    const current = find(tree, (n) => n.type === "h1" && text(n).includes("voice-chain"));
+    const current = find(tree, (n) => n.type === "span" && text(n).includes("voice-chain"));
     expect(current.props.className).toMatch(/truncate/);
     expect(current.props.title).toBe("voice-chain");
+    expect(all(tree, (n) => n.type === "h1")).toHaveLength(0);
   });
 });
 

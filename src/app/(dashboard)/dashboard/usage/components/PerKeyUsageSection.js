@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { aggregatePerKey } from "./usageMeta.js";
 
 const fmt = (value) => new Intl.NumberFormat().format(Number(value) || 0);
-const fmtTime = (value) => value ? new Date(value).toLocaleString() : "—";
+const fmtTime = (value) => value ? new Date(value).toLocaleString() : "-";
 
 function Metric({ label, value, tone = "" }) { return <div className="min-w-0 border-r border-[color-mix(in_srgb,currentColor_18%,transparent)] p-[var(--space-3)] last:border-r-0"><dt className="text-xs text-[var(--color-text-muted)]">{label}</dt><dd className={`mt-1 font-mono text-lg tabular-nums ${tone}`}>{value}</dd></div>; }
 

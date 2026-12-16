@@ -167,6 +167,20 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, index =
 
   const errorClass = connection.lastError ? normalizeErrorClass(connection) : null;
   const displayError = displayConnectionError(connection);
+  const enabled = connection.isActive !== false;
+  const testErrorClass = errorClass && errorClass !== "unknown" ? errorClass : null;
+  const testStatusLabel = testErrorClass
+    ? `Last test: ${errorClassLabel(testErrorClass)}`
+    : enabled && effectiveStatus && effectiveStatus !== "active" && effectiveStatus !== "success"
+      ? `Last test: ${effectiveStatus}`
+      : null;
+  const testStatusVariant = testErrorClass
+    ? testErrorClass === "ratelimited"
+      ? "warning"
+      : testErrorClass === "network"
+        ? "info"
+        : "error"
+    : getStatusVariant();
 
   return (
     <div className={`grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-3 px-2 py-3 transition-colors hover:bg-[var(--color-surface-hover)] sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center ${connection.isActive === false ? "bg-[var(--color-surface-strong)]" : ""}`}>
@@ -198,12 +212,17 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, index =
             <p className="text-xs text-text-muted truncate">{secondaryDisplayName}</p>
           )}
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-            <Badge variant={getStatusVariant()} size="sm" dot>
-              {connection.isActive === false ? "disabled" : (effectiveStatus || "Unknown")}
+            <Badge variant={enabled ? "success" : "default"} size="sm" dot>
+              {enabled ? "Enabled" : "Disabled"}
             </Badge>
             <Badge variant="default" size="sm">
               {authLabel}
             </Badge>
+            {testStatusLabel && (
+              <Badge variant={testStatusVariant} size="sm">
+                {testStatusLabel}
+              </Badge>
+            )}
             {hasAnyProxy && (
               <Badge variant={proxyBadgeVariant} size="sm">
                 Proxy
@@ -215,7 +234,6 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, index =
                 {displayError}
               </span>
             )}
-            {errorClass && errorClass !== "unknown" && <Badge variant="error" size="sm">{errorClassLabel(errorClass)}</Badge>}
             {connection.globalPriority && (
               <span className="text-xs text-text-muted">Auto: {connection.globalPriority}</span>
             )}

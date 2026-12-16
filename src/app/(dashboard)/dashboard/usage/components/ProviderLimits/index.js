@@ -1327,7 +1327,7 @@ export default function ProviderLimits() {
                   <>
                     {isDepleted && (
                       <div className="mb-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-2 py-1 text-center text-[11px] font-medium text-red-600 dark:text-red-400">
-                        Quota depleted — resets at the time shown below
+                        Quota depleted. Resets at the time shown below
                       </div>
                     )}
                     {noQuotaRows.map((row) => <p key={getQuotaVisibilityKey(row) || row.name} className="break-words px-1 py-2 text-xs text-text-muted">{row.name}: No quota reported by this provider</p>)}
