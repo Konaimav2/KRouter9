@@ -131,7 +131,7 @@ export default function DocsPage() {
         </div>
       </header>
       <div className="mx-auto grid max-w-[var(--layout-content-max)] gap-8 px-4 py-8 lg:grid-cols-[220px_minmax(0,var(--layout-reading-max))_180px] lg:px-8">
-        <aside className="hidden lg:block"><nav aria-label="Documentation sections" className="sticky top-24 border-l border-[var(--color-border)] pl-4"><p className="mb-3 text-xs font-semibold tracking-[var(--tracking-label)] text-[var(--color-text-subtle)]">Sections</p><DocsJumpMenu sections={index} variant="links" /></nav></aside>
+        <aside className="hidden lg:block"><nav aria-label="Documentation sections" className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto border-l border-[var(--color-border)] pl-4"><p className="mb-3 text-xs font-semibold tracking-[var(--tracking-label)] text-[var(--color-text-subtle)]">Sections</p><DocsJumpMenu sections={index} variant="links" /></nav></aside>
         <main id="docs-main" tabIndex={-1} className="min-w-0">
           <DocsJumpMenu sections={index} />
           <section id="quickstart" tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24">

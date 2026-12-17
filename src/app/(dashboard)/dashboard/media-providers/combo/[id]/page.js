@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Card, Button, Input, Toggle, ModelSelectModal } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
-import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
+import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS, resolveProviderId } from "@/shared/constants/providers";
 import LoadFailedState from "@/shared/components/LoadFailedState";
 import { pickDefaultKeyId, labelForMaskedKey, isRunBlocked, maskedKeyToken } from "@/lib/maskedKeyClient";
 import { useOnDemandKey } from "@/shared/hooks/useOnDemandKey";
@@ -20,6 +20,18 @@ function parseModelEntry(entry) {
   const idx = entry.indexOf("/");
   if (idx < 0) return { providerId: entry, model: "" };
   return { providerId: entry.slice(0, idx), model: entry.slice(idx + 1) };
+}
+
+// Resolve combos that reference LLM aliases or custom-node prefixes before
+// requesting a packaged icon; unknown prefixes fall back without a request.
+function resolveComboIconId(providerId, connections) {
+  if (!providerId) return "";
+  const resolvedId = resolveProviderId(providerId);
+  if (AI_PROVIDERS[resolvedId]) return resolvedId;
+  const connection = (connections || []).find(
+    (c) => c?.providerSpecificData?.prefix === providerId || c?.provider === providerId
+  );
+  return connection?.provider || "";
 }
 
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
@@ -347,7 +359,6 @@ export default function ComboDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">Media combo: {combo.name}</h1>
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
@@ -359,7 +370,7 @@ export default function ComboDetailPage() {
           </div>
           <div className="min-w-0">
             <p className="text-xs text-text-muted">{kindLabel} Combo</p>
-            <code className="text-lg font-semibold font-mono">{combo.name}</code>
+            <h1 className="truncate text-xl font-semibold tracking-[-0.02em]">{combo.name}</h1>
           </div>
         </div>
         <Button variant="outline" icon="delete" onClick={handleDelete} className="text-danger border-red-200 hover:bg-red-50">
@@ -403,11 +414,12 @@ export default function ComboDetailPage() {
             {providers.map((entry, idx) => {
               const { providerId, model } = parseModelEntry(entry);
               const p = AI_PROVIDERS[providerId];
+              const iconId = resolveComboIconId(providerId, connections);
               return (
                 <div key={`${entry}-${idx}`} className="flex items-center gap-3 p-2 rounded-lg bg-black/[0.02] dark:bg-white/[0.02]">
                   <span className="text-xs text-text-muted w-5 text-center">{idx + 1}</span>
                   <ProviderIcon
-                    src={`/providers/${providerId}.png`}
+                    src={iconId ? `/providers/${iconId}.png` : null}
                     alt={p?.name || providerId}
                     size={24}
                     className="object-contain rounded shrink-0"

@@ -485,7 +485,7 @@ export default function ToolDetailClient({ toolId, machineId }) {
         Back to CLI Tools
       </Link>
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-text-main sm:text-2xl">
+        <h1 className="text-xl font-semibold tracking-[-0.02em] text-text-main">
           {tool.name}
         </h1>
         <p className="text-sm text-text-muted">{tool.description}</p>

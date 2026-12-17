@@ -886,7 +886,6 @@ export default function APIPageClient({ machineId }) {
       <section className="rounded-[var(--radius-field)] border border-border bg-surface" aria-labelledby="security-title">
         <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 id="security-title" className="text-sm font-semibold">Security</h2><p className="mt-1 text-xs text-text-muted">API key required <span className={requireApiKey ? "text-success" : "text-danger"}>{requireApiKey ? "Enabled" : "Not required"}</span> · Remote exposure {tunnelEnabled || tsEnabled ? "on" : "off"}</p></div>
-          <a href="/dashboard/profile" className="inline-flex min-h-11 items-center self-start text-sm text-primary hover:underline sm:self-auto">Open settings</a>
         </div>
         {(isLoginUnsafe || (isRemoteHost && !requireApiKey)) && <div className="border-t border-border p-3"><SecurityWarning message={isLoginUnsafe ? unsafeReason : "Remote API access is open without a required key."} action={{ label: "Open settings", href: "/dashboard/profile" }} /></div>}
       </section>

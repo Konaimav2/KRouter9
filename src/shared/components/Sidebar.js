@@ -95,6 +95,22 @@ export default function Sidebar() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setOpenZone(null), [pathname]);
 
+  // The mobile sheet only belongs to the narrow shell. Crossing to the desktop
+  // rail closes it so desktop never keeps a modal trap or backdrop around.
+  useEffect(() => {
+    if (!openZone || typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const media = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (media.matches) setOpenZone(null);
+    };
+    if (media.addEventListener) media.addEventListener("change", closeOnDesktop);
+    else media.addListener?.(closeOnDesktop);
+    return () => {
+      if (media.removeEventListener) media.removeEventListener("change", closeOnDesktop);
+      else media.removeListener?.(closeOnDesktop);
+    };
+  }, [openZone]);
+
   useEffect(() => {
     if (!openZone || !trayRef.current) return undefined;
     const tray = trayRef.current;
@@ -142,15 +158,56 @@ export default function Sidebar() {
     setShutdownOpen(false);
   };
 
+  const openShutdownFromSheet = () => {
+    returnFocusRef.current?.focus?.();
+    setOpenZone(null);
+    setShutdownOpen(true);
+  };
+
   const zone = ZONES.find((candidate) => candidate.id === openZone);
 
   return (
     <>
-      <aside className="command-spine" aria-label="Dashboard zones">
-        <Link href="/dashboard/basic-chat" className="command-spine__brand" aria-label={`${APP_CONFIG.name} home`}>
+      <aside className="command-spine" aria-label="Dashboard navigation">
+        <Link href="/dashboard" className="command-spine__brand" aria-label={`${APP_CONFIG.name} dashboard home`}>
           <Image src="/krouter9.png" alt="" width={32} height={32} className="size-8 rounded-[var(--radius-control)] object-contain" />
+          <span className="command-spine__brand-name">KRouter9</span>
         </Link>
-        <nav className="command-spine__zones" aria-label="Operating zones">
+        <nav className="command-rail" aria-label="Dashboard destinations">
+          {ZONES.map((zoneGroup) => {
+            const items = zoneGroup.items.filter(([, , , gate]) => gate !== "translator" || enableTranslator);
+            return (
+              <div key={zoneGroup.id} className="command-rail__group" role="group" aria-labelledby={`rail-zone-${zoneGroup.id}`}>
+                <p id={`rail-zone-${zoneGroup.id}`} className="command-rail__zone-label">{zoneGroup.label}</p>
+                <ul className="command-rail__list">
+                  {items.map(([href, label, icon]) => {
+                    const selected = isDestinationActive(pathname, href);
+                    return (
+                      <li key={href}>
+                        <Link href={href} aria-current={selected ? "page" : undefined} className={cn("command-rail__link", selected && "is-current")}>
+                          <Icon name={icon} aria-hidden="true" />
+                          <span className="command-rail__label">{label}</span>
+                          {selected ? <span className="sr-only">Current page</span> : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </nav>
+        <div className="command-spine__utility">
+          {updateInfo ? (
+            <a href={UPDATER_CONFIG.installCmdLatest ? "/dashboard/profile#updates" : "/dashboard/profile"} className="command-utility" aria-label={`Update available, version ${updateInfo.latestVersion}`}>
+              <Icon name="download" aria-hidden="true" /><span>Update<br /><b>v{updateInfo.latestVersion}</b></span>
+            </a>
+          ) : <span className="command-ready" title={`KRouter9 v${APP_CONFIG.version}`}>v{APP_CONFIG.version}</span>}
+          <button type="button" onClick={() => setShutdownOpen(true)} className="command-utility command-utility--danger" aria-label="Shutdown KRouter9">
+            <Icon name="power_settings_new" aria-hidden="true" /><span>Shutdown</span>
+          </button>
+        </div>
+        <nav className="command-spine__zones" aria-label="Dashboard zones">
           {ZONES.map((item, index) => {
             const expanded = item.id === openZone;
             const current = item.id === activeZone;
@@ -173,16 +230,6 @@ export default function Sidebar() {
             );
           })}
         </nav>
-        <div className="command-spine__utility">
-          {updateInfo ? (
-            <a href={UPDATER_CONFIG.installCmdLatest ? "/dashboard/profile#updates" : "/dashboard/profile"} className="command-utility" aria-label={`Update available, version ${updateInfo.latestVersion}`}>
-              <Icon name="download" aria-hidden="true" /><span>Update<br /><b>v{updateInfo.latestVersion}</b></span>
-            </a>
-          ) : <span className="command-ready" title={`KRouter9 v${APP_CONFIG.version}`}>v{APP_CONFIG.version}</span>}
-          <button type="button" onClick={() => setShutdownOpen(true)} className="command-utility command-utility--danger" aria-label="Shutdown KRouter9">
-            <Icon name="power_settings_new" aria-hidden="true" /><span>Shutdown</span>
-          </button>
-        </div>
       </aside>
 
       {zone ? (
@@ -208,9 +255,21 @@ export default function Sidebar() {
               })}
             </nav>
             {zone.id === "system" ? (
-              <div className="task-tray__mobile-links">
+              <div className="task-tray__mobile-links" role="group" aria-label="Application utilities">
                 <Link href="/docs" className="task-destination"><Icon name="menu_book" aria-hidden="true" /><span>Docs</span></Link>
                 <Link href="/dashboard/profile#changelog" className="task-destination"><Icon name="history" aria-hidden="true" /><span>Change Log</span></Link>
+                {updateInfo ? (
+                  <a href={UPDATER_CONFIG.installCmdLatest ? "/dashboard/profile#updates" : "/dashboard/profile"} className="task-destination" aria-label={`Update available, version ${updateInfo.latestVersion}`}>
+                    <Icon name="download" aria-hidden="true" /><span>Update available <b>v{updateInfo.latestVersion}</b></span>
+                  </a>
+                ) : (
+                  <div className="task-destination task-destination--status" role="status">
+                    <Icon name="check_circle" aria-hidden="true" /><span>Version v{APP_CONFIG.version}</span>
+                  </div>
+                )}
+                <button type="button" className="task-destination task-destination--danger" aria-label="Shutdown KRouter9" onClick={openShutdownFromSheet}>
+                  <Icon name="power_settings_new" aria-hidden="true" /><span>Shutdown</span>
+                </button>
               </div>
             ) : null}
           </aside>

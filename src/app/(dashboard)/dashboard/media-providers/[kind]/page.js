@@ -251,19 +251,21 @@ export default function MediaProviderKindPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">{kindConfig.label}</h1>
-      {(isEmbedding || supportsCombo) && (
-        <div className="flex items-center justify-end gap-2">
-          {supportsCombo && (
-            <Button size="sm" icon="add" onClick={handleCreateCombo}>Create Combo</Button>
-          )}
-          {isEmbedding && (
-            <Button size="sm" icon="add" onClick={() => setShowAddCustomEmbedding(true)}>
-              Add Custom Embedding
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="flex flex-col gap-3 border-b border-[var(--color-border)] pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-semibold tracking-[-0.02em]">{kindConfig.label}</h1>
+        {(isEmbedding || supportsCombo) && (
+          <div className="flex items-center justify-end gap-2">
+            {supportsCombo && (
+              <Button size="sm" icon="add" onClick={handleCreateCombo}>Create Combo</Button>
+            )}
+            {isEmbedding && (
+              <Button size="sm" icon="add" onClick={() => setShowAddCustomEmbedding(true)}>
+                Add Custom Embedding
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
       {loadError ? (
         <LoadFailedState

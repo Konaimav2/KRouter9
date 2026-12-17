@@ -1,4 +1,4 @@
-// Wave G4 (ui-fix QA round 4, shard A + shard C RESULTS.md).
+// Wave G4 (ui-fix QA round 4, shard A + shard C RESULTS.md), landing refresh W4.
 //  S1  aria-prohibited-attr: no generic element (div/span/p/...) carries
 //      aria-label / aria-labelledby without a role, anywhere in src/.
 //  S2  every loading skeleton is a status region: role="status" +
@@ -6,13 +6,14 @@
 //      loads, and decorative bars aria-hidden.
 //  M1  pages under (dashboard) never render their own <main>; DashboardLayout's
 //      #dashboard-main is the only main landmark.
-//  L1  landing hero provider pills: white text >= 4.5:1 on the pill.
-//  L2  landing paints its own dark surface on the content wrapper (not only in a
-//      fixed pointer-events-none layer that axe and unrastered tiles skip).
-//  L3  worst-case composite of every translucent decorative layer stays under
-//      the text colours of the transparent sections (hero, features, CTA) at
-//      >= 4.5:1.
-//  L4  nothing on the landing depends on scroll-triggered JS to become visible.
+//  L1  landing uses Switchboard token fg/bg pairs that meet 4.5:1 in dark and
+//      light themes, with no raw palette colours.
+//  L2  landing root paints the shared token canvas and follows the global theme
+//      instead of forcing a dark-only #181411 surface.
+//  L3  landing removes animated orbs, grid overlays, blur/glow, looping
+//      keyframes and off-scale display type; motion is colour transitions only.
+//  L4  nothing on the landing depends on scroll-triggered JS to become visible
+//      and the global reduced-motion guard stays in place.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -94,120 +95,154 @@ describe("G4 M1: one main landmark in the dashboard", () => {
   });
 });
 
-// ---- colour helpers ------------------------------------------------------------
-const theme = readFileSync(join(ROOT, "node_modules/tailwindcss/theme.css"), "utf8");
-function oklchToRgb(L, C, H) {
-  L /= 100; const h = (H * Math.PI) / 180; const a = C * Math.cos(h); const b = C * Math.sin(h);
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
-  return lin.map((x) => { x = Math.min(1, Math.max(0, x)); return Math.round((x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055) * 255); });
+// ---- token contrast helpers ----------------------------------------------------
+const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
+function blockBody(selector) {
+  const start = css.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`missing block ${selector}`);
+  const open = css.indexOf("{", start);
+  return css.slice(open + 1, css.indexOf("}", open));
 }
-const hexRgb = (h) => { const v = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16)); };
-function colour(token) {
-  if (token === "white") return [255, 255, 255];
-  if (token.startsWith("#")) return hexRgb(token);
-  if (token.startsWith("[#")) return hexRgb(token.slice(1, -1));
-  const m = theme.match(new RegExp(`--color-${token}:\\s*oklch\\(([\\d.]+)%\\s+([\\d.]+)\\s+([\\d.]+)\\)`));
-  if (!m) throw new Error(`unknown colour ${token}`);
-  return oklchToRgb(+m[1], +m[2], +m[3]);
+function parseVars(body) {
+  const vars = {};
+  for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
+  return vars;
 }
-const lum = (rgb) => { const [r, g, b] = rgb.map((c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const over = (fg, alpha, bg) => fg.map((c, i) => Math.round(c * alpha + bg[i] * (1 - alpha)));
-const textColours = (src) => [...new Set([...src.matchAll(/(?<![\w:-])text-(white|gray-\d00|\[#[0-9a-fA-F]{6}\])(?![\w/-])/g)].map((m) => m[1]))];
-
-describe("G4 L1: hero provider pills", () => {
-  const src = read("app/landing/components/FlowAnimation.js");
-  const pills = [...src.matchAll(/name: "([^"]+)",\s*color: "bg-([\w-]+|\[#[0-9a-fA-F]{6}\])",\s*textColor: "text-([\w-]+|\[#[0-9a-fA-F]{6}\])"/g)];
-  it("parses all four provider pills", () => expect(pills).toHaveLength(4));
-  for (const [, name, bg, fg] of pills) {
-    it(`${name}: text >= 4.5:1 on its pill`, () => {
-      expect(ratio(colour(fg), colour(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    });
-  }
-});
-
-describe("G4 L2: landing owns its dark surface", () => {
-  const page = read("app/landing/page.js");
-  const rootCls = page.match(/return \(\s*<div\b[^>]*className="([^"]*)"/)[1];
-  it("the content wrapper paints an opaque dark background and fills the viewport", () => {
-    const bg = rootCls.match(/(?<![\w:-])bg-\[(#[0-9a-fA-F]{6})\](?!\/)/)?.[1];
-    expect(bg, rootCls).toBeTruthy();
-    expect(ratio([255, 255, 255], hexRgb(bg))).toBeGreaterThanOrEqual(7);
-    expect(rootCls).toMatch(/(?<![\w:-])(min-h-screen|min-h-\[100dvh\]|min-h-dvh)(?![\w-])/);
+const darkVars = parseVars(blockBody(":root"));
+const lightVars = { ...darkVars, ...parseVars(blockBody(":root:not(.dark)")) };
+function resolve(vars, name, depth = 0) {
+  if (depth > 12) throw new Error(`var loop at ${name}`);
+  if (name.startsWith("#")) return name;
+  const raw = vars[name];
+  if (raw === undefined) return undefined;
+  const ref = raw.match(/^var\((--[\w-]+)\)$/);
+  return ref ? resolve(vars, ref[1], depth + 1) : raw;
+}
+function hexRgb(hex) {
+  let h = hex.replace("#", "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   });
-  it("the wrapper is marked as the landing root and html/body adopt its dark canvas", () => {
-    expect(page).toMatch(/data-landing-root/);
-    expect(page).toMatch(/html:has\(\[data-landing-root\]\)[^{]*\{[^}]*background(-color)?:\s*#181411/);
-    expect(page).toMatch(/html:has\(\[data-landing-root\]\)[^{]*\{[^}]*color-scheme:\s*dark/);
-  });
-  it("the fixed decorative layer is aria-hidden", () => {
-    expect(page).toMatch(/<div aria-hidden="true" className="fixed inset-0/);
-  });
-});
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a, b) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+function tokenRatio(theme, fg, bg) {
+  const vars = theme === "dark" ? darkVars : lightVars;
+  const a = resolve(vars, fg);
+  const b = resolve(vars, bg);
+  if (!(a || "").startsWith("#") || !(b || "").startsWith("#")) throw new Error(`${theme}: ${fg}=${a} ${bg}=${b} unresolved`);
+  return ratio(hexRgb(a), hexRgb(b));
+}
 
-describe("G4 L3: translucent decoration never drops text below 4.5:1", () => {
-  const page = read("app/landing/page.js");
-  const hero = read("app/landing/components/HeroSection.js");
-  const features = read("app/landing/components/Features.js");
-  const base = hexRgb(page.match(/className="[^"]*?(?<![\w:-])bg-\[(#[0-9a-fA-F]{6})\](?!\/)[^"]*"/)[1]);
-  // Every translucent fill of the fixed layer (it can sit under any section), all
-  // stacked at full alpha (blur only lowers the peak, so this is a bound), plus
-  // the section's own glow/gradient.
-  const layers = [];
-  const decor = page.slice(page.indexOf("fixed inset-0"), page.indexOf("relative z-10"));
-  for (const m of decor.matchAll(/bg-(\[#[0-9a-fA-F]{6}\]|[a-z]+-\d00)\/(\d+)/g)) layers.push([colour(m[1]), +m[2] / 100]);
-  const grid = decor.match(/opacity-\[([\d.]+)\]/);
-  if (grid) layers.push([hexRgb("#f97815"), +grid[1]]);
-  const heroGlow = [...hero.matchAll(/bg-(\[#[0-9a-fA-F]{6}\])\/(\d+)[^"]*blur/g)].map((m) => [colour(m[1]), +m[2] / 100]);
-  const ctaGlow = [...page.matchAll(/from-(\[#[0-9a-fA-F]{6}\])\/(\d+)/g)].map((m) => [colour(m[1]), +m[2] / 100]);
-  const stack = (extra) => [...layers, ...extra].reduce((bg, [c, a]) => over(c, a, bg), base);
+const LANDING_FILES = walk(join(SRC, "app/landing")).filter((f) => !f.endsWith("AnimatedBackground.js"));
+const landingSource = (f) => readFileSync(f, "utf8");
+const landingFileList = LANDING_FILES.map(rel);
 
-  it("finds the decorative layers", () => {
-    expect(layers.length).toBeGreaterThanOrEqual(4);
-    expect(heroGlow).toHaveLength(1);
-    expect(ctaGlow).toHaveLength(1);
-  });
-  const heading = features.slice(0, features.indexOf("grid grid-cols"));
-  const ctaStart = page.indexOf("CTA Section");
-  const cta = page.slice(ctaStart, page.indexOf("</section>", ctaStart));
-  const transparentText = [
-    ["hero", hero.replace(/className="[^"]*bg-\[#[0-9a-fA-F]{6}\](?!\/)[^"]*"/g, ""), heroGlow],
-    ["features heading", heading, []],
-    ["cta", cta.replace(/className="[^"]*bg-\[#[0-9a-fA-F]{6}\](?!\/)[^"]*"/g, ""), ctaGlow],
+describe("G4 L1: landing uses accessible Switchboard token pairs", () => {
+  const PAIRS = [
+    ["--color-text", "--color-canvas"],
+    ["--color-text", "--color-surface"],
+    ["--color-text-muted", "--color-canvas"],
+    ["--color-text-muted", "--color-surface"],
+    ["--color-text-muted", "--color-surface-raised"],
+    ["--color-text-subtle", "--color-canvas"],
+    ["--color-text-subtle", "--color-surface"],
+    ["--color-primary", "--color-canvas"],
+    ["--color-primary", "--color-surface"],
+    ["--color-on-primary", "--color-primary"],
+    ["--color-on-primary", "--color-primary-hover"],
+    ["--color-code-fg", "--color-code-bg"],
+    ["--color-code-muted", "--color-code-bg"],
   ];
-  for (const [where, src, extra] of transparentText) {
-    it(`${where}: inherited white and every text colour >= 4.5:1 on the worst composite`, () => {
-      const worst = stack(extra);
-      for (const c of ["white", ...textColours(src)]) {
-        expect(ratio(colour(c), worst), `${where}: ${c} on rgb(${worst})`).toBeGreaterThanOrEqual(4.5);
-      }
-    });
+  for (const theme of ["dark", "light"]) {
+    for (const [fg, bg] of PAIRS) {
+      it(`${theme}: ${fg} on ${bg} >= 4.5:1`, () => {
+        expect(tokenRatio(theme, fg, bg)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
   }
-  it("feature card hover titles stay >= 4.5:1 on the card plus its hover tint", () => {
-    for (const m of features.matchAll(/bg: "hover:bg-([a-z]+-\d00)\/(\d+)",[\s\S]*?titleHover: "group-hover:text-([a-z]+-\d00)"/g)) {
-      const surface = over(colour(m[1]), +m[2] / 100, hexRgb("#23180f"));
-      expect(ratio(colour(m[3]), surface), m[3]).toBeGreaterThanOrEqual(4.5);
+
+  it("rendered landing files use token colours, not raw palette or hex classes", () => {
+    for (const f of LANDING_FILES) {
+      const s = landingSource(f);
+      expect(s, rel(f)).not.toMatch(/(?<![\w:-])text-(?:white|black|gray-\d+|slate-\d+|zinc-\d+|neutral-\d+|stone-\d+)\b/);
+      expect(s, rel(f)).not.toMatch(/(?<![\w:-])bg-(?:white|black|gray-\d+|slate-\d+|zinc-\d+|neutral-\d+|stone-\d+)\b/);
+      expect(s, rel(f)).not.toMatch(/#f97815|#181411|#f59e0b|#6366f1/i);
+      expect(s, rel(f)).not.toMatch(/bg-\[#[0-9a-fA-F]{3,8}\]|text-\[#[0-9a-fA-F]{3,8}\]|border-\[#[0-9a-fA-F]{3,8}\]/);
+    }
+  });
+
+  it("landing components reference the shared token scale", () => {
+    expect(landingFileList.length).toBeGreaterThanOrEqual(6);
+    for (const f of LANDING_FILES) {
+      const s = landingSource(f);
+      if (/className=/.test(s)) expect(s, rel(f)).toMatch(/var\(--color-/);
+    }
+  });
+});
+
+describe("G4 L2: landing root uses the shared token canvas", () => {
+  const page = read("app/landing/page.js");
+
+  it("the wrapper is marked as the landing root, fills the viewport and paints token canvas/text", () => {
+    expect(page).toMatch(/data-landing-root/);
+    const root = page.match(/<div\b[^>]*data-landing-root[^>]*>/)?.[0] || "";
+    expect(root, "landing root tag").toBeTruthy();
+    expect(root).toMatch(/(?<![\w:-])min-h-dvh(?![\w-])/);
+    expect(root).toMatch(/bg-\[var\(--color-canvas\)\]/);
+    expect(root).toMatch(/text-\[var\(--color-text\)\]/);
+  });
+
+  it("does not force the old dark-only canvas or a custom html override", () => {
+    expect(page).not.toMatch(/#181411/);
+    expect(page).not.toMatch(/html:has\(\[data-landing-root\]\)/);
+    expect(page).not.toMatch(/color-scheme:\s*dark/);
+    expect(page).not.toMatch(/<style/);
+  });
+
+  it("has no fixed decorative background layer", () => {
+    expect(page).not.toMatch(/fixed inset-0/);
+    expect(page).not.toMatch(/aria-hidden="true" className="fixed/);
+  });
+});
+
+describe("G4 L3: landing removes slop and looping decoration", () => {
+  it("no animated orbs, grid overlays, blur, glow or keyframes in rendered landing files", () => {
+    const banned = /\banimate-(?:blob|ping|pulse)\b|\banimate-\[(?:float|dash)[^\]]*\]|blur-\[|backdrop-blur|@keyframes|\bsetInterval\b|\bsetTimeout\b|requestAnimationFrame|dot-grid-bg|landing-grid|bg-hero-gradient|backgroundImage|linear-gradient|radial-gradient|font-black|\btext-(?:5xl|7xl)\b|\bshadow-\[|transition-all|transition-transform|opacity-0\b/;
+    for (const f of LANDING_FILES) {
+      expect(landingSource(f), rel(f)).not.toMatch(banned);
+    }
+  });
+
+  it("motion is limited to colour transitions and the global reduced-motion guard remains", () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\)\s*\{[\s\S]*?animation:none!important[\s\S]*?transition:none!important/);
+    for (const f of LANDING_FILES) {
+      const transitions = landingSource(f).match(/\btransition-\w+/g) || [];
+      for (const cls of transitions) expect(cls, rel(f)).toBe("transition-colors");
     }
   });
 });
 
 describe("G4 L4: landing content needs no scroll-triggered JS to be visible", () => {
-  const files = walk(join(SRC, "app/landing"));
   it("no IntersectionObserver / scroll listeners gate visibility", () => {
-    for (const f of files) expect(readFileSync(f, "utf8"), rel(f)).not.toMatch(/IntersectionObserver|addEventListener\(\s*["']scroll/);
-  });
-  it("opacity-0 only on hover-revealed affordances", () => {
-    for (const f of files) {
-      for (const m of readFileSync(f, "utf8").matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
-        const cls = m[1] || m[2];
-        if (/(?<![\w:-])opacity-0(?![\w-])/.test(cls)) expect(cls, rel(f)).toMatch(/group-hover:opacity-100/);
-      }
+    for (const f of LANDING_FILES) {
+      expect(landingSource(f), rel(f)).not.toMatch(/IntersectionObserver|addEventListener\(\s*["']scroll/);
     }
   });
-  it("animated blobs stop under prefers-reduced-motion", () => {
-    expect(read("app/landing/page.js")).toMatch(/prefers-reduced-motion[\s\S]*animate-blob[\s\S]*animation:\s*none/);
+  it("no opacity-0 hidden content", () => {
+    for (const f of LANDING_FILES) {
+      expect(landingSource(f), rel(f)).not.toMatch(/(?<![\w:-])opacity-0(?![\w-])/);
+    }
+  });
+  it("focus-visible uses the shared 3px focus ring token", () => {
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*box-shadow:var\(--focus-ring\)/);
   });
 });

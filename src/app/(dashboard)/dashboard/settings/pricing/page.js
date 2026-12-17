@@ -58,7 +58,7 @@ export default function PricingSettingsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Pricing Settings</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.02em]">Pricing Settings</h1>
           <p className="text-text-muted mt-1">
             Configure pricing rates for cost tracking and calculations
           </p>

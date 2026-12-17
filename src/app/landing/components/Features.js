@@ -1,134 +1,60 @@
-"use client";
 import Icon from "@/shared/components/Icon";
 
-const FEATURES = [
-  { 
-    icon: "api", 
-    title: "Unified Endpoint", 
-    desc: "Access all providers via a single standard API URL.", 
-    colors: {
-      border: "hover:border-blue-500/50",
-      bg: "hover:bg-blue-500/5",
-      iconBg: "bg-blue-500/10",
-      iconText: "text-blue-500",
-      titleHover: "group-hover:text-blue-400"
-    }
+const CAPABILITIES = [
+  {
+    icon: "api",
+    title: "Unified endpoint",
+    description: "One /v1 endpoint for chat, responses, messages, embeddings, and media requests across the configured providers.",
   },
-  { 
-    icon: "bolt", 
-    title: "Easy Setup", 
-    desc: "Get up and running in minutes with npx command.", 
-    colors: {
-      border: "hover:border-orange-500/50",
-      bg: "hover:bg-orange-500/5",
-      iconBg: "bg-orange-500/10",
-      iconText: "text-orange-500",
-      titleHover: "group-hover:text-orange-400"
-    }
+  {
+    icon: "route",
+    title: "Ordered fallback routes",
+    description: "Define an ordered combo for a model id. When a connection fails or is rate limited, KRouter9 tries the next member in order.",
   },
-  { 
-    icon: "shield_lock", 
-    title: "Model Fallback", 
-    desc: "Automatically switch providers on failure or high latency.", 
-    colors: {
-      border: "hover:border-rose-500/50",
-      bg: "hover:bg-rose-500/5",
-      iconBg: "bg-rose-500/10",
-      iconText: "text-rose-500",
-      titleHover: "group-hover:text-rose-400"
-    }
+  {
+    icon: "query_stats",
+    title: "Usage and spend ledger",
+    description: "Review requests, token counts, and measured cost by period, API key, and provider in the Usage view.",
   },
-  { 
-    icon: "query_stats", 
-    title: "Usage Tracking", 
-    desc: "Detailed analytics and cost monitoring across all models.", 
-    colors: {
-      border: "hover:border-purple-500/50",
-      bg: "hover:bg-purple-500/5",
-      iconBg: "bg-purple-500/10",
-      iconText: "text-purple-500",
-      titleHover: "group-hover:text-purple-400"
-    }
+  {
+    icon: "shield_lock",
+    title: "Quota and account health",
+    description: "Watch provider quota, account status, and error classes from the Quota and Providers views.",
   },
-  { 
-    icon: "key", 
-    title: "OAuth & API Keys", 
-    desc: "Securely manage credentials in one vault.", 
-    colors: {
-      border: "hover:border-amber-500/50",
-      bg: "hover:bg-amber-500/5",
-      iconBg: "bg-amber-500/10",
-      iconText: "text-amber-500",
-      titleHover: "group-hover:text-amber-400"
-    }
+  {
+    icon: "terminal",
+    title: "CLI tools and proxy pools",
+    description: "Register local coding clients, set base URLs, and send outbound traffic through pooled proxies.",
   },
-  { 
-    icon: "cloud_upload", 
-    title: "Cloud Sync", 
-    desc: "Sync your configurations across devices instantly.", 
-    colors: {
-      border: "hover:border-sky-500/50",
-      bg: "hover:bg-sky-500/5",
-      iconBg: "bg-sky-500/10",
-      iconText: "text-sky-500",
-      titleHover: "group-hover:text-sky-400"
-    }
-  },
-  { 
-    icon: "terminal", 
-    title: "CLI Support", 
-    desc: "Works with Claude Code, Codex, Cline, Cursor, and more.", 
-    colors: {
-      border: "hover:border-emerald-500/50",
-      bg: "hover:bg-emerald-500/5",
-      iconBg: "bg-emerald-500/10",
-      iconText: "text-emerald-500",
-      titleHover: "group-hover:text-emerald-400"
-    }
-  },
-  { 
-    icon: "grid_view", 
-    title: "Dashboard", 
-    desc: "Visual dashboard for real-time traffic analysis.", 
-    colors: {
-      border: "hover:border-fuchsia-500/50",
-      bg: "hover:bg-fuchsia-500/5",
-      iconBg: "bg-fuchsia-500/10",
-      iconText: "text-fuchsia-500",
-      titleHover: "group-hover:text-fuchsia-400"
-    }
+  {
+    icon: "key",
+    title: "Secret-safe dashboard",
+    description: "Secrets and proxy URLs stay masked. Revealing one value requires confirmation and is rate limited.",
   },
 ];
 
 export default function Features() {
   return (
-    <section className="py-24 px-6" id="features">
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">Powerful Features</h2>
-          <p className="text-gray-400 max-w-xl text-lg">
-            Everything you need to manage your AI infrastructure in one place, built for scale.
+    <section id="features" className="border-b border-[var(--color-border)]">
+      <div className="mx-auto grid max-w-[var(--layout-content-max)] gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-12 lg:px-8 lg:py-16">
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold text-[var(--color-text)]">What the gateway handles</h2>
+          <p className="mt-3 max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--color-text-muted)]">
+            Six connected pieces cover the path from a client request to a provider response. They run in the same self-hosted process.
           </p>
         </div>
-        
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {FEATURES.map((feature) => (
-            <div 
-              key={feature.title}
-              className={`p-6 rounded-xl bg-[#23180f] border border-[#3a2f27] ${feature.colors.border} ${feature.colors.bg} transition-all duration-300 group`}
-            >
-              <div className={`w-10 h-10 rounded-lg ${feature.colors.iconBg} flex items-center justify-center mb-4 ${feature.colors.iconText} group-hover:scale-110 transition-transform duration-300`}>
-                <Icon name={feature.icon} />
+        <ul className="min-w-0 divide-y divide-[var(--color-border)] border-y border-[var(--color-border)]">
+          {CAPABILITIES.map((capability) => (
+            <li key={capability.title} className="flex gap-3 py-4 sm:gap-4">
+              <Icon name={capability.icon} size={18} className="mt-0.5 shrink-0 text-[var(--color-text-subtle)]" />
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-[var(--color-text)]">{capability.title}</h3>
+                <p className="mt-1 text-sm leading-6 text-[var(--color-text-muted)]">{capability.description}</p>
               </div>
-              <h3 className={`text-lg font-bold mb-2 ${feature.colors.titleHover} transition-colors`}>
-                {feature.title}
-              </h3>
-              <p className="text-sm text-gray-400 leading-relaxed">{feature.desc}</p>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );
 }
-

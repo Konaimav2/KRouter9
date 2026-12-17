@@ -11,86 +11,135 @@
 //      thinking-level select, selection checkboxes (44px input box, 16px visual),
 //      CLI copy buttons, MITM base URL/key inputs, combo model-picker chips and
 //      search, landing logo, docs nav links, basic-chat composer.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const SRC = new URL("../../src/", import.meta.url);
 const read = (file) => readFileSync(new URL(file, SRC), "utf8");
 const DASH = "app/(dashboard)/dashboard/";
 
-// ---- WCAG contrast -------------------------------------------------------------
-const hex = (h) => { const v = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16)); };
-const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
-const lum = (rgb) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
-const ratio = (a, b) => { const [x, y] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const mix = (fg, bg, alpha) => "#" + hex(fg).map((c, i) => Math.round(c * alpha + hex(bg)[i] * (1 - alpha)).toString(16).padStart(2, "0")).join("");
-
-// Tailwind v4 palette values used by the landing page (oklch rounded to sRGB).
-const TW = { white: "#ffffff", "gray-300": "#d1d5dc", "gray-400": "#99a1af", "gray-500": "#6a7282", "gray-600": "#4a5565", "gray-700": "#364153" };
-const textColours = (src) => {
-  const out = new Set();
-  for (const m of src.matchAll(/(?<![\w:-])text-(white|gray-\d00|\[#[0-9a-fA-F]{6}\])(?![\w/-])/g)) {
-    out.add(m[1].startsWith("[") ? m[1].slice(1, -1).toLowerCase() : TW[m[1]]);
-  }
-  return [...out];
+// ---- token contrast -------------------------------------------------------------
+const css = read("app/globals.css");
+function blockBody(selector) {
+  const start = css.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`missing block ${selector}`);
+  const open = css.indexOf("{", start);
+  return css.slice(open + 1, css.indexOf("}", open));
+}
+function parseVars(body) {
+  const vars = {};
+  for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
+  return vars;
+}
+const darkVars = parseVars(blockBody(":root"));
+const lightVars = { ...darkVars, ...parseVars(blockBody(":root:not(.dark)")) };
+function resolve(vars, name, depth = 0) {
+  if (depth > 12) throw new Error(`var loop at ${name}`);
+  if (name.startsWith("#")) return name;
+  const raw = vars[name];
+  if (raw === undefined) return undefined;
+  const ref = raw.match(/^var\((--[\w-]+)\)$/);
+  return ref ? resolve(vars, ref[1], depth + 1) : raw;
+}
+function hexRgb(hex) {
+  let h = hex.replace("#", "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const LIGHT_CANVAS = "#f4f5f0"; // what axe composited the translucent section over (RESULTS.md)
+function tokenRatio(theme, fg, bg) {
+  const vars = theme === "dark" ? darkVars : lightVars;
+  const a = resolve(vars, fg);
+  const b = resolve(vars, bg);
+  if (!(a || "").startsWith("#") || !(b || "").startsWith("#")) throw new Error(`${theme}: ${fg}=${a} ${bg}=${b} unresolved`);
+  const [hi, lo] = [lum(hexRgb(a)), lum(hexRgb(b))].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+const walkSrc = (dir, out = []) => {
+  for (const e of readdirSync(new URL(dir, SRC), { withFileTypes: true })) {
+    const relPath = `${dir}${e.name}${e.isDirectory() ? "/" : ""}`;
+    if (e.isDirectory()) walkSrc(relPath, out);
+    else if (/\.(js|jsx)$/.test(e.name)) out.push(relPath);
+  }
+  return out;
+};
+const LANDING_FILES = walkSrc("app/landing/").filter((f) => !f.endsWith("AnimatedBackground.js"));
 
-describe("G2 C1: How KRouter9 Works contrast", () => {
+describe("G2 C1: How routing works contrast", () => {
   const src = read("app/landing/components/HowItWorks.js");
-  const section = src.match(/<section className="([^"]*)"/)[1];
 
-  it("the section surface is an opaque hex (no /alpha), so the light canvas never shows through", () => {
-    expect(section).toMatch(/(?<![\w:-])bg-\[#[0-9a-fA-F]{6}\](?!\/)/);
-    expect(section).not.toMatch(/bg-\[#[0-9a-fA-F]{6}\]\/\d+/);
+  it("the section uses token surfaces and borders, not raw hex", () => {
+    expect(src).toMatch(/<section[^>]*className="[^"]*border-b border-\[var\(--color-border\)\][^"]*"/);
+    expect(src).toMatch(/bg-\[var\(--color-surface\)\]/);
+    expect(src).not.toMatch(/bg-\[#|text-\[#|border-\[#/);
   });
 
-  it("every text colour (and the inherited white) is >= 4.5:1 on the section surface", () => {
-    const bg = section.match(/bg-\[(#[0-9a-fA-F]{6})\](?!\/)/)?.[1];
-    expect(bg, "opaque section bg").toBeTruthy();
-    const colours = [TW.white, ...textColours(src)];
-    for (const c of colours) expect(ratio(c, bg), `${c} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-  });
+  for (const theme of ["dark", "light"]) {
+    it(`${theme}: section text, muted copy and primary indices >= 4.5:1`, () => {
+      const pairs = [
+        ["--color-text", "--color-surface"],
+        ["--color-text-muted", "--color-surface"],
+        ["--color-text-subtle", "--color-surface"],
+        ["--color-text", "--color-canvas"],
+        ["--color-text-muted", "--color-canvas"],
+        ["--color-primary", "--color-canvas"],
+      ];
+      for (const [fg, bg] of pairs) expect(tokenRatio(theme, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 
-  it("documents the r3 failure: white / gray-400 over the translucent surface on the light canvas", () => {
-    const composite = mix("#23180f", LIGHT_CANVAS, 0.3);
-    expect(ratio(TW.white, composite)).toBeLessThan(4.5);
-    expect(ratio(TW["gray-400"], composite)).toBeLessThan(4.5);
+  it("describes Fallback, Round robin and Fusion with their cost", () => {
+    for (const text of ["Fallback", "Round robin", "Fusion", "Try each model in order", "Rotate the starting model", "Run the panel in parallel", "Panel calls + judge call"]) {
+      expect(src).toContain(text);
+    }
   });
 });
 
 describe("G2 C2: landing footer contrast", () => {
   const src = read("app/landing/components/Footer.js");
-  it("no gray-600/700 text on the #120f0d footer", () => {
-    expect(src).not.toMatch(/(?<![\w:-])text-gray-(600|700)\b/);
+
+  it("uses token surfaces and text tokens, with no raw gray or hex", () => {
+    expect(src).toMatch(/<footer[^>]*bg-\[var\(--color-surface\)\]/);
+    expect(src).not.toMatch(/(?<![\w:-])text-gray-|#120f0d|bg-\[#/);
   });
-  it("every footer text colour is >= 4.5:1 on #120f0d", () => {
-    for (const c of [TW.white, ...textColours(src)]) expect(ratio(c, "#120f0d"), c).toBeGreaterThanOrEqual(4.5);
-  });
+
+  for (const theme of ["dark", "light"]) {
+    it(`${theme}: footer text, muted and primary links >= 4.5:1`, () => {
+      for (const [fg, bg] of [["--color-text", "--color-surface"], ["--color-text-muted", "--color-surface"], ["--color-text-subtle", "--color-surface"], ["--color-primary", "--color-surface"]]) {
+        expect(tokenRatio(theme, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
 });
 
 describe("G2 C3: landing sweep", () => {
-  const FILES = ["HeroSection", "HowItWorks", "Features", "GetStarted", "FlowAnimation", "Footer", "Navigation"].map((f) => `app/landing/components/${f}.js`).concat("app/landing/page.js");
-  it("no translucent hex surface carries text (bg-[#hex]/NN on an element with a text colour)", () => {
-    for (const f of FILES) {
-      for (const m of read(f).matchAll(/className="([^"]*)"/g)) {
-        const cls = m[1];
-        const translucent = /(?<![\w:-])bg-\[#[0-9a-fA-F]{6}\]\/\d+/.test(cls) && !/(?<![\w:-])(blur-\[|pointer-events-none)/.test(cls);
-        expect(translucent && /(?<![\w:-])text-/.test(cls), `${f}: ${cls}`).toBe(false);
-      }
+  it("no raw hex colour or translucent surface tint appears in rendered landing files", () => {
+    for (const f of LANDING_FILES) {
+      const s = read(f);
+      expect(s, f).not.toMatch(/\b(?:bg|text|border)-\[#[0-9a-fA-F]{3,8}\]/);
+      expect(s, f).not.toMatch(/\b(?:bg|text|border)-\[var\(--color-[^\]]+\)\]\/\d+/);
     }
   });
-  it("every landing text colour meets 4.5:1 on its own opaque surface, else on every opaque landing surface", () => {
-    // Opaque surfaces that sit under text on the landing page.
-    const surfaces = ["#181411", "#120f0d", "#23180f", "#1e1e1e", "#252526"];
-    for (const f of FILES) {
-      for (const m of read(f).matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
-        const cls = m[1] || m[2];
-        const colours = textColours(cls);
-        if (!colours.length) continue;
-        const own = cls.match(/(?<![\w:-])bg-\[(#[0-9a-fA-F]{6})\](?!\/)/)?.[1];
-        for (const c of colours) {
-          for (const bg of own ? [own] : surfaces) expect(ratio(c, bg), `${f}: ${c} on ${bg} (${cls})`).toBeGreaterThanOrEqual(4.5);
+
+  it("every explicit landing text colour uses a checked token pair", () => {
+    const ALLOWED = new Set(["--color-text", "--color-text-muted", "--color-text-subtle", "--color-primary", "--color-on-primary", "--color-code-fg", "--color-code-muted"]);
+    const SURFACES = ["--color-canvas", "--color-surface", "--color-surface-raised"];
+    for (const f of LANDING_FILES) {
+      const s = read(f);
+      for (const m of s.matchAll(/text-\[var\((--color-[\w-]+)\)\]/g)) {
+        const token = m[1];
+        expect(ALLOWED.has(token), `${f}: ${token}`).toBe(true);
+        const backgrounds = token === "--color-on-primary" ? ["--color-primary"] : token.startsWith("--color-code") ? ["--color-code-bg"] : SURFACES;
+        for (const theme of ["dark", "light"]) {
+          for (const bg of backgrounds) {
+            expect(tokenRatio(theme, token, bg), `${f}: ${theme} ${token} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+          }
         }
       }
     }
@@ -112,13 +161,18 @@ function classOf(src, anchor) {
 }
 
 describe("G2 T1: (e) table controls reach 44px", () => {
-  it("#1/#2 endpoint 'Open settings' links (card and SecurityWarning banner)", () => {
-    expect(classOf(read(`${DASH}endpoint/EndpointPageClient.js`), 'href="/dashboard/profile" className')).toMatch(TALL);
+  it("#1/#2 endpoint keeps one 44px 'Open settings' action in the SecurityWarning banner", () => {
+    const page = read(`${DASH}endpoint/EndpointPageClient.js`);
+    expect(page.match(/Open settings/g) || []).toHaveLength(1);
+    expect(page.match(/href:\s*"\/dashboard\/profile"/g) || []).toHaveLength(1);
     expect(classOf(read(`${DASH}endpoint/components/SecurityWarning.js`), "href={action.href}")).toMatch(TALL);
   });
 
-  it("#3 landing logo button", () => {
-    expect(classOf(read("app/landing/components/Navigation.js"), 'aria-label="KRouter9 home"')).toMatch(TALL);
+  it("#3 landing brand link", () => {
+    const nav = read("app/landing/components/Navigation.js");
+    expect(classOf(nav, 'href="/landing"')).toMatch(TALL);
+    expect(nav).toMatch(/<Link\b[^>]*href="\/landing"[^>]*>[\s\S]*?KRouter9/);
+    expect(nav).not.toMatch(/<h[1-6]\b/);
   });
 
   it("#4/#5 docs header nav links (Dashboard, OpenAPI YAML)", () => {

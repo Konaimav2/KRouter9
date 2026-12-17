@@ -24,7 +24,7 @@ import { useNotificationStore } from "@/store/notificationStore";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import ModelAvailabilityBadge from "./components/ModelAvailabilityBadge";
 import AddCompatibleModal from "./components/AddCompatibleModal";
-import { buildCustomProviderDisplaySlugs, buildCustomProviderRouteSlugs, STATUS_FILTER_OPTIONS, matchesStatusFilter } from "./utils";
+import { buildCustomProviderDisplaySlugs, buildCustomProviderRouteSlugs, matchesStatusFilter } from "./utils";
 import { normalizeErrorClass, errorClassLabel } from "@/shared/utils/errorClass";
 
 function getConnectionErrorTag(connection) {
@@ -88,8 +88,11 @@ export default function ProvidersPage() {
   const [pendingToggle, setPendingToggle] = useState(null);
   const [fetchError, setFetchError] = useState("");
   const [toggleError, setToggleError] = useState("");
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [pinnedOpen, setPinnedOpen] = useState(null);
   const notify = useNotificationStore();
   const searchQuery = useHeaderSearchStore((s) => s.query);
+  const setSearchQuery = useHeaderSearchStore((s) => s.setQuery);
   const registerSearch = useHeaderSearchStore((s) => s.register);
   const unregisterSearch = useHeaderSearchStore((s) => s.unregister);
 
@@ -97,6 +100,48 @@ export default function ProvidersPage() {
     registerSearch("Search");
     return () => unregisterSearch();
   }, [registerSearch, unregisterSearch]);
+
+  useEffect(() => {
+    if (!addMenuOpen) return undefined;
+    if (typeof document === "undefined") return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      setAddMenuOpen(false);
+      document.getElementById("add-endpoint-trigger")?.focus();
+    };
+    const handlePointerDown = (event) => {
+      const menu = document.getElementById("add-endpoint-menu");
+      const trigger = document.getElementById("add-endpoint-trigger");
+      if (menu && event.target && menu.contains(event.target)) return;
+      if (trigger && event.target && trigger.contains(event.target)) return;
+      setAddMenuOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [addMenuOpen]);
+
+  const handleAddMenuKeyDown = (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const items = Array.from(event.currentTarget.querySelectorAll('[role="menuitem"]'));
+    if (items.length === 0) return;
+    event.preventDefault();
+    const currentIndex = items.indexOf(document.activeElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const nextIndex = currentIndex < 0
+      ? (event.key === "ArrowDown" ? 0 : items.length - 1)
+      : (currentIndex + step + items.length) % items.length;
+    items[nextIndex].focus();
+  };
+
+  const clearFilters = () => {
+    setStatusFilter("all");
+    setErrorClassFilter("all");
+    if (typeof setSearchQuery === "function") setSearchQuery("");
+  };
 
   const matchSearch = (name) => {
     if (!searchQuery.trim()) return true;
@@ -451,14 +496,26 @@ export default function ProvidersPage() {
     return acc;
   }, { connected: 0, disabled: 0, authInvalid: 0, refreshInvalid: 0, ratelimited: 0, network: 0 });
 
-  const healthFilters = [
-    ["connected", "Connected", healthCounts.connected, "check_circle", "connected"],
-    ["disabled", "Disabled", healthCounts.disabled, "pause_circle", "disabled"],
-    ["auth-invalid", "Auth invalid", healthCounts.authInvalid, "lock", "error"],
-    ["refresh-invalid", "Refresh invalid", healthCounts.refreshInvalid, "refresh", "error"],
-    ["ratelimited", "Rate limited", healthCounts.ratelimited, "warning", "error"],
-    ["network", "Network", healthCounts.network, "lan", "error"],
+  const statusFilters = [
+    { id: "all", label: "All", count: null, glyph: "unknown" },
+    { id: "connected", label: "Connected", count: healthCounts.connected, glyph: "connected" },
+    { id: "disabled", label: "Disabled", count: healthCounts.disabled, glyph: "disabled" },
+    { id: "none", label: "No connection", count: null, glyph: "unknown" },
   ];
+  const errorClassFilters = [
+    { id: "auth-invalid", label: "Auth invalid", count: healthCounts.authInvalid },
+    { id: "refresh-invalid", label: "Refresh invalid", count: healthCounts.refreshInvalid },
+    { id: "ratelimited", label: "Rate limited", count: healthCounts.ratelimited },
+    { id: "network", label: "Network", count: healthCounts.network },
+  ];
+  const visibleErrorClassFilters = errorClassFilters.filter(
+    (filter) => filter.count > 0 || errorClassFilter === filter.id,
+  );
+  const pinnedTotal = providerNodes.filter(
+    (node) => node.type === "openai-compatible" || node.type === "anthropic-compatible",
+  ).length;
+  const pinnedRows = [...compatibleProviders, ...anthropicCompatibleProviders];
+  const pinnedExpanded = pinnedOpen === null ? pinnedTotal <= 3 : pinnedOpen;
 
   if (loading) {
     return <div className="space-y-3" role="status" aria-busy="true"><span className="sr-only">Loading providers</span>{Array.from({ length: 8 }, (_, index) => <CardSkeleton key={index} />)}</div>;
@@ -466,44 +523,78 @@ export default function ProvidersPage() {
 
   return (
     <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" aria-label="Provider routing instrument">
-      <h1 className="sr-only">Providers</h1>
-      <header className="border-b border-[var(--color-border-strong)] bg-[var(--color-surface-strong)]">
-        <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-          <div className="min-w-0"><h2 className="text-xl font-semibold">Connection scope</h2><p className="mt-1 max-w-3xl text-sm text-[var(--color-text-muted)]">Filter the live matrix, inspect evidence, then enter the exact provider lane that needs intervention.</p></div>
-          <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" icon="play_arrow" loading={testingMode === "all"} onClick={() => handleBatchTest("all")}>Test all lanes</Button><Button size="sm" icon="add" onClick={() => setShowAddCompatibleModal(true)}>Add endpoint</Button></div>
+      <div className="border-b border-[var(--color-border-strong)] px-4 py-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-[-0.02em]">Providers</h1>
+            <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">Live fleet health by lane. Open a provider to manage its connections.</p>
+          </div>
+          <div className="relative flex flex-wrap items-center gap-2 sm:justify-end" onKeyDown={handleAddMenuKeyDown}>
+            <Button size="sm" variant="secondary" icon="play_arrow" loading={testingMode === "all"} onClick={() => handleBatchTest("all")}>Test all lanes</Button>
+            <Button size="sm" icon="add" id="add-endpoint-trigger" aria-haspopup="menu" aria-expanded={addMenuOpen} aria-controls="add-endpoint-menu" onClick={() => setAddMenuOpen((open) => !open)}>Add endpoint</Button>
+            {addMenuOpen && (
+              <div id="add-endpoint-menu" role="menu" aria-label="Add endpoint" className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] shadow-[var(--shadow-float)]">
+                <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setShowAddCompatibleModal(true); }} className="flex min-h-11 w-full items-center px-3 text-left text-sm hover:bg-[var(--color-surface-hover)]">OpenAI compatible</button>
+                <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setShowAddAnthropicCompatibleModal(true); }} className="flex min-h-11 w-full items-center border-t border-[var(--color-border)] px-3 text-left text-sm hover:bg-[var(--color-surface-hover)]">Anthropic compatible</button>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="grid gap-px border-y border-[var(--color-border)] bg-[var(--color-border)] sm:grid-cols-2 xl:grid-cols-6" role="group" aria-label="Health evidence filters">
-          {healthFilters.map(([id, label, count, icon, type]) => {
-            const active = id === "connected" || id === "disabled" ? statusFilter === id : errorClassFilter === id;
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-3 py-2" role="group" aria-label="Provider filters">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Connection status filter">
+          {statusFilters.map((filter) => {
+            const active = filter.id === "all"
+              ? statusFilter === "all" && errorClassFilter === "all"
+              : statusFilter === filter.id;
             return (
-              <button key={id} type="button" aria-pressed={active} onClick={() => { if (id === "connected" || id === "disabled") { setStatusFilter(active ? "all" : id); setErrorClassFilter("all"); } else { setErrorClassFilter(active ? "all" : id); setStatusFilter("all"); } }} className={`grid min-h-16 grid-cols-[auto_minmax(0,1fr)] grid-rows-[1fr_1fr] items-baseline gap-x-3 bg-[var(--color-surface)] px-4 py-2 text-left hover:bg-[var(--color-surface-hover)] ${active ? "bg-[var(--color-primary-wash)]" : ""}`}>
-                <span className="row-span-2 self-center"><StatusGlyph type={type} /></span><span className="self-end font-mono text-lg leading-none tabular-nums">{count}</span><span className="min-w-0 self-start truncate text-sm text-[var(--color-text-muted)]">{label}</span>
+              <button key={filter.id} type="button" aria-pressed={active} onClick={() => {
+                if (filter.id === "all") { setStatusFilter("all"); setErrorClassFilter("all"); return; }
+                setStatusFilter(active ? "all" : filter.id);
+                setErrorClassFilter("all");
+              }} className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1 text-left hover:bg-[var(--color-surface-hover)] ${active ? "border-[var(--color-primary-border)] bg-[var(--color-primary-wash)]" : "border-[var(--color-border)]"}`}>
+                <StatusGlyph type={filter.glyph} />
+                {filter.count !== null ? (
+                  <>
+                    <span className="self-end font-mono text-sm leading-none tabular-nums">{filter.count}</span>
+                    <span className="min-w-0 truncate text-xs text-[var(--color-text-muted)]">{filter.label}</span>
+                  </>
+                ) : (
+                  <span className="min-w-0 truncate text-xs text-[var(--color-text-muted)]">{filter.label}</span>
+                )}
               </button>
             );
           })}
         </div>
-        <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="min-h-11 rounded-[var(--radius-control)] border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm" aria-label="Filter providers by connection status">{STATUS_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-          <select value={errorClassFilter} onChange={(event) => setErrorClassFilter(event.target.value)} className="min-h-11 rounded-[var(--radius-control)] border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm" aria-label="Filter providers by normalized error class"><option value="all">All error classes</option><option value="auth-invalid">Auth invalid</option><option value="refresh-invalid">Refresh invalid</option><option value="ratelimited">Rate limited</option><option value="network">Network</option></select>
-          <ModelAvailabilityBadge />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Error class filter">
+          <span className="text-micro font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">Errors</span>
+          {visibleErrorClassFilters.length > 0 ? visibleErrorClassFilters.map((filter) => {
+            const active = errorClassFilter === filter.id;
+            return (
+              <button key={filter.id} type="button" aria-pressed={active} onClick={() => {
+                setErrorClassFilter(active ? "all" : filter.id);
+                setStatusFilter("all");
+              }} className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1 text-left hover:bg-[var(--color-surface-hover)] ${active ? "border-[var(--color-primary-border)] bg-[var(--color-primary-wash)]" : "border-[var(--color-border)]"}`}>
+                <StatusGlyph type="error" />
+                <span className="self-end font-mono text-sm leading-none tabular-nums">{filter.count}</span>
+                <span className="min-w-0 truncate text-xs text-[var(--color-text-muted)]">{filter.label}</span>
+              </button>
+            );
+          }) : (
+            <span className="text-xs text-[var(--color-text-muted)]">No errors</span>
+          )}
         </div>
-      </header>
+        <div className="ml-auto"><ModelAvailabilityBadge /></div>
+      </div>
 
       {fetchError && <div className="flex flex-col gap-3 border-b border-[var(--color-border)] bg-[var(--color-danger-wash)] p-4 sm:flex-row sm:items-center sm:justify-between" role="alert"><span className="flex items-center gap-2 text-sm text-[var(--color-danger)]"><Icon name="error" />{fetchError}</span><Button size="sm" variant="secondary" icon="refresh" onClick={fetchProviders}>Retry</Button></div>}
       {toggleError && <div className="flex flex-col gap-3 border-b border-[var(--color-border)] bg-[var(--color-danger-wash)] p-4 sm:flex-row sm:items-center sm:justify-between" role="alert"><span className="flex items-center gap-2 text-sm text-[var(--color-danger)]"><Icon name="error" />{toggleError}</span><Button size="sm" variant="secondary" icon="close" onClick={() => setToggleError("")}>Dismiss</Button></div>}
 
-      <section className="border-b border-[var(--color-border-strong)]" aria-labelledby="pinned-route-lanes-title">
-        <header className="flex flex-col gap-3 border-b border-[var(--color-border)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 id="pinned-route-lanes-title" className="font-semibold">Pinned custom endpoints</h2><p className="text-xs text-[var(--color-text-muted)]">OpenAI- and Anthropic-compatible lanes stay above the registry.</p></div>
-          <div className="flex flex-wrap gap-2"><Button size="sm" icon="add" onClick={() => setShowAddCompatibleModal(true)}>OpenAI compatible</Button><Button size="sm" variant="secondary" icon="add" onClick={() => setShowAddAnthropicCompatibleModal(true)}>Anthropic compatible</Button></div>
-        </header>
-        {compatibleProviders.length === 0 && anthropicCompatibleProviders.length === 0 ? <div className="p-8 text-center"><Icon name="extension" size={26} className="mx-auto text-[var(--color-text-muted)]" /><p className="mt-3 text-sm text-[var(--color-text-muted)]">No custom endpoints configured.</p></div> : <div className="divide-y divide-[var(--color-border)]">{[...compatibleProviders, ...anthropicCompatibleProviders].map((provider, index) => <ApiKeyProviderCard key={provider.id} position={index + 1} providerId={provider.id} provider={provider} stats={getProviderStats(provider.id, "apikey")} authType="compatible" onToggle={(active) => handleToggleProvider(provider.id, "apikey", active)} />)}</div>}
-      </section>
-
       <section aria-labelledby="provider-lanes-title">
         <header className="border-b border-[var(--color-border)] px-4 py-3"><h2 id="provider-lanes-title" className="font-semibold">Provider lanes</h2><p className="text-xs text-[var(--color-text-muted)]">Connected-first matrix grouped by authentication.</p></header>
         {!hasAnyResult ? (
-          <div className="p-8 text-center"><Icon name="search_off" size={28} className="mx-auto text-[var(--color-text-muted)]" /><p className="mt-3 font-semibold">No providers match</p><p className="mt-1 text-sm text-[var(--color-text-muted)]">Clear the active search or status filters to restore the registry.</p><Button variant="secondary" className="mt-4" onClick={() => { setStatusFilter("all"); setErrorClassFilter("all"); }}>Clear filters</Button></div>
+          <div className="p-8 text-center"><Icon name="search_off" size={28} className="mx-auto text-[var(--color-text-muted)]" /><p className="mt-3 font-semibold">No providers match</p><p className="mt-1 text-sm text-[var(--color-text-muted)]">Clear the active search or status filters to restore the registry.</p><Button variant="secondary" className="mt-4" onClick={clearFilters}>Clear filters</Button></div>
         ) : (
           <div className="divide-y divide-[var(--color-border-strong)]">
             {registryGroups.map((group) => group.entries.length > 0 && (
@@ -514,6 +605,30 @@ export default function ProvidersPage() {
                 {group.id === "apikey" && !isApikeySearching && !showAllApikey && hiddenApikeyCount > 0 && <button type="button" onClick={() => setShowAllApikey(true)} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-dashed border-[var(--color-primary-border)] text-sm font-medium text-[var(--color-primary)]"><Icon name="expand_more" />Show all {apikeyEntries.length} providers</button>}
               </ProviderGroup>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="border-t border-[var(--color-border-strong)]" aria-labelledby="pinned-route-lanes-title">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <button type="button" onClick={() => setPinnedOpen(!pinnedExpanded)} aria-expanded={pinnedExpanded} aria-controls="pinned-route-lanes-list" className="flex min-h-11 items-center gap-2 text-left">
+            <Icon name={pinnedExpanded ? "chevron_down" : "chevron_right"} />
+            <span id="pinned-route-lanes-title" className="font-semibold">Pinned custom endpoints</span>
+            <span className="font-mono text-xs tabular-nums text-[var(--color-text-muted)]">{pinnedTotal}</span>
+          </button>
+          <p className="text-xs text-[var(--color-text-muted)]">OpenAI and Anthropic compatible endpoints.</p>
+        </header>
+        {pinnedExpanded && (
+          <div id="pinned-route-lanes-list" className="border-t border-[var(--color-border)]">
+            {pinnedTotal === 0 ? (
+              <div className="p-8 text-center"><Icon name="extension" size={26} className="mx-auto text-[var(--color-text-muted)]" /><p className="mt-3 text-sm text-[var(--color-text-muted)]">No custom endpoints configured.</p></div>
+            ) : pinnedRows.length === 0 ? (
+              <div className="p-8 text-center"><p className="text-sm text-[var(--color-text-muted)]">No custom endpoints match the active filters.</p></div>
+            ) : (
+              <div className="divide-y divide-[var(--color-border)]">
+                {pinnedRows.map((provider, index) => <ApiKeyProviderCard key={provider.id} position={index + 1} providerId={provider.id} provider={provider} stats={getProviderStats(provider.id, "apikey")} authType="compatible" onToggle={(active) => handleToggleProvider(provider.id, "apikey", active)} />)}
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -571,7 +686,7 @@ function ProviderSignalRow({ position, providerId, provider, stats, authType, on
   const authLabel = authType === "oauth" ? "OAuth" : authType === "free" ? "Free tier" : authType === "compatible" ? "Compatible" : "API key";
 
   return (
-    <div className={`grid min-h-[var(--row-h-comfortable)] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 sm:grid-cols-[2.5rem_minmax(180px,1.4fr)_minmax(220px,1fr)_auto] ${allDisabled ? "bg-[var(--color-surface-strong)]" : "hover:bg-[var(--color-surface-hover)]"}`}>
+    <div className={`grid min-h-[var(--row-h-default)] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 sm:grid-cols-[2.5rem_minmax(180px,1.4fr)_minmax(220px,1fr)_auto] ${allDisabled ? "bg-[var(--color-surface-strong)]" : "hover:bg-[var(--color-surface-hover)]"}`}>
       <span className="border-r border-[var(--color-route-bidirectional)] pr-3 text-center font-mono text-xs tabular-nums text-[var(--color-primary)]">{String(position).padStart(2, "0")}</span>
       <Link href={providerHref} className="hit-target flex min-w-0 items-center gap-3 rounded-[var(--radius-xs)] focus-visible:shadow-[var(--focus-ring)]">
         <ProviderIcon src={iconPath} alt={provider.name} size={30} className="size-8 shrink-0 rounded-[var(--radius-sm)] object-contain" fallbackText={provider.textIcon || provider.id.slice(0, 2).toUpperCase()} fallbackColor={provider.color} />
@@ -591,7 +706,7 @@ function ProviderSignalRow({ position, providerId, provider, stats, authType, on
       </Link>
       <div className="flex items-center justify-end gap-2">
         {total > 0 && <Toggle size="sm" checked={!allDisabled} onChange={(active) => onToggle(active)} title={allDisabled ? "Enable provider" : "Disable provider"} />}
-        <Link href={providerHref} className="flex size-11 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]" aria-label={`Open ${provider.name}`}><Icon name="chevron_right" /></Link>
+        <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)]"><Icon name="chevron_right" /></span>
       </div>
     </div>
   );

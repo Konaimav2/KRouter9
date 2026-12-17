@@ -318,7 +318,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
                   {onDemand.error && (
                     <span role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-red-500">
                       <span className="break-words">{onDemand.error}</span>
-                      <button type="button" onClick={onDemand.retry} className="underline hover:text-primary">Retry</button>
+                      <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center underline hover:text-primary">Retry</button>
                     </span>
                   )}
                 </div>
@@ -332,7 +332,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
               <button
                 onClick={() => handleAction("trust-cert")}
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 text-xs font-medium text-yellow-600 transition-colors hover:bg-yellow-500/20 disabled:opacity-50 sm:w-auto sm:py-1.5"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-wash)] px-4 py-2 text-xs font-medium text-[var(--color-warning)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-warning)_22%,transparent)] disabled:opacity-50 sm:w-auto sm:py-1.5"
               >
                 <Icon name="verified_user" className="text-[16px]" />
                 Trust Cert
@@ -342,7 +342,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
               <button
                 onClick={() => handleAction("stop")}
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/20 disabled:opacity-50 sm:w-auto sm:py-1.5"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-4 py-2 text-xs font-medium text-[var(--color-danger)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-danger)_22%,transparent)] disabled:opacity-50 sm:w-auto sm:py-1.5"
               >
                 <Icon name="stop_circle" className="text-[16px]" />
                 Stop Server

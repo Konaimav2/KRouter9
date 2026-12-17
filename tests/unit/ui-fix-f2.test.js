@@ -337,19 +337,22 @@ describe("F6 docs, landing and misc axe rows", () => {
     expect(tall44(btn.attrs.className)).toBe(true);
     expect(read("app/docs/page.js")).toMatch(/<CopyButton[^>]*tone="code"/);
   });
-  it("landing copy avoids text-gray-500 (3.2-3.9:1 on the landing surfaces)", () => {
-    const offenders = ALL_SRC.filter((f) => f.startsWith("app/landing/") && /text-gray-500/.test(read(f)));
+  it("landing copy avoids raw gray palette classes and uses tokens", () => {
+    const offenders = ALL_SRC.filter((f) => f.startsWith("app/landing/") && !f.endsWith("AnimatedBackground.js") && /text-(?:gray|slate|zinc|neutral|stone)-\d+/.test(read(f)));
     expect(offenders).toEqual([]);
-    // gray-400 (#99a1af) on the landing surfaces (#120f0d, #252526)
-    expect(contrast("dark", "#99a1af", "#120f0d")).toBeGreaterThanOrEqual(4.5);
-    expect(contrast("dark", "#99a1af", "#252526")).toBeGreaterThanOrEqual(4.5);
+    for (const theme of ["dark", "light"]) {
+      expect(contrast(theme, "--color-text-muted", "--color-canvas")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme, "--color-text-muted", "--color-surface")).toBeGreaterThanOrEqual(4.5);
+    }
   });
-  it("landing footer icon link is named; logo button name contains its visible text", () => {
+  it("landing footer icon link is named; brand link carries its visible text", () => {
     const icon = scan("app/landing/components/Footer.js").filter((el) => el.tag === "a" && !el.hasText);
     expect(icon.length).toBeGreaterThan(0);
     for (const el of icon) expect(named(el), `Footer.js:${el.line}`).toBe(true);
-    const logo = scan("app/landing/components/Navigation.js").find((el) => el.tag === "button" && /router\.push\("\/"\)/.test(el.attrs.onClick || ""));
-    expect(logo.attrs["aria-label"] || "").toMatch(/KRouter9/);
+    const logo = scan("app/landing/components/Navigation.js").find((el) => (el.tag === "Link" || el.tag === "a") && el.attrs.href === '"/landing"');
+    expect(logo, "brand link").toBeTruthy();
+    expect(logo.hasText || named(logo)).toBe(true);
+    expect(logo.text).toContain("KRouter9");
   });
   it("quota order button name contains its visible text and is 44px", () => {
     const btn = scan(`${DASH}usage/components/ProviderLimits/index.js`).find((el) => el.tag === "button" && /toggleExpiringSort/.test(el.attrs.onClick || ""));

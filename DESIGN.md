@@ -1,8 +1,8 @@
 # DESIGN.md — Switchboard Ledger
-Status: Canonical brief for the shipped design system and 3.4.0-era work; documents the Route Matrix shell as incumbent.
+Status: Canonical brief for the shipped design system and 3.4.0-era work; section 16 records the 3.6 refinement target for the follow-up release. Documents the Route Matrix shell as incumbent; section 16 supersedes conflicting shell, page-title and scope statements for the follow-up release only.
 Supersedes: The obsolete 1.1.0 “operations console” brief; no teal-cyan re-skin.
 Authority: `src/app/globals.css`, `src/shared/components/Sidebar.js`, `src/shared/components/Header.js`, `src/shared/components/layouts/DashboardLayout.js`; route and component contracts cited inline.
-Date: 2026-12-16
+Date: 2026-12-16 (section 16 added 2026-12-17)
 
 ---
 
@@ -526,3 +526,90 @@ Ratios use the supplied solid foreground and background colors; they do not esta
 - What evidence establishes model retirement and validates CLI detection, generated-command execution, and setup completion?
 - What resource limits and health acceptance checks gate Headroom deployment on papi?
 - Does the full rendered pass confirm responsive behavior, reduced-motion handling, keyboard order, and assistive-technology semantics across every surface?
+
+## 16. 3.6 UI refinement target - draft for owner approval
+
+Status: Draft target brief after the W0 audit (`labs/ui-refine-3.6/W0-AUDIT.md`).
+This section applies to the follow-up release only and does not authorize
+touching the 3.5.0 release. Full brief: `labs/ui-refine-3.6/DESIGN-BRIEF.md`.
+
+### Direction
+
+- Design Read: dense operator dashboard and public entry surfaces for a
+  self-hosted AI gateway, in Switchboard Ledger, dial
+  ENERGY 1 / RHYTHM 2 / MOTION 1.
+- Keep carbon surfaces, single glacier accent, Atkinson Hyperlegible Next and
+  Commit Mono, flat borders, and sm/md radii. No new visual identity.
+- Allow surface recomposition on weak pages: shell navigation, Providers,
+  Usage, page-title hierarchy and public surfaces.
+- Operator speed and density breaks ties; public surfaces join the same
+  identity; changes remain UI plus small UX fixes with no API/schema/feature
+  changes.
+
+### Shell
+
+- Desktop (1024px and above): persistent expanded command rail (about
+  232-248px) showing Operate, Observe, and System destinations directly.
+  Replace the modal task tray for primary navigation. No backdrop or modal
+  focus trap; active route uses `aria-current` and the existing active styling.
+- Mobile (below 1024px): retain the 56px bottom dock and full-screen sheet.
+- Utility actions (Docs, Change Log, theme, language, account, version/update,
+  Shutdown) remain reachable on every viewport. Shutdown preserves its
+  local-only server contract.
+- Route ribbon remains 56px desktop and compact two-row mobile. It carries
+  navigation context, gateway health and page actions; it is not a second page
+  title.
+
+### Typography and density
+
+- One visible page-title role: `text-xl` 22/28, weight 600, owned once per route
+  as the page `<h1>` in the instrument field. Detail pages, dashboard pages,
+  login, docs and callback use the same role.
+- Route ribbon context stays smaller than the page title. Remove duplicate
+  title wording where it repeats the h1.
+- Landing hero uses the existing scale ceiling: `text-3xl` 36/40 desktop and
+  `text-2xl` 28/34 mobile, weight 700 maximum. No 72px or weight 900 text.
+- Keep the 11px micro floor, uppercase label tracking, and Commit Mono with
+  tabular numerals for comparable data.
+- Keep compact rows (2.5rem) and default rows (3.5rem); verify 44px effective
+  touch targets on touch viewports.
+
+### Surface contracts
+
+- Providers: Provider lanes first; pinned custom endpoints collapsible and
+  collapsed by default above three items; one Add endpoint menu (OpenAI
+  compatible, Anthropic compatible); one filter model combining status/error
+  counts without duplicate selects; hide or demote zero-count error classes;
+  preserve partial-state labels and truthful read failures.
+- Usage: labelled view and metric/period groups replacing the unlabelled
+  14-control band; full mobile date inputs or stacked range fields; true
+  Breakdown empty state without fake table rows; truthful live/freshness label
+  instead of stale LIVE; keep sticky first column and internal scrolling.
+- Endpoint: remove duplicate Open settings links; retain Local gateway and
+  Configured wording and key-reveal contracts.
+- Combos: Routing model explainer moves to on-demand disclosure or compact
+  legend; route list comes first; keep inline member rename and strategy saves.
+- CLI Tools: keep existing Client setup/Registered clients language; reduce
+  duplicate links; make the no-detector default a clear guide step.
+- Remaining routes: shared page-title row, spacing, state feedback and link
+  consolidation across Quota, Token Saver, Console Log, Translator, Proxy
+  Pools, Skills, Media providers, MITM, PXPIPE, Profile, Pricing, Basic Chat,
+  detail pages and media combo detail.
+- Public: `/landing` recomposed in Switchboard Ledger (carbon, glacier,
+  Atkinson + Commit Mono, flat sections). Remove animated orbs, grid overlay,
+  blob/ping/pulse/float/dash loops, glow shadows, off-scale weight 900 and
+  generic marketing copy. One h1, h2 sections, h3 cards, no skipped levels;
+  nav brand is not a heading; truthful copy without stale version or
+  unsupported claims; primary action Dashboard, secondary docs.
+- `/login`, `/docs`, `/callback`: same page-title role, spacing, focus, link
+  and touch rules; docs jump buttons meet target size.
+
+### Verification boundary
+
+- Baseline evidence: `labs/ui-refine-3.6/evidence/` and
+  `/tmp/opencode/kr9_ui_refine/screens/`.
+- Required before release: production-like seeded QA at all ten required
+  viewports, dark canonical plus light parity, loading/empty/error/partial/
+  saving/offline states, keyboard/touch/reduced-motion checks, antislop
+  Delivery Gate, impeccable detector, targeted tests plus regression
+  comparator, and independent judge audit.

@@ -687,7 +687,7 @@ export default function TokenSaverClient() {
   if (settingsLoading || settingsError) {
     return (
       <section className="space-y-4 p-4 sm:p-6" aria-busy={settingsLoading}>
-        <h1 className="sr-only">Token Saver</h1>
+        <h1 className="text-xl font-semibold tracking-[-0.02em]">Token Saver</h1>
         {settingsError ? (
           <LoadFailedState title="Token saver settings unavailable" message="Unable to load token saver settings. Retry before changing stages." onRetry={retrySettings} />
         ) : (
@@ -702,9 +702,11 @@ export default function TokenSaverClient() {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <h1 className="sr-only">Token Saver</h1>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <h2 className="font-semibold">Token saver stages</h2>
+        <div>
+          <h1 className="text-xl font-semibold tracking-[-0.02em]">Token Saver</h1>
+          <p className="mt-1 text-xs text-text-muted">Token saver stages</p>
+        </div>
         <p className="font-mono text-xs tabular-nums text-text-muted">{[rtkEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(Boolean).length} / 4 stages enabled</p>
       </div>
 

@@ -1,53 +1,62 @@
 "use client";
-import Icon from "@/shared/components/Icon";
+
+import Link from "next/link";
 import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
+import Icon from "@/shared/components/Icon";
+
+const NAV_LINKS = [
+  { label: "Features", href: "#features" },
+  { label: "How it works", href: "#how-it-works" },
+  { label: "Docs", href: "/docs" },
+];
 
 export default function Navigation() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const router = useRouter();
   const mobileMenuId = useId();
 
   return (
-    <nav className="fixed top-0 z-50 w-full bg-[#181411]/80 backdrop-blur-md border-b border-[#3a2f27]">
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-        {/* Logo */}
-        <button
-          type="button"
-          className="flex min-h-11 items-center gap-3 cursor-pointer bg-transparent border-none p-0"
-          onClick={() => router.push("/")}
-          aria-label="KRouter9 home"
+    <nav aria-label="Primary" className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+      <div className="mx-auto flex min-h-16 max-w-[var(--layout-content-max)] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Link
+          href="/landing"
+          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-1 text-base font-semibold text-[var(--color-text)] transition-colors hover:text-[var(--color-primary)]"
         >
-          <img
-            src="/krouter9.png"
-            alt="KRouter9 logo"
-            className="size-8 rounded object-contain"
-          />
-          <h2 className="text-white text-xl font-bold tracking-tight">KRouter9</h2>
-        </button>
+          <img src="/krouter9.png" alt="" className="size-8 object-contain" />
+          <span>KRouter9</span>
+        </Link>
 
-        {/* Desktop menu */}
-        <div className="hidden md:flex items-center gap-8">
-          <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="#features">Features</a>
-          <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="#how-it-works">How it Works</a>
-          <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="https://github.com/Konaimav2/KRouter9#readme" target="_blank" rel="noopener noreferrer">Docs</a>
-          <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors flex items-center gap-1" href="https://github.com/Konaimav2/KRouter9" target="_blank" rel="noopener noreferrer">
-            GitHub <Icon name="open_in_new" className="text-[14px]" />
+        <div className="hidden items-center gap-2 md:flex">
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] px-2 text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+            >
+              {link.label}
+            </Link>
+          ))}
+          <a
+            href="https://github.com/Konaimav2/KRouter9"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+          >
+            GitHub
+            <Icon name="open_in_new" size={14} />
           </a>
         </div>
 
-        {/* CTA + Mobile menu */}
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => router.push("/dashboard")}
-            className="hidden sm:flex h-11 items-center justify-center rounded-lg px-4 bg-[#f97815] hover:bg-[#e0650a] transition-all text-[#181411] text-sm font-bold shadow-[0_0_15px_rgba(249,120,21,0.4)] hover:shadow-[0_0_20px_rgba(249,120,21,0.6)]"
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard"
+            className="hidden min-h-11 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-on-primary)] transition-colors hover:bg-[var(--color-primary-hover)] md:inline-flex"
           >
-            Get Started
-          </button>
+            Open dashboard
+          </Link>
           <button
             type="button"
-            className="md:hidden inline-flex size-11 items-center justify-center rounded-lg text-white"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="inline-flex size-11 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] md:hidden"
+            onClick={() => setMobileMenuOpen((open) => !open)}
             aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileMenuOpen}
             aria-controls={mobileMenuId}
@@ -57,24 +66,38 @@ export default function Navigation() {
         </div>
       </div>
 
-      {/* Mobile menu dropdown */}
       {mobileMenuOpen && (
-        <div id={mobileMenuId} className="md:hidden border-t border-[#3a2f27] bg-[#181411]/95 backdrop-blur-md">
-          <div className="flex flex-col gap-4 p-6">
-            <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="#features" onClick={() => setMobileMenuOpen(false)}>Features</a>
-            <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it Works</a>
-            <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="https://github.com/Konaimav2/KRouter9#readme" target="_blank" rel="noopener noreferrer">Docs</a>
-            <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="https://github.com/Konaimav2/KRouter9" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <button 
-              onClick={() => router.push("/dashboard")}
-              className="h-11 rounded-lg bg-[#f97815] hover:bg-[#e0650a] text-[#181411] text-sm font-bold"
+        <div id={mobileMenuId} className="border-t border-[var(--color-border)] bg-[var(--color-surface)] md:hidden">
+          <div className="flex flex-col gap-1 px-4 py-3 sm:px-6">
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] px-2 text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+              >
+                {link.label}
+              </Link>
+            ))}
+            <a
+              href="https://github.com/Konaimav2/KRouter9"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
             >
-              Get Started
-            </button>
+              GitHub
+              <Icon name="open_in_new" size={14} />
+            </a>
+            <Link
+              href="/dashboard"
+              onClick={() => setMobileMenuOpen(false)}
+              className="mt-2 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-on-primary)] transition-colors hover:bg-[var(--color-primary-hover)]"
+            >
+              Open dashboard
+            </Link>
           </div>
         </div>
       )}
     </nav>
   );
 }
-

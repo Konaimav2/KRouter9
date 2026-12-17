@@ -41,7 +41,7 @@ function CallbackContent() {
 
     // Method 1: postMessage to opener (popup mode)
     // Send once per expected origin. The browser delivers the message only
-    // when the opener's origin matches the targetOrigin we pass — using "*"
+    // when the opener's origin matches the targetOrigin we pass. Using "*"
     // here would leak the code/state to any opener (e.g. an attacker page
     // that opened this URL in a popup), so iterate over the allowlist.
     if (window.opener) {
@@ -78,6 +78,7 @@ function CallbackContent() {
       return;
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setStatus("success");
     setTimeout(() => {
       window.close();
@@ -86,25 +87,25 @@ function CallbackContent() {
   }, [searchParams]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg">
-      <div className="text-center p-8 max-w-md">
+    <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] px-4 py-8 text-[var(--color-text)]">
+      <div className="w-full max-w-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center sm:p-8">
         {status === "processing" && (
           <>
-            <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-              <Icon name="progress_activity" size={30} className="text-primary animate-spin" />
+            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-wash)]">
+              <Icon name="progress_activity" size={30} className="text-[var(--color-primary)]" />
             </div>
-            <h1 className="text-xl font-semibold mb-2">Processing...</h1>
-            <p className="text-text-muted">Please wait while we complete the authorization.</p>
+            <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">Processing...</h1>
+            <p className="text-[var(--color-text-muted)]">Please wait while we complete the authorization.</p>
           </>
         )}
 
         {(status === "success" || status === "done") && (
           <>
-            <div className="size-16 mx-auto mb-4 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-              <Icon name="check_circle" size={30} className="text-green-600" />
+            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-success-wash)]">
+              <Icon name="check_circle" size={30} className="text-[var(--color-success)]" />
             </div>
-            <h1 className="text-xl font-semibold mb-2">Authorization Successful!</h1>
-            <p className="text-text-muted">
+            <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">Authorization Successful!</h1>
+            <p className="text-[var(--color-text-muted)]">
               {status === "success" ? "This window will close automatically..." : "You can close this tab now."}
             </p>
           </>
@@ -112,20 +113,20 @@ function CallbackContent() {
 
         {status === "manual" && (
           <>
-            <div className="size-16 mx-auto mb-4 rounded-full bg-yellow-100 dark:bg-yellow-900/30 flex items-center justify-center">
-              <Icon name="info" size={30} className="text-yellow-600" />
+            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-warning-wash)]">
+              <Icon name="info" size={30} className="text-[var(--color-warning)]" />
             </div>
-            <h1 className="text-xl font-semibold mb-2">Copy This URL</h1>
-            <p className="text-text-muted mb-4">
+            <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">Copy This URL</h1>
+            <p className="mb-4 text-[var(--color-text-muted)]">
               Please copy the URL from the address bar and paste it in the application.
             </p>
-            <div className="bg-surface border border-border rounded-lg p-3 text-left">
-              <code className="text-xs break-all">{typeof window !== "undefined" ? window.location.href : ""}</code>
+            <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 text-left">
+              <code className="break-all text-xs">{typeof window !== "undefined" ? window.location.href : ""}</code>
             </div>
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -136,14 +137,14 @@ function CallbackContent() {
 export default function CallbackPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-bg">
-        <div className="text-center p-8">
-          <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-            <Icon name="progress_activity" size={30} className="text-primary animate-spin" />
+      <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] px-4 py-8 text-[var(--color-text)]">
+        <div className="text-center">
+          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-wash)]">
+            <Icon name="progress_activity" size={30} className="text-[var(--color-primary)]" />
           </div>
-          <p className="text-text-muted">Loading...</p>
+          <p className="text-[var(--color-text-muted)]">Loading...</p>
         </div>
-      </div>
+      </main>
     }>
       <CallbackContent />
     </Suspense>

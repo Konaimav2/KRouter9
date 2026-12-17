@@ -145,7 +145,7 @@ export default function LoginPage() {
           <div className="flex min-w-0 items-start gap-3">
             <Icon name="shield" className="mt-0.5 shrink-0 text-[20px] text-[var(--color-primary)]" />
             <div>
-              <h1 id="login-title" className="font-semibold">Secure access</h1>
+              <h1 id="login-title" className="text-xl font-semibold tracking-[-0.02em]">Secure access</h1>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">Authenticate to open the local control surface.</p>
             </div>
           </div>

@@ -274,32 +274,11 @@ export default function CombosPage() {
 
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" role="region" aria-label="Combo routing instrument">
-      <h1 className="sr-only">Combos</h1>
-      <section className="border-b border-[var(--color-border-strong)]" aria-labelledby="route-mode-title">
-        <header className="border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-3"><h2 id="route-mode-title" className="font-semibold">Routing model</h2><p className="text-xs text-[var(--color-text-muted)]">One alias, three ways to route a request.</p></header>
-        <div className="grid gap-px overflow-hidden border border-[var(--color-border)] bg-[var(--color-border)] md:grid-cols-3">
-          {[
-            ["01", "Fallback", "Try each model in order until one succeeds.", "One successful call"],
-            ["02", "Round robin", "Rotate the starting model across requests.", "One successful call"],
-            ["03", "Fusion", "Run the panel in parallel, then ask a judge to synthesize.", "Panel calls + judge call"],
-          ].map(([step, title, copyText, cost]) => (
-            <div key={title} className="relative bg-[var(--color-surface)] p-4">
-              <div className="mb-3 flex items-center gap-3">
-                <span className="font-mono text-xs tabular-nums text-[var(--color-primary)]">{step}</span>
-                <span className="h-px flex-1 bg-[var(--route-line)]" />
-                <Icon name={title === "Fusion" ? "gavel" : "route"} size={17} className="text-[var(--color-text-muted)]" />
-              </div>
-              <p className="font-semibold text-[var(--color-text)]">{title}</p>
-              <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copyText}</p>
-              <p className="mt-3 font-mono text-xs text-[var(--color-text-muted)]">Cost: {cost}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <div className="border-b border-[var(--color-border-strong)] px-4 py-3"><h1 className="text-xl font-semibold tracking-[-0.02em]">Combos</h1></div>
 
       <section className="border-b border-[var(--color-border-strong)]" aria-labelledby="combo-track-title">
         <header className="flex flex-col gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 id="combo-track-title" className="font-semibold">Combos</h2><p className="text-xs text-[var(--color-text-muted)]">{combos.length} ordered route{combos.length === 1 ? "" : "s"}</p></div>
+          <div><h2 id="combo-track-title" className="font-semibold">Routes</h2><p className="text-xs text-[var(--color-text-muted)]">{combos.length} ordered route{combos.length === 1 ? "" : "s"}</p></div>
           <Button icon="add" onClick={() => setShowCreateModal(true)}>Create combo</Button>
         </header>
 
@@ -344,6 +323,32 @@ export default function CombosPage() {
           </div>
         )}
       </section>
+
+      <details className="group border-b border-[var(--color-border-strong)]">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 bg-[var(--color-surface-strong)] px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <Icon name="chevron_right" size={17} className="text-[var(--color-text-muted)] transition-transform group-open:rotate-90" />
+          <h2 id="route-mode-title" className="font-semibold">Routing model</h2>
+          <span className="text-xs text-[var(--color-text-muted)]">One alias, three ways to route a request.</span>
+        </summary>
+        <div className="grid gap-px overflow-hidden border-t border-[var(--color-border)] bg-[var(--color-border)] md:grid-cols-3">
+          {[
+            ["01", "Fallback", "Try each model in order until one succeeds.", "One successful call"],
+            ["02", "Round robin", "Rotate the starting model across requests.", "One successful call"],
+            ["03", "Fusion", "Run the panel in parallel, then ask a judge to synthesize.", "Panel calls + judge call"],
+          ].map(([step, title, copyText, cost]) => (
+            <div key={title} className="relative bg-[var(--color-surface)] p-4">
+              <div className="mb-3 flex items-center gap-3">
+                <span className="font-mono text-xs tabular-nums text-[var(--color-primary)]">{step}</span>
+                <span className="h-px flex-1 bg-[var(--route-line)]" />
+                <Icon name={title === "Fusion" ? "gavel" : "route"} size={17} className="text-[var(--color-text-muted)]" />
+              </div>
+              <p className="font-semibold text-[var(--color-text)]">{title}</p>
+              <p className="mt-1 text-sm text-[var(--color-text-muted)]">{copyText}</p>
+              <p className="mt-3 font-mono text-xs text-[var(--color-text-muted)]">Cost: {cost}</p>
+            </div>
+          ))}
+        </div>
+      </details>
 
       <section  aria-labelledby="capacity-route-title">
         <header className="border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-3"><h2 id="capacity-route-title" className="font-semibold">Capacity adapters</h2><p className="text-xs text-[var(--color-text-muted)]">Capability-specific fallback pools remain independent from combos.</p></header>

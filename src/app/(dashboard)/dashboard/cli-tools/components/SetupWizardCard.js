@@ -7,6 +7,12 @@ import { CLI_SCAN_TARGETS } from "@/shared/constants/cliScanTargets";
 
 const subscribeToOrigin = () => () => {};
 
+function hasDeclaredCopyableSetup(tool) {
+  const guideSteps = tool?.guideSteps ?? tool?.steps;
+  const hasStepValue = Array.isArray(guideSteps) && guideSteps.some((step) => step?.value);
+  return hasStepValue || Boolean(tool?.envVars?.baseUrl);
+}
+
 export default function SetupWizardCard({ tools = [] }) {
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");
@@ -22,12 +28,16 @@ export default function SetupWizardCard({ tools = [] }) {
   const visibleTools = normalizedQuery
     ? allTools.filter((tool) => `${tool.name} ${tool.id}`.toLowerCase().includes(normalizedQuery))
     : allTools;
-  // Derived, not an effect: the first visible tool is the default, and a filter that hides
-  // the previous selection moves to the first match instead of leaving a dead control.
+  // Derived, not an effect: prefer the first visible client with a declared
+  // copyable setup snippet or guide, otherwise the first visible tool. A filter
+  // that hides the previous selection moves to a suitable match instead of
+  // leaving a dead control.
+  const preferredTool =
+    visibleTools.find(hasDeclaredCopyableSetup) || visibleTools[0];
   const selectedToolId =
     selectedId && visibleTools.some((tool) => tool.id === selectedId)
       ? selectedId
-      : visibleTools[0]?.id || "";
+      : preferredTool?.id || "";
   const selected = allTools.find((t) => t.id === selectedToolId) || null;
   const [checking, setChecking] = useState(false);
   const [statusState, setStatusState] = useState(null);
@@ -399,7 +409,7 @@ export default function SetupWizardCard({ tools = [] }) {
             No scanner registered for this client. Follow the setup guide link below.
           </p>
         )}
-        {selectedToolId && (tools.some((t) => t.id === selectedToolId) || selectedToolId === "vscode") ? (
+        {selectedToolId && snippet && (tools.some((t) => t.id === selectedToolId) || selectedToolId === "vscode") ? (
           <a
             href={`#tool-${selectedToolId}`}
             className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-[var(--color-primary)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"

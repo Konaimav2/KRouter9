@@ -107,7 +107,7 @@ describe("usage page surfaces", () => {
 describe("usage overview behavior", () => {
   it("persists table sorting in the URL", () => {
     query = new URLSearchParams("tab=overview&sortBy=rawModel&sortOrder=asc");
-    const stats = { byModel: {}, byAccount: {}, byApiKey: {}, byEndpoint: {}, pending: {}, activeRequests: [], recentRequests: [] };
+    const stats = { byModel: { "model-a": { rawModel: "model-a", provider: "provider-a", requests: 1, cost: 0.1, promptTokens: 2, completionTokens: 1, lastUsed: "2026-12-17T00:00:00.000Z" } }, byAccount: {}, byApiKey: {}, byEndpoint: {}, pending: {}, activeRequests: [], recentRequests: [] };
     const fakeReact = hookReact(["model", stats, [], false, false, "", false]);
     let tableProps;
     const UsageTable = (props) => { tableProps = props; return React.createElement("div", null, "usage table"); };

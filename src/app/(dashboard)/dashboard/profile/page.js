@@ -972,7 +972,7 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto w-full max-w-[72rem] px-1 sm:px-0">
-      <h1 className="sr-only">Settings</h1>
+      <div className="mb-4 flex items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3"><h1 className="text-xl font-semibold tracking-[-0.02em]">Settings</h1></div>
       {loadError && (
         <LoadFailedState
           className="mb-4"
