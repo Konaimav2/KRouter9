@@ -54,8 +54,10 @@ export async function GET(request, { params }) {
     // kiro alias ("kr/<model>"): resolve through the same chains chat uses.
     if (!matchedModel && identifier.includes("/")) {
       const tail = identifier.split("/").pop();
-      const combo = await getComboByName(tail);
-      if (combo) {
+      const comboEntry = models.find((candidate) => candidate.id === tail && candidate.owned_by === "combo");
+      if (comboEntry) {
+        matchedModel = comboEntry;
+      } else if (await getComboByName(tail)) {
         matchedModel = { id: tail, object: "model", owned_by: "combo" };
       } else if (identifier.startsWith("kr/")) {
         const krTarget = identifier.slice(3);

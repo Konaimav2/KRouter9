@@ -141,7 +141,7 @@ describe("X1 actual-handler metadata surfaces", () => {
     }
   });
 
-  it("publishes the minimum declared context across nested combo seats", async () => {
+  it("publishes the primary declared context across nested combo seats", async () => {
     await post(ALIAS_A, { contextWindow: 480000 });
     await post(ALIAS_B, { contextWindow: 320000 });
     fixture.combos = [
@@ -149,8 +149,8 @@ describe("X1 actual-handler metadata surfaces", () => {
       { name: "x1-outer", models: ["x1-inner", `${ALIAS_A}/gpt-6.1-sol`] },
     ];
     const list = await v1Models();
-    expect(list.find((m) => m.id === "x1-inner").context_length).toBe(320000);
-    expect(list.find((m) => m.id === "x1-outer").context_length).toBe(320000);
+    expect(list.find((m) => m.id === "x1-inner").context_length).toBe(480000);
+    expect(list.find((m) => m.id === "x1-outer").context_length).toBe(480000);
   });
 
   it.each([
@@ -179,7 +179,7 @@ describe("X1 actual-handler metadata surfaces", () => {
     const models = await v1Models();
     expect(models.find((model) => model.id === `${ALIAS_A}/${ID}`).context_length).toBe(480000);
     expect(models.find((model) => model.id === "x1-r4-primary").context_length).toBe(480000);
-    expect(models.find((model) => model.id === "x1-r4-mixed").context_length).toBe(320000);
+    expect(models.find((model) => model.id === "x1-r4-mixed").context_length).toBe(480000);
     expect(models.find((model) => model.id === `${ALIAS_B}/${ID}`).context_length).toBe(320000);
   });
 
@@ -201,10 +201,10 @@ describe("X1 actual-handler metadata surfaces", () => {
     expect(llm.find((model) => model.id === "x1-r4-llm").context_length).toBe(480000);
   });
 
-  it("keeps unknown combo seats at their existing floor", async () => {
+  it("keeps unknown fallback seats from lowering the primary combo window", async () => {
     await post(ALIAS_A, { contextWindow: 480000 });
     fixture.combos = [{ name: "x1-mixed", models: [`${ALIAS_A}/${ID}`, `${ALIAS_B}/x1-undeclared`] }];
-    expect((await v1Models()).find((m) => m.id === "x1-mixed").context_length).toBe(200000);
+    expect((await v1Models()).find((m) => m.id === "x1-mixed").context_length).toBe(480000);
   });
 
   it("emits supplied context with no active connections but leaves legacy entries unchanged", async () => {
@@ -243,12 +243,14 @@ describe("X1 actual-handler metadata surfaces", () => {
     });
   });
 
-  it("uses effective live limits in combo minimum publication", async () => {
+  it("uses effective live limits in combo primary publication", async () => {
     fixture.connections = [connection("kiro", "kr")];
     await post("kr", { contextWindow: 480000 });
     fixture.liveModels = [{ id: ID, capabilities: { contextWindow: 260000, maxOutput: 12000 } }];
     fixture.combos = [{ name: "x1-live-combo", models: [`kr/${ID}`, "x1a/gpt-6.1-sol"] }];
-    expect((await v1Models()).find((m) => m.id === "x1-live-combo").context_length).toBe(260000);
+    const combo = (await v1Models()).find((m) => m.id === "x1-live-combo");
+    expect(combo.context_length).toBe(260000);
+    expect(combo.capabilities).toMatchObject({ contextWindow: 260000 });
   });
 
   it("retains canonical features and maxOutput under partial live metadata", async () => {

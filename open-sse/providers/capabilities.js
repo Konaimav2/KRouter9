@@ -786,6 +786,63 @@ export function withDeclaredCapabilities(base, declared) {
 }
 
 /**
+ * Translate a capabilities object into OpenCode-style input/output modalities.
+ */
+export function capabilitiesToModalities(caps) {
+  const input = ["text"];
+  const output = ["text"];
+  if (!caps || typeof caps !== "object") return { input, output };
+  if (caps.vision) input.push("image");
+  if (caps.pdf) input.push("pdf");
+  if (caps.audioInput) input.push("audio");
+  if (caps.videoInput) input.push("video");
+  if (caps.imageOutput) output.push("image");
+  if (caps.audioOutput) output.push("audio");
+  return { input, output };
+}
+
+function lookupComboModels(comboLookup, name) {
+  if (!comboLookup) return null;
+  const entry = typeof comboLookup.get === "function" ? comboLookup.get(name) : comboLookup[name];
+  if (Array.isArray(entry)) return entry;
+  return Array.isArray(entry?.models) ? entry.models : null;
+}
+
+/**
+ * Resolve capabilities for the primary (first) model behind a combo, expanding
+ * nested combos with cycle protection. Fallback members do not lower the
+ * combo's published limits or strip its modalities.
+ */
+export function resolvePrimaryComboCapabilities(comboModels, comboLookup = null, resolveSeat = null, visiting = new Set(), _depth = 0) {
+  if (!Array.isArray(comboModels) || _depth > 8) return null;
+  for (const raw of comboModels) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const seat = raw.trim();
+    if (!seat.includes("/")) {
+      const nested = lookupComboModels(comboLookup, seat);
+      if (nested) {
+        if (visiting.has(seat)) continue;
+        visiting.add(seat);
+        try {
+          const nestedCaps = resolvePrimaryComboCapabilities(nested, comboLookup, resolveSeat, visiting, _depth + 1);
+          if (nestedCaps) return nestedCaps;
+        } finally {
+          visiting.delete(seat);
+        }
+        continue;
+      }
+    }
+    const caps = resolveSeat?.(seat);
+    if (caps) return caps;
+    const slash = seat.indexOf("/");
+    const provider = slash === -1 ? null : seat.slice(0, slash);
+    const model = slash === -1 ? seat : seat.slice(slash + 1);
+    return getCapabilitiesForModel(provider, model);
+  }
+  return null;
+}
+
+/**
  * Aggregate capabilities for a combo from its constituent model IDs.
  * Each entry in comboModels is a fully-qualified "provider/model" string.
  * Ported from upstream (9router #4292 era) for /v1/models combo entries.

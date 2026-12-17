@@ -8,6 +8,7 @@ import path from "path";
 import os from "os";
 import { ALIAS_TO_ID } from "@/shared/constants/providers";
 import { PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
+import { getCapabilitiesForModel, resolvePrimaryComboCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import {
@@ -35,6 +36,46 @@ const buildEffortVariants = (fullModelId) => {
   if (!Array.isArray(levels) || levels.length === 0) return null;
   return Object.fromEntries(levels.map((level) => [level, { reasoningEffort: level }]));
 };
+
+const seatCapabilities = (seat) => {
+  const value = String(seat || "").trim();
+  if (!value) return null;
+  const slash = value.indexOf("/");
+  const rawModel = slash > 0 ? value.slice(slash + 1) : value;
+  const model = rawModel.replace(/\([^()]+\)\s*$/, "").trim() || rawModel;
+  if (slash <= 0) return getCapabilitiesForModel(null, model);
+  const alias = value.slice(0, slash);
+  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, model);
+};
+
+const resolveModelCapabilities = async (modelId) => {
+  if (typeof modelId !== "string" || !modelId.trim()) return null;
+  const id = modelId.trim();
+  if (!id.includes("/")) {
+    let combosByName = null;
+    try {
+      const { getCombos } = await import("@/lib/localDb");
+      const combos = await getCombos();
+      combosByName = new Map(
+        (Array.isArray(combos) ? combos : [])
+          .filter((combo) => typeof combo?.name === "string" && Array.isArray(combo.models))
+          .map((combo) => [combo.name, combo.models])
+      );
+    } catch {
+      combosByName = null;
+    }
+    const comboModels = combosByName?.get(id);
+    if (comboModels) {
+      return resolvePrimaryComboCapabilities(comboModels, combosByName, seatCapabilities);
+    }
+  }
+  return seatCapabilities(id);
+};
+
+const openCodeModalities = (caps) => ({
+  input: caps?.vision ? ["text", "image"] : ["text"],
+  output: caps?.imageOutput ? ["text", "image"] : ["text"],
+});
 
 const getConfigDir = () => path.join(os.homedir(), ".config", "opencode");
 const getConfigPath = () => path.join(getConfigDir(), "opencode.json");
@@ -183,7 +224,14 @@ export async function POST(request) {
     // Add or update entries for all requested models
     for (const m of modelsArray) {
       if (!m || typeof m !== "string") continue;
-      const entry = { name: m, modalities: { input: ["text", "image"], output: ["text"] } };
+      const caps = await resolveModelCapabilities(m);
+      const entry = { name: m, modalities: openCodeModalities(caps) };
+      if (Number.isFinite(caps?.contextWindow) || Number.isFinite(caps?.maxOutput)) {
+        entry.limit = {
+          ...(Number.isFinite(caps?.contextWindow) ? { context: caps.contextWindow } : {}),
+          ...(Number.isFinite(caps?.maxOutput) ? { output: caps.maxOutput } : {}),
+        };
+      }
       // Keep variants the user already tuned; only generate them when absent.
       const variants = existingProvider.models[m]?.variants || buildEffortVariants(m);
       if (variants) entry.variants = variants;

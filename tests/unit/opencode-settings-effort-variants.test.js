@@ -16,6 +16,7 @@ const fsMock = vi.hoisted(() => ({
 }));
 
 vi.mock("fs/promises", () => ({ default: fsMock, ...fsMock }));
+vi.mock("@/lib/localDb", () => ({ getCombos: vi.fn(async () => []) }));
 
 const { POST } = await import("../../src/app/api/cli-tools/opencode-settings/route.js");
 

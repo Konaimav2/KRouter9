@@ -18,7 +18,7 @@ import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js
 import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
-import { capabilitiesFromServiceKind, getCapabilitiesForModel, withDeclaredCapabilities, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
+import { capabilitiesFromServiceKind, getCapabilitiesForModel, withDeclaredCapabilities, resolvePrimaryComboCapabilities, capabilitiesToModalities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { resolveCodexCatalog } from "@/lib/codexModels.js";
 import { getCustomModelDeclarations } from "open-sse/providers/declaredCaps.js";
@@ -212,50 +212,22 @@ const ALIAS_TO_PROVIDER_ID = {
   ...ALIAS_TO_ID,
 };
 
-function comboSeatCapabilities(seat, modelCapsBySeat) {
+function comboSeatCapabilitiesForSeat(seat, modelCapsBySeat) {
   const slash = seat.indexOf("/");
   if (slash <= 0) return null;
   if (modelCapsBySeat?.has(seat)) return modelCapsBySeat.get(seat);
   const alias = seat.slice(0, slash);
-  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, seat.slice(slash + 1));
+  const rawModel = seat.slice(slash + 1);
+  const model = rawModel.replace(/\([^()]+\)\s*$/, "").trim() || rawModel;
+  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, model);
 }
 
-// Nested combo names are valid seats — expand them cycle-guarded so the published
-// window is the true MINIMUM across the whole chain (upstream #89ffac5a).
-function comboSeatLimits(combo, combosByName, modelCapsBySeat, visiting = new Set()) {
-  const name = typeof combo?.name === "string" ? combo.name : null;
-  if (name) {
-    if (visiting.has(name)) return { contextWindow: undefined, maxOutput: undefined };
-    visiting.add(name);
-  }
-
-  let contextWindow = Infinity;
-  let maxOutput = Infinity;
-  try {
-    for (const seat of Array.isArray(combo?.models) ? combo.models : []) {
-      if (typeof seat !== "string") continue;
-      const slash = seat.indexOf("/");
-      if (slash <= 0) {
-        const nested = combosByName.get(seat);
-        if (nested) {
-          const nestedLimits = comboSeatLimits(nested, combosByName, modelCapsBySeat, visiting);
-          if (Number.isFinite(nestedLimits.contextWindow)) contextWindow = Math.min(contextWindow, nestedLimits.contextWindow);
-          if (Number.isFinite(nestedLimits.maxOutput)) maxOutput = Math.min(maxOutput, nestedLimits.maxOutput);
-          continue;
-        }
-      }
-      const caps = comboSeatCapabilities(seat, modelCapsBySeat) || getCapabilitiesForModel(null, seat);
-      if (Number.isFinite(caps?.contextWindow)) contextWindow = Math.min(contextWindow, caps.contextWindow);
-      if (Number.isFinite(caps?.maxOutput)) maxOutput = Math.min(maxOutput, caps.maxOutput);
-    }
-  } finally {
-    if (name) visiting.delete(name);
-  }
-
-  return {
-    contextWindow: Number.isFinite(contextWindow) ? contextWindow : undefined,
-    maxOutput: Number.isFinite(maxOutput) ? maxOutput : undefined,
-  };
+function comboPrimaryCapabilities(combo, combosByName, modelCapsBySeat) {
+  return resolvePrimaryComboCapabilities(
+    Array.isArray(combo?.models) ? combo.models : [],
+    combosByName,
+    (seat) => comboSeatCapabilitiesForSeat(seat, modelCapsBySeat),
+  );
 }
 
 /**
@@ -365,15 +337,9 @@ export async function buildModelsList(kindFilter) {
     };
     if (combo.kind === "webSearch" || combo.kind === "webFetch") {
       entry.kind = combo.kind;
-    } else {
-      // W29: advertise member limits so agentic clients don't clamp the combo to a
-      // default 200k. The only window a combo can promise is its smallest member
-      // (nested combos expanded cycle-guarded) — max() would strand fallback on a
-      // small member. Ported from upstream #89ffac5a.
-      const { contextWindow, maxOutput } = comboSeatLimits(combo, combosByName, modelCapsBySeat);
-      if (Number.isFinite(contextWindow)) entry.context_length = contextWindow;
-      if (Number.isFinite(maxOutput)) entry.max_completion_tokens = maxOutput;
     }
+    // LLM combo limits/capabilities are filled after provider rows publish their
+    // effective metadata, so combos inherit from their primary backing model.
     models.push(entry);
   }
 
@@ -693,13 +659,17 @@ export async function buildModelsList(kindFilter) {
     }
   }
 
-  // Resolvers above may refine custom seats with account-specific live limits.
-  // Re-evaluate combo minima from those same effective metadata declarations.
+  // Resolvers above may refine seats with account-specific live limits.
+  // Publish combo metadata from the primary backing model (nested combos expanded
+  // cycle-guarded), so clients see the real window and image modality.
   for (const entry of models) {
     if (entry.owned_by !== "combo" || entry.kind) continue;
-    const { contextWindow, maxOutput } = comboSeatLimits(combosByName.get(entry.id), combosByName, modelCapsBySeat);
-    if (Number.isFinite(contextWindow)) entry.context_length = contextWindow;
-    if (Number.isFinite(maxOutput)) entry.max_completion_tokens = maxOutput;
+    const caps = comboPrimaryCapabilities(combosByName.get(entry.id), combosByName, modelCapsBySeat);
+    if (!caps) continue;
+    entry.capabilities = { ...caps };
+    entry.modalities = capabilitiesToModalities(caps);
+    if (Number.isFinite(caps.contextWindow)) entry.context_length = caps.contextWindow;
+    if (Number.isFinite(caps.maxOutput)) entry.max_completion_tokens = caps.maxOutput;
   }
 
   const dedupedModels = [];
