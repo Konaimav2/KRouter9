@@ -5,7 +5,7 @@ import { PROVIDERS } from "../config/providers.js";
 import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { trackPendingRequest, appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, estimateUsage, logUsage, addBufferToUsage, filterUsageForFormat, COLORS } from "./usageTracking.js";
-import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
+import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds, getSseEventBoundaryPrefix } from "./streamHelpers.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, isOpenAIResponsesFailureEvent, extractOpenAIResponsesFailure, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
@@ -141,6 +141,27 @@ export function createSSEStream(options = {}) {
   // Tail of the last non-empty upstream text chunk, for premature-termination
   // records (bounded: never more than 200 chars).
   let lastChunkTail = "";
+
+  // Last bytes written to the client (capped at 4) so synthesized terminals
+  // always start a fresh SSE event instead of gluing onto an unfinished one.
+  let outputTail = [];
+  const rememberOutput = (bytes) => {
+    if (!bytes || !bytes.length) return;
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = Math.max(0, view.length - 4); i < view.length; i++) outputTail.push(view[i]);
+    if (outputTail.length > 4) outputTail = outputTail.slice(-4);
+  };
+  const enqueueOutput = (controller, bytes) => {
+    if (!bytes || !bytes.length) return;
+    controller.enqueue(bytes);
+    rememberOutput(bytes);
+  };
+  const enqueueTerminal = (controller, bytes) => {
+    if (!bytes || !bytes.length) return;
+    const prefix = getSseEventBoundaryPrefix(outputTail);
+    if (prefix) enqueueOutput(controller, prefix);
+    enqueueOutput(controller, bytes);
+  };
 
   // Track Responses API event framing for same-format passthrough (codex)
   let currentOpenAIResponsesEvent = null;
@@ -411,7 +432,7 @@ export function createSSEStream(options = {}) {
           }
 
           reqLogger?.appendConvertedChunk?.(output);
-          controller.enqueue(sharedEncoder.encode(output));
+          enqueueOutput(controller, sharedEncoder.encode(output));
           passthroughChunkCount++;
           // Responses clients (codex CLI) close on response.completed instead of [DONE]
           if (responsesTerminal) finalizeStream();
@@ -442,7 +463,7 @@ export function createSSEStream(options = {}) {
           if (keepsOpenAIResponsesFormat && !openAIResponsesTerminalSeen) {
             const failedOutput = formatIncompleteOpenAIResponsesStreamFailure();
             reqLogger?.appendConvertedChunk?.(failedOutput);
-            controller.enqueue(sharedEncoder.encode(failedOutput));
+            enqueueTerminal(controller, sharedEncoder.encode(failedOutput));
             openAIResponsesTerminalSeen = true;
             sseEmittedCount++;
           }
@@ -457,7 +478,7 @@ export function createSSEStream(options = {}) {
               applyResponsesCompletedUsage(item);
               const output = formatSSE(item, sourceFormat);
               reqLogger?.appendConvertedChunk?.(output);
-              controller.enqueue(sharedEncoder.encode(output));
+              enqueueOutput(controller, sharedEncoder.encode(output));
               sseEmittedCount++;
             }
           }
@@ -465,7 +486,7 @@ export function createSSEStream(options = {}) {
           if (needsDoneSentinel && !streamDoneSent) {
             const doneOutput = "data: [DONE]\n\n";
             reqLogger?.appendConvertedChunk?.(doneOutput);
-            controller.enqueue(sharedEncoder.encode(doneOutput));
+            enqueueTerminal(controller, sharedEncoder.encode(doneOutput));
           }
           streamDoneSent = true;
           providerTerminalSeen = true;
@@ -525,7 +546,7 @@ export function createSSEStream(options = {}) {
           }
           const output = formatSSE({ event: openAIResponsesEventName, data: parsed }, sourceFormat);
           reqLogger?.appendConvertedChunk?.(output);
-          controller.enqueue(sharedEncoder.encode(output));
+          enqueueOutput(controller, sharedEncoder.encode(output));
           currentOpenAIResponsesEvent = null;
           sseEmittedCount++;
           // Responses clients (codex) close on response.completed instead of [DONE]
@@ -581,7 +602,7 @@ export function createSSEStream(options = {}) {
 
             const output = formatSSE(item, sourceFormat);
             reqLogger?.appendConvertedChunk?.(output);
-            controller.enqueue(sharedEncoder.encode(output));
+            enqueueOutput(controller, sharedEncoder.encode(output));
             sseEmittedCount++;
           }
         }
@@ -631,7 +652,7 @@ export function createSSEStream(options = {}) {
             }
             if (!output.endsWith("\n\n")) output = output.endsWith("\n") ? `${output}\n` : `${output}\n\n`;
             reqLogger?.appendConvertedChunk?.(output);
-            controller.enqueue(sharedEncoder.encode(output));
+            enqueueOutput(controller, sharedEncoder.encode(output));
           }
 
           // Gemini-family clients (Antigravity, Vertex, Gemini) reject the
@@ -662,8 +683,8 @@ export function createSSEStream(options = {}) {
               try {
                 const terminalBytes = onPrematureEof();
                 if (terminalBytes) {
-                  reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(terminalBytes));
-                  controller.enqueue(terminalBytes);
+                  reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(getSseEventBoundaryPrefix(outputTail) || new Uint8Array(0)) + new TextDecoder().decode(terminalBytes));
+                  enqueueTerminal(controller, terminalBytes);
                   // Builder includes the [DONE] where the format needs it.
                   streamDoneSent = true;
                 }
@@ -678,7 +699,7 @@ export function createSSEStream(options = {}) {
           if (!streamDoneSent && !isGeminiFamily) {
             const doneOutput = "data: [DONE]\n\n";
             reqLogger?.appendConvertedChunk?.(doneOutput);
-            controller.enqueue(sharedEncoder.encode(doneOutput));
+            enqueueTerminal(controller, sharedEncoder.encode(doneOutput));
           }
 
           finalizeStream();
@@ -715,7 +736,7 @@ export function createSSEStream(options = {}) {
                 if (item === null || item === undefined) continue;
                 const output = formatSSE(item, sourceFormat);
                 reqLogger?.appendConvertedChunk?.(output);
-                controller.enqueue(sharedEncoder.encode(output));
+                enqueueOutput(controller, sharedEncoder.encode(output));
               }
             }
           }
@@ -740,7 +761,7 @@ export function createSSEStream(options = {}) {
             }
             const output = formatSSE(item, sourceFormat);
             reqLogger?.appendConvertedChunk?.(output);
-            controller.enqueue(sharedEncoder.encode(output));
+            enqueueOutput(controller, sharedEncoder.encode(output));
           }
         }
 
@@ -772,8 +793,9 @@ export function createSSEStream(options = {}) {
             try {
               const terminalBytes = onPrematureEof();
               if (terminalBytes) {
-                reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(terminalBytes));
-                controller.enqueue(terminalBytes);
+                const prefix = getSseEventBoundaryPrefix(outputTail);
+                reqLogger?.appendConvertedChunk?.((prefix ? new TextDecoder().decode(prefix) : "") + new TextDecoder().decode(terminalBytes));
+                enqueueTerminal(controller, terminalBytes);
                 prematureTerminalEmitted = true;
               }
             } catch { /* best-effort terminal */ }
@@ -791,7 +813,7 @@ export function createSSEStream(options = {}) {
         if (keepsOpenAIResponsesFormat && !openAIResponsesTerminalSeen) {
           const failedOutput = formatIncompleteOpenAIResponsesStreamFailure();
           reqLogger?.appendConvertedChunk?.(failedOutput);
-          controller.enqueue(sharedEncoder.encode(failedOutput));
+          enqueueTerminal(controller, sharedEncoder.encode(failedOutput));
           openAIResponsesTerminalSeen = true;
         }
 
@@ -801,7 +823,7 @@ export function createSSEStream(options = {}) {
         if (needsDoneSentinel && !streamDoneSent) {
           const doneOutput = "data: [DONE]\n\n";
           reqLogger?.appendConvertedChunk?.(doneOutput);
-          controller.enqueue(sharedEncoder.encode(doneOutput));
+          enqueueTerminal(controller, sharedEncoder.encode(doneOutput));
           openAIResponsesDoneSent = true;
           streamDoneSent = true;
         }

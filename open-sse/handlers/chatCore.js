@@ -382,13 +382,24 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   // Account-rotation budget: abort the in-flight upstream attempt when the caller's
   // deadline expires, so one hung connection cannot consume the whole request window.
+  let responseCommitted = false;
+  let deadlineAbortListener = null;
+  const finishAttempt = () => {
+    responseCommitted = true;
+    if (deadlineSignal && deadlineAbortListener) {
+      deadlineSignal.removeEventListener("abort", deadlineAbortListener);
+      deadlineAbortListener = null;
+    }
+  };
   if (deadlineSignal) {
     if (deadlineSignal.aborted) {
       streamController.handleDisconnect("deadline_exceeded");
     } else {
-      deadlineSignal.addEventListener("abort", () => {
+      deadlineAbortListener = () => {
+        if (responseCommitted) return;
         streamController.handleDisconnect("deadline_exceeded");
-      }, { once: true });
+      };
+      deadlineSignal.addEventListener("abort", deadlineAbortListener, { once: true });
     }
   }
 
@@ -457,6 +468,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     }
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
+    finishAttempt();
     trackPendingRequest(model, provider, connectionId, false, true);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
@@ -637,6 +649,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       statusCode,
       url: providerUrl ? maskUrlSecrets(providerUrl) : null,
     });
+    finishAttempt();
     return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
   }
 
@@ -647,7 +660,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   // Provider forced streaming but client wants JSON
   if (!clientWantsStream && providerRequiresStreaming) {
     const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
-    if (result) { streamController.handleComplete(); return result; }
+    if (result) { streamController.handleComplete(); finishAttempt(); return result; }
   }
 
   // Non-streaming response. Stream-only providers normally arrive here only
@@ -655,12 +668,15 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (!stream || (!clientWantsStream && providerRequiresStreaming)) {
     const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
     streamController.handleComplete();
+    finishAttempt();
     return result;
   }
 
   // Streaming response
   const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
-  return handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  const streamingResult = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  finishAttempt();
+  return streamingResult;
 }
 
 export function isTokenExpiringSoon(expiresAt, bufferMs = 5 * 60 * 1000) {

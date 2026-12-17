@@ -132,6 +132,26 @@ function cleanUsagePayload(payload) {
   return cleaned;
 }
 
+// Synthesized terminals (abort, premature EOF, [DONE]) must start on a fresh
+// SSE event boundary. If the previous output stopped mid-event (for example a
+// data line ending with a single \n because its blank line was never delivered),
+// appending `data: ...` directly merges two JSON payloads into one SSE frame.
+const sseBoundaryEncoder = new TextEncoder();
+
+export function getSseEventBoundaryPrefix(tail) {
+  if (!tail || tail.length === 0) return null;
+  const n = tail.length;
+  const byte = (offsetFromEnd) => tail[n - offsetFromEnd];
+  // Already at a blank-line boundary: \n\n, \r\n\r\n, or \r\r.
+  if (n >= 2 && byte(2) === 0x0a && byte(1) === 0x0a) return null;
+  if (n >= 2 && byte(2) === 0x0d && byte(1) === 0x0d) return null;
+  if (n >= 4 && byte(4) === 0x0d && byte(3) === 0x0a && byte(2) === 0x0d && byte(1) === 0x0a) return null;
+  // Single line ending: one more newline completes the blank-line separator.
+  if (byte(1) === 0x0a) return sseBoundaryEncoder.encode("\n");
+  // Mid-line or lone CR: close the pending line and add the blank separator.
+  return sseBoundaryEncoder.encode("\n\n");
+}
+
 // Format output as SSE
 export function formatSSE(data, sourceFormat) {
   if (data === null || data === undefined) return "data: null\n\n";

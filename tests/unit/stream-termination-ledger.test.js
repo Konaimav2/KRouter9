@@ -245,4 +245,40 @@ describe("client-side stream termination logging", () => {
     expect(disc[0].bytes).toBeGreaterThan(0);
     expect(disc[0].chunks).toBeGreaterThanOrEqual(1);
   });
+
+  it("records deadline_exceeded under its own reason instead of client_disconnected", async () => {
+    const { pipeWithDisconnect, createStreamController } = await import("../../open-sse/utils/streamHandler.js");
+    const enabled = await makeEnabledLogger("deadline-model");
+    loggerMod = enabled.mod;
+    const { logger, mod } = enabled;
+
+    const log = Object.fromEntries(["info", "warn", "line", "errorLine"].map((n) => [n, vi.fn()]));
+    const streamController = createStreamController({ provider: "deepseek", model: "deadline-model", log });
+
+    const enc = new TextEncoder();
+    const upstream = new ReadableStream({
+      start(c) { c.enqueue(enc.encode("data: {\"choices\":[{\"delta\":{\"content\":\"xy\"}}]}\n\n")); },
+    });
+    const transformStream = new TransformStream();
+    const streamMeta = {
+      provider: "deepseek",
+      model: "deadline-model",
+      sourceFormat: "openai",
+      targetFormat: "openai",
+      reqLogger: logger,
+    };
+
+    const out = pipeWithDisconnect(new Response(upstream), transformStream, streamController, null, 30000, streamMeta);
+    const reader = out.getReader();
+    await reader.read().catch(() => {});
+
+    streamController.handleDisconnect("deadline_exceeded");
+    await new Promise((r) => setTimeout(r, 25));
+    await loggerMod._flushLedger();
+    await reader.cancel().catch(() => {});
+
+    const lines = ledgerLines();
+    expect(lines.filter((l) => l.reason === "deadline_exceeded")).toHaveLength(1);
+    expect(lines.filter((l) => l.reason === "client_disconnected")).toEqual([]);
+  });
 });

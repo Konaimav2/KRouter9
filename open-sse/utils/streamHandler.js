@@ -2,6 +2,7 @@
 import { STREAM_STALL_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
 import { getUpstreamResetCode } from "./networkError.js";
+import { getSseEventBoundaryPrefix } from "./streamHelpers.js";
 
 // Get HH:MM:SS timestamp
 function getTimeString() {
@@ -105,6 +106,20 @@ export function createDisconnectAwareStream(transformStream, streamController, o
   const reader = transformStream.readable.getReader();
   const writer = transformStream.writable.getWriter();
   let terminalEmitted = false;
+  let outputTail = [];
+
+  const rememberOutput = (bytes) => {
+    if (!bytes || !bytes.length) return;
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = Math.max(0, view.length - 4); i < view.length; i++) outputTail.push(view[i]);
+    if (outputTail.length > 4) outputTail = outputTail.slice(-4);
+  };
+
+  const enqueueOutput = (controller, bytes) => {
+    if (!bytes || !bytes.length) return;
+    controller.enqueue(bytes);
+    rememberOutput(bytes);
+  };
 
   // Emit a synthesized terminal payload (e.g. Responses response.failed + [DONE]) once
   const emitTerminal = (controller) => {
@@ -112,7 +127,11 @@ export function createDisconnectAwareStream(transformStream, streamController, o
     terminalEmitted = true;
     try {
       const bytes = onAbortTerminal();
-      if (bytes) controller.enqueue(bytes);
+      if (bytes) {
+        const prefix = getSseEventBoundaryPrefix(outputTail);
+        if (prefix) enqueueOutput(controller, prefix);
+        enqueueOutput(controller, bytes);
+      }
     } catch { /* best-effort terminal */ }
   };
 
@@ -132,7 +151,7 @@ export function createDisconnectAwareStream(transformStream, streamController, o
           controller.close();
           return;
         }
-        controller.enqueue(value);
+        enqueueOutput(controller, value);
       } catch (error) {
         const wasConnected = streamController.isConnected();
         // Controller already closed = downstream ended; not an upstream error, skip noisy log.
@@ -270,7 +289,12 @@ export function pipeWithDisconnect(providerResponse, transformStream, streamCont
       const out = origHandleDisconnect(r);
       if (wasConnected) {
         clearStall();
-        logTermination(r === "cancelled" ? "client_cancelled" : "client_disconnected");
+        const ledgerReason = r === "cancelled"
+          ? "client_cancelled"
+          : r === "deadline_exceeded"
+            ? "deadline_exceeded"
+            : "client_disconnected";
+        logTermination(ledgerReason);
       }
       return out;
     };
