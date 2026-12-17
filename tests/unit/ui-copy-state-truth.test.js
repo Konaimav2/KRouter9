@@ -95,7 +95,7 @@ describe("CLI Tools copy tells the truth about setup and catalog state", () => {
   });
 
   it("uses the standard page heading scale for Client setup", () => {
-    expect(page).toMatch(/<h1 className="[^"]*\btext-xl\b[^"]*">Client setup<\/h1>/);
+    expect(page).toMatch(/<h1 className="[^"]*\btext-title\b[^"]*">Client setup<\/h1>/);
   });
 
   it("keeps the default no-detector/no-snippet state honest with a guide next step and disabled Copy", () => {
@@ -407,7 +407,8 @@ describe("duplicate warning marker and clipped search placeholder", () => {
   it("header search placeholder is short enough for the ribbon column", () => {
     expect(read(`${DASH}dashboard/providers/page.js`)).toContain('registerSearch("Search")');
     const header = read("src/shared/components/Header.js");
-    expect(header).toMatch(/relative hidden w-\[160px\] sm:block lg:w-\[200px\]/);
+    expect(header).toContain("header-search relative hidden sm:block");
+    expect(read("src/app/globals.css")).toMatch(/\.header-search\s*\{[^}]*width:clamp\(/);
     expect(header).not.toContain("Search providers...");
   });
 });

@@ -4,9 +4,9 @@ import RouteLedger from "./RouteLedger";
 export default function HeroSection() {
   return (
     <section className="border-b border-[var(--color-border)]">
-      <div className="mx-auto grid max-w-[var(--layout-content-max)] gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-12 lg:px-8">
+      <div className="fluid-frame fluid-band grid gap-[clamp(2rem,4vw,3rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-[var(--color-text)] sm:text-3xl">One endpoint for all AI providers</h1>
+          <h1 className="text-display font-bold tracking-[-0.02em] text-[var(--color-text)]">One endpoint for all AI providers</h1>
           <p className="mt-4 max-w-[var(--layout-reading-max)] text-base leading-7 text-[var(--color-text-muted)]">
             KRouter9 is a self-hosted AI gateway. Point Claude Code, Codex CLI, Cursor, Cline, or OpenCode at one /v1 endpoint and route requests across 40+ providers from a single local dashboard.
           </p>

@@ -70,7 +70,7 @@ export default function MitmPageClient() {
 
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-8 px-1 sm:px-0">
-      <h1 className="border-b border-[var(--color-border)] pb-3 text-xl font-semibold tracking-[-0.02em]">MITM Proxy</h1>
+      <h1 className="border-b border-[var(--color-border)] pb-3 text-title font-semibold tracking-[-0.02em]">MITM Proxy</h1>
       <section className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-warning)] bg-[var(--color-warning-wash)]">
         <div className="flex items-start gap-3 px-4 py-3">
           <AlertTriangle size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--color-warning)]" aria-hidden="true" />

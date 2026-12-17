@@ -120,7 +120,7 @@ export default function DocsPage() {
     <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-text)]">
       <a href="#docs-main" className="skip-link">Skip to content</a>
       <header className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--workbar-border)] bg-[var(--workbar-bg)]">
-        <div className="mx-auto flex min-h-16 max-w-[var(--layout-content-max)] flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap sm:py-0 lg:px-8">
+        <div className="fluid-frame flex min-h-16 flex-wrap items-center gap-3 py-3 sm:flex-nowrap sm:py-0">
           <img src="/krouter9.png" alt="" className="size-8 object-contain" />
           <span className="font-semibold">KRouter9</span><span className="text-[var(--color-text-subtle)]">/</span>
           <span className="text-sm text-[var(--color-text-muted)]">API Reference</span>
@@ -130,12 +130,12 @@ export default function DocsPage() {
           </nav>
         </div>
       </header>
-      <div className="mx-auto grid max-w-[var(--layout-content-max)] gap-8 px-4 py-8 lg:grid-cols-[220px_minmax(0,var(--layout-reading-max))_180px] lg:px-8">
+      <div className="docs-layout">
         <aside className="hidden lg:block"><nav aria-label="Documentation sections" className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto border-l border-[var(--color-border)] pl-4"><p className="mb-3 text-xs font-semibold tracking-[var(--tracking-label)] text-[var(--color-text-subtle)]">Sections</p><DocsJumpMenu sections={index} variant="links" /></nav></aside>
         <main id="docs-main" tabIndex={-1} className="min-w-0">
           <DocsJumpMenu sections={index} />
           <section id="quickstart" tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24">
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span><h1 className="text-xl font-semibold">Quickstart</h1></header>
+            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span><h1 className="text-title font-semibold">Quickstart</h1></header>
             <div className="space-y-4 p-5"><p className="text-sm leading-6 text-[var(--color-text-muted)]">Set <code>$BASE</code> to your gateway origin. Create an API key in Endpoint &amp; Key. Replace the placeholder key before sending the request. Add <code>&quot;stream&quot;: true</code> for server-sent events.</p><CodeExample label="shell" text={QUICKSTART} language="shell" /></div>
           </section>
           <section id="authentication" tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] mt-8 scroll-mt-24"><header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">02</span><h2 className="font-semibold">Authentication</h2></header><ul className="list-disc space-y-2 p-5 pl-10 text-sm leading-6 text-[var(--color-text-muted)]"><li><strong className="text-[var(--color-text)]">LLM API</strong>: send <code>Authorization: Bearer &lt;key&gt;</code> or <code>x-api-key</code>. The Gemini-native <code>/v1beta/*</code> surface also accepts <code>x-goog-api-key</code> and <code>?key=</code>.</li><li><strong className="text-[var(--color-text)]">Dashboard API</strong>: same-origin session cookie/JWT or <code>x-9r-cli-token</code>.</li><li>Per-key limits: RPM, TPM, model allow/deny, credit and token quota (0 = unlimited).</li></ul></section>

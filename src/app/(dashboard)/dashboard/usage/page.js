@@ -122,7 +122,7 @@ function UsageContent() {
 
   return (
     <div className="flex min-w-0 flex-col gap-[var(--space-6)] px-1 sm:px-0">
-      <header className="flex flex-wrap items-center justify-between gap-[var(--space-3)]"><div><h1 className="text-xl font-semibold">Usage</h1><p className="text-sm text-[var(--color-text-muted)]">Recorded usage for the selected scope.</p></div></header>
+      <header className="flex flex-wrap items-center justify-between gap-[var(--space-3)]"><div><h1 className="text-title font-semibold">Usage</h1><p className="text-sm text-[var(--color-text-muted)]">Recorded usage for the selected scope.</p></div></header>
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
           <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-labelledby="usage-view-group">

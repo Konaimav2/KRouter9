@@ -144,13 +144,13 @@ describe("W4 landing root and theme tokens", () => {
 });
 
 describe("W4 landing headings and hierarchy", () => {
-  it("has exactly one h1 in the hero on the text-2xl/text-3xl scale", () => {
+  it("has exactly one h1 in the hero on the fluid text-display scale", () => {
     const all = landingSource();
     expect((all.match(/<h1\b/g) || []).length).toBe(1);
     const hero = read(HERO);
     const open = hero.match(/<h1\b[^>]*>/)?.[0] || "";
-    expect(open).toMatch(/\btext-2xl\b/);
-    expect(open).toMatch(/\bsm:text-3xl\b/);
+    expect(open).toMatch(/\btext-display\b/);
+    expect(open).not.toMatch(/\btext-2xl\b|\bsm:text-3xl\b/);
     expect(open).toMatch(/\bfont-bold\b/);
     expect(open).not.toMatch(/font-black|font-extrabold/);
     const text = hero.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();

@@ -87,14 +87,14 @@ function CallbackContent() {
   }, [searchParams]);
 
   return (
-    <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] px-4 py-8 text-[var(--color-text)]">
+    <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] p-[clamp(1rem,4vw,2rem)] text-[var(--color-text)]">
       <div className="w-full max-w-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center sm:p-8">
         {status === "processing" && (
           <>
             <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-wash)]">
               <Icon name="progress_activity" size={30} className="text-[var(--color-primary)]" />
             </div>
-            <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">Processing...</h1>
+            <h1 className="mb-2 text-title font-semibold tracking-[-0.02em]">Processing...</h1>
             <p className="text-[var(--color-text-muted)]">Please wait while we complete the authorization.</p>
           </>
         )}
@@ -104,7 +104,7 @@ function CallbackContent() {
             <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-success-wash)]">
               <Icon name="check_circle" size={30} className="text-[var(--color-success)]" />
             </div>
-            <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">Authorization Successful!</h1>
+            <h1 className="mb-2 text-title font-semibold tracking-[-0.02em]">Authorization Successful!</h1>
             <p className="text-[var(--color-text-muted)]">
               {status === "success" ? "This window will close automatically..." : "You can close this tab now."}
             </p>
@@ -116,7 +116,7 @@ function CallbackContent() {
             <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-warning-wash)]">
               <Icon name="info" size={30} className="text-[var(--color-warning)]" />
             </div>
-            <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">Copy This URL</h1>
+            <h1 className="mb-2 text-title font-semibold tracking-[-0.02em]">Copy This URL</h1>
             <p className="mb-4 text-[var(--color-text-muted)]">
               Please copy the URL from the address bar and paste it in the application.
             </p>
@@ -137,7 +137,7 @@ function CallbackContent() {
 export default function CallbackPage() {
   return (
     <Suspense fallback={
-      <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] px-4 py-8 text-[var(--color-text)]">
+      <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] p-[clamp(1rem,4vw,2rem)] text-[var(--color-text)]">
         <div className="text-center">
           <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-wash)]">
             <Icon name="progress_activity" size={30} className="text-[var(--color-primary)]" />

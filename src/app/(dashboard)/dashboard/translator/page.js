@@ -222,7 +222,7 @@ export default function TranslatorPage() {
     <div className="flex min-w-0 max-w-full flex-col gap-8 px-1 sm:px-0">
       <section className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]">
         <header className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-strong)] px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-3"><span className="font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span><div><h1 className="text-xl font-semibold tracking-[-0.02em]">Translation route</h1><p className="text-xs text-[var(--color-text-muted)]">Replay the seven-stage request and response ledger</p></div></div>
+          <div className="flex min-w-0 items-center gap-3"><span className="font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span><div><h1 className="text-title font-semibold tracking-[-0.02em]">Translation route</h1><p className="text-xs text-[var(--color-text-muted)]">Replay the seven-stage request and response ledger</p></div></div>
           {meta && <div className="flex min-w-0 flex-wrap items-center gap-2"><MetaBadge label="src" value={meta.sourceFormat}/><ArrowRight size={14} className="text-[var(--color-text-muted)]"/><MetaBadge label="dst" value={meta.targetFormat}/><MetaBadge label="provider" value={meta.provider}/><MetaBadge label="model" value={meta.model}/></div>}
         </header>
         <div className="divide-y divide-[var(--color-border-subtle)]">

@@ -73,7 +73,7 @@ export default function CLIToolsPageClient({ machineId }) {
       <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
         <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
           <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-          <h1 className="text-xl font-semibold">Client setup</h1>
+          <h1 className="text-title font-semibold">Client setup</h1>
         </header>
         <SetupWizardCard tools={setupTools} />
       </section>

@@ -195,7 +195,7 @@ describe("W3 secondary surface headers and titles", () => {
       expect(h1s.length, `${file}: missing h1`).toBeGreaterThan(0);
       for (const h1 of h1s) {
         expect(h1.className, `${file}: sr-only h1`).not.toMatch(/\bsr-only\b/);
-        expect(h1.className, `${file}: h1 title scale`).toMatch(/\btext-xl\b/);
+        expect(h1.className, `${file}: h1 title scale`).toMatch(/\btext-title\b/);
       }
     }
   });

@@ -376,7 +376,7 @@ function HeaderSearch() {
   if (!visible) return null;
 
   return (
-    <div className="relative hidden w-[160px] sm:block lg:w-[200px]">
+    <div className="header-search relative hidden sm:block">
       <Icon name="search" className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none" />
       <input
         type="text"

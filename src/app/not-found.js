@@ -12,7 +12,7 @@ export default function NotFound() {
     <main className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] px-4 py-12 text-[var(--color-text)]">
       <section className="w-full max-w-md rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8">
         <p className="font-mono text-sm font-semibold text-[var(--color-text-muted)]">404</p>
-        <h1 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-[var(--color-text)]">Page not found</h1>
+        <h1 className="mt-2 text-title font-semibold tracking-[-0.02em] text-[var(--color-text)]">Page not found</h1>
         <p className="mt-2 text-sm leading-6 break-words text-[var(--color-text-muted)]">
           This address does not match a dashboard page. Check the URL or go back to the dashboard.
         </p>

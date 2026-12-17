@@ -119,7 +119,7 @@ export default function NewProviderPage() {
           <Icon name="arrow_back" size={18} />
           Back to Providers
         </Link>
-        <h1 className="text-xl font-semibold tracking-[-0.02em]">Add New Provider</h1>
+        <h1 className="text-title font-semibold tracking-[-0.02em]">Add New Provider</h1>
         <p className="text-text-muted mt-2">
           Configure a new AI provider to use with your applications.
         </p>

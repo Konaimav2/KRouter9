@@ -370,7 +370,7 @@ export default function ComboDetailPage() {
           </div>
           <div className="min-w-0">
             <p className="text-xs text-text-muted">{kindLabel} Combo</p>
-            <h1 className="truncate text-xl font-semibold tracking-[-0.02em]">{combo.name}</h1>
+            <h1 className="truncate text-title font-semibold tracking-[-0.02em]">{combo.name}</h1>
           </div>
         </div>
         <Button variant="outline" icon="delete" onClick={handleDelete} className="text-danger border-red-200 hover:bg-red-50">

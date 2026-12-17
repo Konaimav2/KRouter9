@@ -95,7 +95,7 @@ export default function MediaProviderDetailPage() {
           </div>
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <h1 className="text-xl font-semibold tracking-[-0.02em]">{provider.name}</h1>
+              <h1 className="text-title font-semibold tracking-[-0.02em]">{provider.name}</h1>
               {!isCustom && provider.notice?.apiKeyUrl && (
                 <a
                   href={provider.notice.apiKeyUrl}

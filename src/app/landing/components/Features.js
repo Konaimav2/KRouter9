@@ -36,7 +36,7 @@ const CAPABILITIES = [
 export default function Features() {
   return (
     <section id="features" className="border-b border-[var(--color-border)]">
-      <div className="mx-auto grid max-w-[var(--layout-content-max)] gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-12 lg:px-8 lg:py-16">
+      <div className="fluid-frame fluid-band grid gap-[clamp(2rem,4vw,3rem)] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold text-[var(--color-text)]">What the gateway handles</h2>
           <p className="mt-3 max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--color-text-muted)]">

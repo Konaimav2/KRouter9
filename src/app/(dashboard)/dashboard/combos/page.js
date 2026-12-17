@@ -274,7 +274,7 @@ export default function CombosPage() {
 
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]" role="region" aria-label="Combo routing instrument">
-      <div className="border-b border-[var(--color-border-strong)] px-4 py-3"><h1 className="text-xl font-semibold tracking-[-0.02em]">Combos</h1></div>
+      <div className="border-b border-[var(--color-border-strong)] px-4 py-3"><h1 className="text-title font-semibold tracking-[-0.02em]">Combos</h1></div>
 
       <section className="border-b border-[var(--color-border-strong)]" aria-labelledby="combo-track-title">
         <header className="flex flex-col gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-strong)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

@@ -25,14 +25,14 @@ const REQUEST_PATH = [
 export default function HowItWorks() {
   return (
     <section id="how-it-works" className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-      <div className="mx-auto max-w-[var(--layout-content-max)] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+      <div className="fluid-frame fluid-band">
         <div className="max-w-[var(--layout-reading-max)]">
           <h2 className="text-xl font-semibold text-[var(--color-text)]">How routing works</h2>
           <p className="mt-3 text-sm leading-6 text-[var(--color-text-muted)]">
             A model id can point to an ordered combo of provider connections. The routing strategy decides which member serves a request and how many upstream calls it costs.
           </p>
         </div>
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-10">
+        <div className="mt-[clamp(1.5rem,3vw,2rem)] grid gap-[clamp(1.5rem,3vw,2.5rem)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <ul className="min-w-0 divide-y divide-[var(--color-border)] border-y border-[var(--color-border)]">
             {ROUTING_MODELS.map((model) => (
               <li key={model.title} className="grid gap-1 py-4 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4">

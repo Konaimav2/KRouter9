@@ -16,7 +16,7 @@ export default function LandingPage() {
         <HowItWorks />
         <GetStarted />
         <section className="border-b border-[var(--color-border)]">
-          <div className="mx-auto flex max-w-[var(--layout-content-max)] flex-col gap-6 px-4 py-12 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-16">
+          <div className="fluid-frame fluid-band flex flex-col gap-[clamp(1.25rem,3vw,1.5rem)] lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <h2 className="text-xl font-semibold text-[var(--color-text)]">Point your coding agents at one gateway.</h2>
               <p className="mt-2 max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--color-text-muted)]">

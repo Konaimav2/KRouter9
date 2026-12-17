@@ -57,7 +57,7 @@ export default function PxpipeClient() {
   const statusLabel = !status ? "-" : !status.installed ? "Not installed" : health?.healthy ? "Healthy" : status.running ? "Running" : "Stopped";
   const refreshAction = <div className="flex flex-wrap items-center gap-2"><a href="/dashboard/token-saver" className="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-medium text-[var(--color-primary)] hover:underline">Token Saver settings<ArrowUpRight size={15}/></a><Button size="sm" variant="secondary" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""}/>{loading ? "Refreshing…" : "Refresh"}</Button></div>;
   return <div className="flex min-w-0 max-w-full flex-col gap-8 px-1 sm:px-0">
-    <h1 className="border-b border-[var(--color-border)] pb-3 text-xl font-semibold tracking-[-0.02em]">PXPIPE</h1>
+    <h1 className="border-b border-[var(--color-border)] pb-3 text-title font-semibold tracking-[-0.02em]">PXPIPE</h1>
     {loadFailed && <LoadFailedState title="PXPIPE status unavailable" message="The module status could not be loaded, so install and health state are unknown. Retry to load it again." onRetry={refresh} retrying={loading} />}
     <LedgerBand number="01" title="PXPIPE signal" summary="Compression module state and current activity" action={refreshAction}>
       <div className="grid gap-px bg-[var(--color-border-subtle)] md:grid-cols-2 xl:grid-cols-3">

@@ -1,5 +1,5 @@
 // W1 page-title contract: every route surface owns one visible page-title h1
-// using the shared text-xl font-semibold role, and the ribbon has no h1.
+// using the shared fluid text-title font-semibold role, and the ribbon has no h1.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -34,7 +34,7 @@ const routeSurfaces = [
 ];
 
 describe("W1 page-title role", () => {
-  it("gives every route surface a visible h1 with text-xl and font-semibold", () => {
+  it("gives every route surface a visible h1 with text-title and font-semibold", () => {
     for (const file of routeSurfaces) {
       const source = read(file);
       const headings = source.match(/<h1\b[^>]*>/g) || [];
@@ -42,7 +42,7 @@ describe("W1 page-title role", () => {
       for (const tag of headings) {
         expect(tag, `${file}: sr-only h1`).not.toMatch(/\bsr-only\b/);
         const className = tag.match(/className="([^"]*)"/)?.[1] || "";
-        expect(className, `${file}: h1 text-xl ${tag}`).toMatch(/\btext-xl\b/);
+        expect(className, `${file}: h1 text-title ${tag}`).toMatch(/\btext-title\b/);
         expect(className, `${file}: h1 font-semibold ${tag}`).toMatch(/\bfont-semibold\b/);
       }
     }
@@ -56,7 +56,7 @@ describe("W1 page-title role", () => {
       for (const tag of headings) {
         expect(tag, `${file}: sr-only h1`).not.toMatch(/\bsr-only\b/);
         const className = tag.match(/className="([^"]*)"/)?.[1] || "";
-        expect(className, `${file}: h1 text-xl ${tag}`).toMatch(/\btext-xl\b/);
+        expect(className, `${file}: h1 text-title ${tag}`).toMatch(/\btext-title\b/);
         expect(className, `${file}: h1 font-semibold ${tag}`).toMatch(/\bfont-semibold\b/);
         expect(className, `${file}: h1 tracking ${tag}`).toContain("tracking-[-0.02em]");
       }

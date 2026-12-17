@@ -25,7 +25,7 @@ const LINK_GROUPS = [
 export default function Footer() {
   return (
     <footer className="border-t border-[var(--color-border)] bg-[var(--color-surface)]">
-      <div className="mx-auto max-w-[var(--layout-content-max)] px-4 py-10 sm:px-6 lg:px-8">
+      <div className="fluid-frame py-[clamp(2rem,4vw,2.5rem)]">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]">
           <div className="min-w-0">
             <div className="flex items-center gap-2">

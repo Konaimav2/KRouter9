@@ -1062,7 +1062,7 @@ export default function BasicChatPageClient() {
         </aside>
 
         <div className="relative flex min-h-0 flex-col lg:col-start-2 lg:row-span-2">
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5"><h1 className="text-xl font-semibold tracking-[-0.02em]">Playground</h1></div>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5"><h1 className="text-title font-semibold tracking-[-0.02em]">Playground</h1></div>
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
             <div ref={modelMenuRef} className="relative min-w-0">
               <button ref={modelTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={modelMenuOpen} onClick={() => { if (modelMenuOpen) closeModelMenu(); else { setPickerScopeId(activeProviderId || providerGroups[0]?.providerId || ""); setModelMenuOpen(true); } }} className="flex min-h-11 max-w-[min(62vw,32rem)] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--button-border)] bg-[var(--button-secondary-bg)] px-3 text-left">

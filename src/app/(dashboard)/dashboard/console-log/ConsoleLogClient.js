@@ -150,7 +150,7 @@ export default function ConsoleLogClient() {
     <div className="flex min-h-[calc(100dvh-7rem)] min-w-0 flex-col px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-2 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.02em]">Console log</h1>
+          <h1 className="text-title font-semibold tracking-[-0.02em]">Console log</h1>
           <p className="mt-1 text-sm text-text-muted">Sanitized gateway events, retained locally for operational review.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted" aria-live="polite">

@@ -130,7 +130,7 @@ export default function LoginPage() {
   );
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-canvas)] p-4 md:p-8">
+    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-canvas)] p-[clamp(1rem,4vw,2rem)]">
       <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] w-full max-w-[52rem]" aria-labelledby="login-title">
         <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3 flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
@@ -145,7 +145,7 @@ export default function LoginPage() {
           <div className="flex min-w-0 items-start gap-3">
             <Icon name="shield" className="mt-0.5 shrink-0 text-[20px] text-[var(--color-primary)]" />
             <div>
-              <h1 id="login-title" className="text-xl font-semibold tracking-[-0.02em]">Secure access</h1>
+              <h1 id="login-title" className="text-title font-semibold tracking-[-0.02em]">Secure access</h1>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">Authenticate to open the local control surface.</p>
             </div>
           </div>

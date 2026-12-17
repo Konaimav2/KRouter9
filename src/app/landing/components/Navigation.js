@@ -16,7 +16,7 @@ export default function Navigation() {
 
   return (
     <nav aria-label="Primary" className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-      <div className="mx-auto flex min-h-16 max-w-[var(--layout-content-max)] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="fluid-frame flex min-h-16 items-center justify-between gap-4">
         <Link
           href="/landing"
           className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-1 text-base font-semibold text-[var(--color-text)] transition-colors hover:text-[var(--color-primary)]"
@@ -68,7 +68,7 @@ export default function Navigation() {
 
       {mobileMenuOpen && (
         <div id={mobileMenuId} className="border-t border-[var(--color-border)] bg-[var(--color-surface)] md:hidden">
-          <div className="flex flex-col gap-1 px-4 py-3 sm:px-6">
+          <div className="fluid-frame flex flex-col gap-1 py-3">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}

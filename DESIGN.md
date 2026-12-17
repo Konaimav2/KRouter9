@@ -562,13 +562,21 @@ touching the 3.5.0 release. Full brief: `labs/ui-refine-3.6/DESIGN-BRIEF.md`.
 
 ### Typography and density
 
-- One visible page-title role: `text-xl` 22/28, weight 600, owned once per route
-  as the page `<h1>` in the instrument field. Detail pages, dashboard pages,
-  login, docs and callback use the same role.
+- One visible page-title role: `text-title` (bounded clamp 22/28 at compact
+  widths to 26/32 at wide desktop), weight 600, owned once per route as the
+  page `<h1>` in the instrument field. Detail pages, dashboard pages, login,
+  docs and callback use the same role.
+- Fluid follow-up (owner directive 2026-12-17): use bounded `clamp()` sizing
+  for page padding (16px..32px), page titles (22/28..26/32), landing hero
+  (`text-display` 28/34..36/40), landing gutters and section rhythm, docs
+  grid columns, header search width and overlay menus. Keep the 240px desktop
+  rail, 56px route ribbon, 56px mobile dock, content max width and 44px touch
+  targets fixed. Use no runtime JS resize logic.
 - Route ribbon context stays smaller than the page title. Remove duplicate
   title wording where it repeats the h1.
-- Landing hero uses the existing scale ceiling: `text-3xl` 36/40 desktop and
-  `text-2xl` 28/34 mobile, weight 700 maximum. No 72px or weight 900 text.
+- Landing hero uses the existing scale ceiling: `text-display` clamp 36/40
+  desktop and 28/34 compact mobile, weight 700 maximum. No 72px or weight 900
+  text.
 - Keep the 11px micro floor, uppercase label tracking, and Commit Mono with
   tabular numerals for comparable data.
 - Keep compact rows (2.5rem) and default rows (3.5rem); verify 44px effective

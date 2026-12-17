@@ -877,7 +877,7 @@ export default function APIPageClient({ machineId }) {
     <div className="min-w-0 max-w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2"><h1 className="text-xl font-semibold tracking-[-0.02em]">Endpoint &amp; API keys</h1><span className="text-xs text-text-muted">Local gateway</span></div>
+          <div className="flex items-center gap-2"><h1 className="text-title font-semibold tracking-[-0.02em]">Endpoint &amp; API keys</h1><span className="text-xs text-text-muted">Local gateway</span></div>
           <p className="mt-1 text-sm text-text-muted">Secure the <code className="font-[var(--font-data)]">/v1</code> gateway with a named credential.</p>
         </div>
         <Button icon="add" onClick={() => setShowAddModal(true)}>Create API key</Button>

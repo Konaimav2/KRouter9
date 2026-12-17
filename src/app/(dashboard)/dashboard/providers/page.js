@@ -526,7 +526,7 @@ export default function ProvidersPage() {
       <div className="border-b border-[var(--color-border-strong)] px-4 py-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-[-0.02em]">Providers</h1>
+            <h1 className="text-title font-semibold tracking-[-0.02em]">Providers</h1>
             <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">Live fleet health by lane. Open a provider to manage its connections.</p>
           </div>
           <div className="relative flex flex-wrap items-center gap-2 sm:justify-end" onKeyDown={handleAddMenuKeyDown}>
