@@ -24,7 +24,8 @@ describe("fluid clamp token contract", () => {
     expect(css).toMatch(/\.fluid-band\s*\{[^}]*padding-block:clamp\(2\.5rem,5vw,4rem\)/);
     expect(css).toMatch(/\.docs-layout\s*\{[^}]*display:grid[^}]*gap:clamp\(1\.5rem,3vw,2rem\)/);
     expect(css).toMatch(/@media \(min-width:1024px\)\s*\{\s*\.docs-layout\s*\{[^}]*clamp\(10rem,15vw,13\.75rem\)/);
-    expect(css).toMatch(/\.header-search\s*\{[^}]*width:clamp\(7\.5rem,-2\.2rem \+ 16\.35vw,12\.5rem\)/);
+    expect(css).toMatch(/\.header-search\s*\{[^}]*flex:0 0 auto;[^}]*width:clamp\(7\.5rem,-2\.2rem \+ 16\.35vw,12\.5rem\)/);
+    expect(css).toMatch(/\.route-ribbon\s*\{[^}]*grid-template-columns:minmax\(0,1fr\) auto max-content/);
     expect(css).toMatch(/\.overlay-menu\s*\{[^}]*width:clamp\(240px,28vw,320px\)/);
     expect(css).toMatch(/\.overlay-root\s*\{[^}]*padding:clamp\(0\.75rem,2vw,1rem\)/);
   });
