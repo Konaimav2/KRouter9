@@ -154,7 +154,8 @@ describe("Warm Relay landing headings and hierarchy", () => {
     expect(cls).toMatch(/\b(?:hero-title|text-display)\b/);
     expect(cls).not.toMatch(/\btext-2xl\b|\bsm:text-3xl\b/);
     const text = hero.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    expect(text).toBe("One endpoint for all AI providers");
+    expect(text).toBe("One endpoint, any provider");
+    expect(text.split(/\s+/).length).toBeLessThanOrEqual(5);
     const css = read(CSS);
     expect(css).toMatch(/\.hero-title\s*\{[^}]*font-size:\s*clamp\(2\.5rem, 1\.8rem \+ 2\.8vw, 4rem\)/);
     expect(css).toMatch(/\.hero-title\s*\{[^}]*font-weight:\s*650/);
@@ -240,6 +241,20 @@ describe("Warm Relay landing sections and navigation", () => {
     expect(nav).toMatch(/className="[^"]*min-h-11[^"]*min-w-11[^"]*md:hidden/);
   });
 
+  it("nav uses three zones: brand, centered links and action cluster", () => {
+    const nav = read(NAV);
+    expect(nav).toContain("landing-nav__inner");
+    expect(nav).toContain("landing-nav__brand");
+    expect(nav).toContain("landing-nav__links");
+    expect(nav).toContain("landing-nav__actions");
+    expect(nav).toContain("landing-nav__panel");
+    expect(nav).toContain("landing-nav__panel-inner");
+    const css = read(CSS);
+    expect(css).toMatch(/\.landing-nav__inner\s*\{[^}]*display:\s*flex[^}]*min-height:\s*4rem/);
+    expect(css).toMatch(/\.landing-nav__links\s*\{[^}]*margin-inline:\s*auto/);
+    expect(css).toMatch(/\.landing-nav__actions\s*\{[^}]*margin-inline-start:\s*auto/);
+  });
+
   it("nav and footer anchor links resolve to landing sections", () => {
     expect(read(FEATURES)).toContain('id="features"');
     expect(read(HOW)).toContain('id="how-it-works"');
@@ -300,6 +315,24 @@ describe("Warm Relay landing sections and navigation", () => {
     expect(css).toMatch(/\.landing-hero__frame img\s*\{[^}]*aspect-ratio:\s*1600 \/ 1000/);
   });
 
+  it("hero composes a copy column, a client strip and a captioned product figure", () => {
+    const hero = read(HERO);
+    expect(hero).toContain("landing-hero__copy");
+    expect(hero).toContain("landing-hero__eyebrow");
+    expect(hero).toContain("landing-hero__actions");
+    expect(hero).toContain("landing-hero__clients");
+    expect(hero).toContain("landing-hero__client-list");
+    expect(hero).toContain("landing-hero__visual");
+    expect(hero).toContain("landing-hero__figure");
+    expect(hero).toContain("landing-hero__caption");
+    expect(hero).toMatch(/<figcaption[^>]*>[\s\S]*Endpoint route console/);
+    expect(hero).toMatch(/const CLIENTS = \["Claude Code", "Codex CLI", "Cursor", "Cline", "OpenCode"\]/);
+    expect(hero).toMatch(/<ul className="landing-hero__client-list">/);
+    const css = read(CSS);
+    expect(css).toMatch(/\.landing-hero__clients\s*\{[^}]*border-block-start:\s*1px solid var\(--border-subtle\)/);
+    expect(css).toMatch(/\.landing-hero__caption\s*\{[^}]*margin-block-start:\s*var\(--space-3\)/);
+  });
+
   it("features section lists six numbered capabilities in an editorial ledger, not icon cards", () => {
     const source = read(FEATURES);
     expect(source).toContain('id="features"');
@@ -320,6 +353,10 @@ describe("Warm Relay landing sections and navigation", () => {
     for (const n of ["01", "02", "03", "04", "05", "06"]) expect(html).toContain(n);
     const css = read(CSS);
     expect(css).toMatch(/\.landing-ledger__item\s*\{[^}]*grid-template-columns:\s*2\.5rem minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@media \(min-width: 640px\)\s*\{\s*\.landing-ledger__item\s*\{[^}]*grid-template-columns:\s*3\.5rem minmax\(0, 12\.5rem\) minmax\(0, 1fr\)/);
+    expect(source).toMatch(/area:\s*"(?:Endpoint|Routing|Usage|Health|Clients|Secrets)"/);
+    expect(html).toMatch(/landing-ledger__area/);
+    expect(css).toMatch(/\.landing-capabilities\s*\{[^}]*display:\s*grid/);
   });
 
   it("how routing works models Fallback, Round robin and Fusion in an asymmetric panel, not icon cards", () => {
@@ -339,6 +376,10 @@ describe("Warm Relay landing sections and navigation", () => {
     const css = read(CSS);
     expect(css).toMatch(/@media \(min-width: 1024px\)\s*\{\s*\.landing-routing\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1\.45fr\)\s*minmax\(0, 0\.85fr\)/);
     expect(css).toMatch(/\.landing-routing__path\s*\{[^}]*border-inline-start:\s*1px solid var\(--border\)/);
+    expect(source).toContain("landing-routing__strategies");
+    expect(source).toContain("landing-routing__row-head");
+    expect(source).toContain("landing-routing__steps");
+    expect(source).toContain("landing-routing__note");
   });
 
   it("quickstart uses a dark code-surface panel with a 44px copy action and three setup steps", () => {
@@ -362,8 +403,13 @@ describe("Warm Relay landing sections and navigation", () => {
     expect(source).toMatch(/<h3\b/);
     expect(source).toContain("/dashboard");
     expect(source).toContain("/v1");
+    expect(source).toContain("landing-terminal__bar");
+    expect(source).toContain("landing-terminal__meta");
+    expect(source).toContain("landing-steps");
     const css = read(CSS);
     expect(css).toMatch(/\.code-surface,\s*\.log-surface\s*\{[^}]*background:var\(--code-bg\)/);
+    expect(css).toMatch(/\.landing-quickstart__grid\s*\{[^}]*display:\s*grid/);
+    expect(css).toMatch(/@media \(min-width: 1024px\)\s*\{\s*\.landing-quickstart__grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1\.05fr\) minmax\(0, 0\.95fr\)/);
   });
 
   it("final CTA is specific and offers dashboard plus docs", () => {
@@ -374,6 +420,12 @@ describe("Warm Relay landing sections and navigation", () => {
     expect(page).toContain("Read docs");
     expect(page).toContain('href="/dashboard"');
     expect(page).toContain('href="/docs"');
+    expect(page).toContain("landing-closing-band");
+    expect(page).toContain("landing-closing__copy");
+    expect(page).toContain("landing-closing__actions");
+    const css = read(CSS);
+    expect(css).toMatch(/\.landing-closing\s*\{[^}]*display:\s*grid/);
+    expect(css).toMatch(/@media \(min-width: 1024px\)\s*\{\s*\.landing-closing\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   });
 
   it("footer uses opaque Warm Relay surface, named link groups, named GitHub icon link and 2026", () => {
@@ -391,6 +443,13 @@ describe("Warm Relay landing sections and navigation", () => {
     for (const href of ["#features", "#how-it-works", "#quickstart", "/dashboard", "/docs", "https://github.com/Konaimav2/KRouter9", "CHANGELOG.md", "LICENSE", "npmjs.com/package/krouter9"]) {
       expect(source).toContain(href);
     }
+    expect(source).toContain("landing-footer__top");
+    expect(source).toContain("landing-footer__brand");
+    expect(source).toContain("landing-footer__links");
+    expect(source).toContain("landing-footer__bottom");
+    const css = read(CSS);
+    expect(css).toMatch(/\.landing-footer__top\s*\{[^}]*display:\s*grid/);
+    expect(css).toMatch(/@media \(min-width: 768px\)\s*\{\s*\.landing-footer__top\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1\.2fr\) repeat\(2, minmax\(0, 0\.8fr\)\)/);
   });
 
   it("uses contained landing grids and logical inline properties for responsive and RTL layouts", () => {

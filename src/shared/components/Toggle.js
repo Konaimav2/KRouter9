@@ -26,7 +26,7 @@ export default function Toggle({
   return (
     <div
       className={cn(
-        "flex items-center gap-3",
+        "wr-toggle flex items-center gap-3",
         disabled && "opacity-50 cursor-not-allowed",
         className
       )}

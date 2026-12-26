@@ -3,6 +3,9 @@
 import Icon from "./Icon";
 import { cn } from "@/shared/utils/cn";
 
+// Warm Relay segmented control (DESIGN.md section 7): 10px radius inside a
+// --surface-muted track; the active option uses the raised surface, accent
+// text and a subtle shadow. Every size keeps a 44px touch minimum.
 export default function SegmentedControl({
   options = [],
   value,
@@ -29,17 +32,18 @@ export default function SegmentedControl({
           type="button"
           key={option.value}
           aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
+          disabled={option.disabled || undefined}
+          onClick={() => onChange?.(option.value)}
           className={cn(
-            "wr-segmented__option inline-flex shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-transparent font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
-            sizes[size],
+            "wr-segmented__option inline-flex shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-transparent font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50",
+            sizes[size] || sizes.md,
             value === option.value
               ? "bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-panel)]"
               : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
           )}
         >
           {option.icon && (
-            <Icon name={option.icon} size={16} className="me-1.5 shrink-0" />
+            <Icon name={option.icon} size={16} className="me-1.5 shrink-0" aria-hidden="true" />
           )}
           {option.label}
         </button>

@@ -1023,6 +1023,7 @@ export default function ProfilePage() {
     <div className="settings-page mx-auto w-full min-w-0 max-w-[87.5rem]">
       <header className="settings-header">
         <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">System</p>
           <h1 className="page-title text-title font-semibold">Settings</h1>
           <p className="settings-lede">
             Gateway access, routing, network, and session controls.
@@ -1049,1104 +1050,1114 @@ export default function ProfilePage() {
         />
       )}
 
-      <div className="mb-4 lg:hidden">
-        <label
-          htmlFor="settings-section"
-          className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]"
-        >
-          Settings section
-        </label>
-        <select
-          id="settings-section"
-          defaultValue="system"
-          onChange={(event) => jumpToSection(event.target.value)}
-          className="settings-select"
-        >
-          {sections.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="settings-nav">
-          <p className="settings-nav__title">Settings</p>
-          {navGroups.map((group) => (
-            <div key={group.label} className="settings-nav__group">
-              <p className="settings-nav__group-label">{group.label}</p>
-              {group.items.map(([id, label]) => (
-                <a
-                  key={id}
-                  href={`#${id}`}
-                  onClick={(event) => jumpToSection(id, event)}
-                  className="settings-nav__link"
-                >
-                  <span>{label}</span>
-                </a>
+      <div className="settings-layout grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <aside className="settings-sidebar min-w-0">
+          <div className="mb-3 lg:hidden">
+            <label
+              htmlFor="settings-section"
+              className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]"
+            >
+              Settings section
+            </label>
+            <select
+              id="settings-section"
+              defaultValue="system"
+              onChange={(event) => jumpToSection(event.target.value)}
+              className="settings-select"
+            >
+              {sections.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
               ))}
-            </div>
-          ))}
-        </nav>
+            </select>
+          </div>
 
-        <div className="min-w-0 space-y-5">
-          <SettingsSection
-            id="system"
-            icon="settings"
-            title="System"
-            description="Theme, backup, and display language."
-          >
-            <div className="settings-row grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div className="flex min-w-0 items-start gap-3">
-                <Icon
-                  name="terminal"
-                  className="mt-0.5 shrink-0 text-[var(--text-muted)]"
-                />
-                <div>
-                  <p className="font-medium">
-                    {isRemoteHost ? "Remote mode" : "Local mode"}
-                  </p>
-                  <p className="text-sm text-[var(--text-muted)]">
-                    {isRemoteHost
-                      ? "Connected to a remote gateway"
-                      : "Running on your machine"}
-                  </p>
-                </div>
-              </div>
-              <div role="group" aria-label="Theme" className="settings-segmented">
-                {["light", "dark", "system"].map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={theme === option}
-                    onClick={() => setTheme(option)}
-                    className="settings-segmented__item"
+          <nav aria-label="Settings sections" className="settings-nav">
+            <p className="settings-nav__title">Settings index</p>
+            {navGroups.map((group) => (
+              <div key={group.label} className="settings-nav__group">
+                <p className="settings-nav__group-label">{group.label}</p>
+                {group.items.map(([id, label]) => (
+                  <a
+                    key={id}
+                    href={`#${id}`}
+                    onClick={(event) => jumpToSection(id, event)}
+                    className="settings-nav__link"
                   >
-                    <Icon
-                      name={
-                        option === "light"
-                          ? "sun"
-                          : option === "dark"
-                            ? "moon"
-                            : "settings"
-                      }
-                      size={16}
-                    />
-                    <span className="capitalize">{option}</span>
-                  </button>
+                    <span>{label}</span>
+                  </a>
                 ))}
               </div>
-            </div>
+            ))}
+          </nav>
+        </aside>
 
-            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div className="min-w-0">
-                <p className="font-medium">Database location</p>
-                <code className="settings-code text-xs text-[var(--text-muted)]">
-                  ~/.krouter9/db/data.sqlite
-                </code>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  icon="download"
-                  onClick={() =>
-                    setDbAuth({ open: true, mode: "export", password: "" })
-                  }
-                  loading={dbLoading}
-                >
-                  Download backup
-                </Button>
-                <Button
-                  variant="secondary"
-                  icon="upload"
-                  onClick={() => importFileRef.current?.click()}
-                  disabled={dbLoading}
-                >
-                  Import backup
-                </Button>
-                <input
-                  ref={importFileRef}
-                  type="file"
-                  accept="application/json,.json,application/gzip,.gz"
-                  className="hidden"
-                  onChange={handleImportDatabase}
-                />
-              </div>
-            </div>
-            <StatusMessage status={dbStatus} />
-
-            <button
-              type="button"
-              onClick={() => setLangOpen(true)}
-              className="settings-row settings-row--button flex min-h-14 w-full items-center justify-between gap-4"
-              data-i18n-skip="true"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <Icon
-                  name="language"
-                  className="shrink-0 text-[var(--text-muted)]"
-                />
-                <span className="min-w-0">
-                  <span className="block font-medium">Language</span>
-                  <span className="block text-xs text-[var(--text-muted)]">
-                    Display language
-                  </span>
-                </span>
-              </span>
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="settings-code min-w-0 text-end text-sm">
-                  {localeName} · {locale}
-                </span>
-                <Icon
-                  name="chevron_right"
-                  size={16}
-                  className="shrink-0 text-[var(--text-muted)]"
-                />
-              </span>
-            </button>
-          </SettingsSection>
-
+        <div className="min-w-0 flex flex-col gap-6">
+          <div role="group" aria-label="General settings" className="settings-group flex min-w-0 flex-col gap-5">
           <SettingsSection
-            id="access"
-            icon="lock"
-            title="Access"
-            description="Login requirement, password, and single sign-on."
-          >
-            <div className="settings-row flex items-start justify-between gap-4">
-              <div>
-                <p className="font-medium">Require login</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Require a password before dashboard access.
-                </p>
-              </div>
-              <Toggle
-                ariaLabel="Require login"
-                checked={settings.requireLogin === true}
-                onChange={() => updateRequireLogin(!settings.requireLogin)}
-                disabled={loading}
-              />
-            </div>
-            {settings.requireLogin !== true && (
-              <p className="settings-alert px-4 py-3 text-sm" role="alert">
-                <strong>Login is off.</strong> Every{" "}
-                <code className="settings-inline-code">/api</code> route on this
-                instance is reachable without a session. Use this only on a
-                trusted LAN and re-enable it before exposing the dashboard to the
-                internet.
-              </p>
-            )}
-            {settings.requireLogin === true && (
-              <form
-                onSubmit={handlePasswordChange}
-                className="settings-block space-y-4"
-              >
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {settings.hasPassword && (
-                    <div className="sm:col-span-2">
-                      <Input
-                        label="Current password"
-                        type="password"
-                        placeholder="Enter current password"
-                        value={passwords.current}
-                        onChange={(e) =>
-                          setPasswords({
-                            ...passwords,
-                            current: e.target.value,
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                  )}
-                  <Input
-                    label="New password"
-                    type="password"
-                    placeholder="Enter new password"
-                    value={passwords.new}
-                    onChange={(e) =>
-                      setPasswords({ ...passwords, new: e.target.value })
-                    }
-                    required
-                  />
-                  <Input
-                    label="Confirm new password"
-                    type="password"
-                    placeholder="Confirm new password"
-                    value={passwords.confirm}
-                    onChange={(e) =>
-                      setPasswords({ ...passwords, confirm: e.target.value })
-                    }
-                    required
-                  />
-                </div>
-                <StatusMessage status={passStatus} />
-                <div>
-                  <Button type="submit" variant="primary" loading={passLoading}>
-                    {settings.hasPassword ? "Update password" : "Set password"}
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setOidcExpanded((value) => !value)}
-              aria-expanded={oidcExpanded}
-              className="settings-row settings-row--button flex min-h-14 w-full items-center gap-3"
+              id="system"
+              icon="settings"
+              title="System"
+              description="Theme, backup, and display language."
             >
-              <Icon name="lock" className="shrink-0 text-[var(--text-muted)]" />
-              <span className="min-w-0 flex-1 text-start">
-                <span className="block font-medium">Single Sign-On</span>
-                <span className="block text-xs text-[var(--text-muted)]">
-                  {settings.authMode === "sso" ||
-                  settings.authMode === "oidc" ||
-                  settings.authMode === "saml"
-                    ? `${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} SSO active`
-                    : settings.authMode === "both"
-                      ? `Password + ${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} active`
-                      : "Optional SSO via SAML 2.0 or OIDC"}
+              <div className="settings-row grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Icon
+                    name="terminal"
+                    className="mt-0.5 shrink-0 text-[var(--text-muted)]"
+                  />
+                  <div>
+                    <p className="font-medium">
+                      {isRemoteHost ? "Remote mode" : "Local mode"}
+                    </p>
+                    <p className="text-sm text-[var(--text-muted)]">
+                      {isRemoteHost
+                        ? "Connected to a remote gateway"
+                        : "Running on your machine"}
+                    </p>
+                  </div>
+                </div>
+                <div role="group" aria-label="Theme" className="settings-segmented">
+                  {["light", "dark", "system"].map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={theme === option}
+                      onClick={() => setTheme(option)}
+                      className="settings-segmented__item"
+                    >
+                      <Icon
+                        name={
+                          option === "light"
+                            ? "sun"
+                            : option === "dark"
+                              ? "moon"
+                              : "settings"
+                        }
+                        size={16}
+                      />
+                      <span className="capitalize">{option}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="min-w-0">
+                  <p className="font-medium">Database location</p>
+                  <code className="settings-code text-xs text-[var(--text-muted)]">
+                    ~/.krouter9/db/data.sqlite
+                  </code>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    icon="download"
+                    onClick={() =>
+                      setDbAuth({ open: true, mode: "export", password: "" })
+                    }
+                    loading={dbLoading}
+                  >
+                    Download backup
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    icon="upload"
+                    onClick={() => importFileRef.current?.click()}
+                    disabled={dbLoading}
+                  >
+                    Import backup
+                  </Button>
+                  <input
+                    ref={importFileRef}
+                    type="file"
+                    accept="application/json,.json,application/gzip,.gz"
+                    className="hidden"
+                    onChange={handleImportDatabase}
+                  />
+                </div>
+              </div>
+              <StatusMessage status={dbStatus} />
+
+              <button
+                type="button"
+                onClick={() => setLangOpen(true)}
+                className="settings-row settings-row--button flex min-h-14 w-full items-center justify-between gap-4"
+                data-i18n-skip="true"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <Icon
+                    name="language"
+                    className="shrink-0 text-[var(--text-muted)]"
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-medium">Language</span>
+                    <span className="block text-xs text-[var(--text-muted)]">
+                      Display language
+                    </span>
+                  </span>
                 </span>
-              </span>
-              <Icon
-                name="chevron_down"
-                className={cn(
-                  "shrink-0 transition-transform",
-                  oidcExpanded && "rotate-180",
-                )}
-              />
-            </button>
-
-            {oidcExpanded && (
-              <div className="space-y-5 p-4">
-                <p className="text-sm text-[var(--text-muted)]">
-                  Configure enterprise dashboard access without changing
-                  password-login behavior until settings are saved.
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="settings-code min-w-0 text-end text-sm">
+                    {localeName} · {locale}
+                  </span>
+                  <Icon
+                    name="chevron_right"
+                    size={16}
+                    className="shrink-0 text-[var(--text-muted)]"
+                  />
+                </span>
+              </button>
+            </SettingsSection>
+          
+            <SettingsSection
+              id="changelog"
+              icon="description"
+              title="Change Log"
+              description="Release history served by this deployment."
+            >
+              <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div>
+                  <p className="font-medium">Release notes</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Open the local changelog for shipped changes and fixes.
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  icon="menu_book"
+                  onClick={() => setChangelogOpen(true)}
+                >
+                  Open change log
+                </Button>
+              </div>
+            </SettingsSection>
+          </div>
+          <div role="group" aria-label="Access settings" className="settings-group flex min-w-0 flex-col gap-5">
+          
+            <SettingsSection
+              id="access"
+              icon="lock"
+              title="Access"
+              description="Login requirement, password, and single sign-on."
+            >
+              <div className="settings-row flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-medium">Require login</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Require a password before dashboard access.
+                  </p>
+                </div>
+                <Toggle
+                  ariaLabel="Require login"
+                  checked={settings.requireLogin === true}
+                  onChange={() => updateRequireLogin(!settings.requireLogin)}
+                  disabled={loading}
+                />
+              </div>
+              {settings.requireLogin !== true && (
+                <p className="settings-alert px-4 py-3 text-sm" role="alert">
+                  <strong>Login is off.</strong> Every{" "}
+                  <code className="settings-inline-code">/api</code> route on this
+                  instance is reachable without a session. Use this only on a
+                  trusted LAN and re-enable it before exposing the dashboard to the
+                  internet.
                 </p>
-                <div>
-                  <span className="mb-2 block text-sm font-medium">
-                    SSO protocol
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="SSO protocol"
-                    className="settings-segmented"
-                  >
-                    {[
-                      ["saml", "SAML 2.0"],
-                      ["oidc", "OIDC"],
-                    ].map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={ssoTypeTab === value}
-                        onClick={() => setSsoTypeTab(value)}
-                        className="settings-segmented__item"
-                      >
-                        {label}
-                      </button>
-                    ))}
+              )}
+              {settings.requireLogin === true && (
+                <form
+                  onSubmit={handlePasswordChange}
+                  className="settings-block space-y-4"
+                >
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {settings.hasPassword && (
+                      <div className="sm:col-span-2">
+                        <Input
+                          label="Current password"
+                          type="password"
+                          placeholder="Enter current password"
+                          value={passwords.current}
+                          onChange={(e) =>
+                            setPasswords({
+                              ...passwords,
+                              current: e.target.value,
+                            })
+                          }
+                          required
+                        />
+                      </div>
+                    )}
+                    <Input
+                      label="New password"
+                      type="password"
+                      placeholder="Enter new password"
+                      value={passwords.new}
+                      onChange={(e) =>
+                        setPasswords({ ...passwords, new: e.target.value })
+                      }
+                      required
+                    />
+                    <Input
+                      label="Confirm new password"
+                      type="password"
+                      placeholder="Confirm new password"
+                      value={passwords.confirm}
+                      onChange={(e) =>
+                        setPasswords({ ...passwords, confirm: e.target.value })
+                      }
+                      required
+                    />
                   </div>
-                </div>
-                <div>
-                  <span className="mb-2 block text-sm font-medium">
-                    Auth mode
+                  <StatusMessage status={passStatus} />
+                  <div>
+                    <Button type="submit" variant="primary" loading={passLoading}>
+                      {settings.hasPassword ? "Update password" : "Set password"}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setOidcExpanded((value) => !value)}
+                aria-expanded={oidcExpanded}
+                className="settings-row settings-row--button flex min-h-14 w-full items-center gap-3"
+              >
+                <Icon name="lock" className="shrink-0 text-[var(--text-muted)]" />
+                <span className="min-w-0 flex-1 text-start">
+                  <span className="block font-medium">Single Sign-On</span>
+                  <span className="block text-xs text-[var(--text-muted)]">
+                    {settings.authMode === "sso" ||
+                    settings.authMode === "oidc" ||
+                    settings.authMode === "saml"
+                      ? `${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} SSO active`
+                      : settings.authMode === "both"
+                        ? `Password + ${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} active`
+                        : "Optional SSO via SAML 2.0 or OIDC"}
                   </span>
-                  <div
-                    role="group"
-                    aria-label="Authentication mode"
-                    className="settings-choice-grid"
-                  >
-                    {[
-                      {
-                        value: "password",
-                        title: "Password only",
-                        desc: "Keep password login.",
-                      },
-                      {
-                        value: "sso",
-                        title: `${ssoTypeTab === "saml" ? "SAML" : "OIDC"} only`,
-                        desc: "Require SSO.",
-                      },
-                      {
-                        value: "both",
-                        title: "Both",
-                        desc: "Allow either method.",
-                      },
-                    ].map((option) => {
-                      const currentMode = oidcForm.authMode;
-                      const active =
-                        option.value === "password"
-                          ? currentMode === "password"
-                          : option.value === "sso"
-                            ? ["sso", "saml", "oidc"].includes(currentMode)
-                            : currentMode === "both";
-                      return (
+                </span>
+                <Icon
+                  name="chevron_down"
+                  className={cn(
+                    "shrink-0 transition-transform",
+                    oidcExpanded && "rotate-180",
+                  )}
+                />
+              </button>
+
+              {oidcExpanded && (
+                <div className="space-y-5 p-4">
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Configure enterprise dashboard access without changing
+                    password-login behavior until settings are saved.
+                  </p>
+                  <div>
+                    <span className="mb-2 block text-sm font-medium">
+                      SSO protocol
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="SSO protocol"
+                      className="settings-segmented"
+                    >
+                      {[
+                        ["saml", "SAML 2.0"],
+                        ["oidc", "OIDC"],
+                      ].map(([value, label]) => (
                         <button
-                          key={option.value}
+                          key={value}
                           type="button"
-                          aria-pressed={active}
-                          onClick={() =>
-                            updateOidcForm("authMode", option.value)
-                          }
-                          disabled={loading || oidcLoading || samlLoading}
-                          className="settings-choice"
+                          aria-pressed={ssoTypeTab === value}
+                          onClick={() => setSsoTypeTab(value)}
+                          className="settings-segmented__item"
                         >
-                          <span className="block text-sm font-medium">
-                            {option.title}
-                          </span>
-                          <span className="settings-choice__desc block text-xs">
-                            {option.desc}
-                          </span>
+                          {label}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
-                </div>
-
-                {ssoTypeTab === "saml" ? (
-                  <div className="space-y-5 border-t border-[var(--border-subtle)] pt-5">
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setShowSamlGuide((value) => !value)}
-                        aria-expanded={showSamlGuide}
-                        className="settings-disclosure flex min-h-12 w-full items-center gap-3 text-start"
-                      >
-                        <Icon
-                          name="menu_book"
-                          className="shrink-0 text-[var(--text-muted)]"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium">
-                            IdP setup guide
-                          </span>
-                          <span className="block text-xs text-[var(--text-muted)]">
-                            AWS IAM Identity Center, Microsoft Entra ID, Okta,
-                            Auth0, Keycloak and Authentik
-                          </span>
-                        </span>
-                        <Icon
-                          name="chevron_down"
-                          className={cn(
-                            "shrink-0 transition-transform",
-                            showSamlGuide && "rotate-180",
-                          )}
-                        />
-                      </button>
-                      {showSamlGuide && (
-                        <div className="mt-3 space-y-4 text-xs text-[var(--text-muted)]">
-                          <div>
-                            <p className="font-medium text-[var(--text)]">
-                              Required service-provider values
-                            </p>
-                            <dl className="mt-2 grid gap-2">
-                              <div>
-                                <dt>ACS URL</dt>
-                                <dd>
-                                  <code className="settings-code block text-[var(--text)]">
-                                    {samlAcsUrl}
-                                  </code>
-                                </dd>
-                              </div>
-                              <div>
-                                <dt>SP Entity ID / Audience</dt>
-                                <dd>
-                                  <code className="settings-code block text-[var(--text)]">
-                                    {samlForm.samlIssuer || "urn:krouter9:sp"}
-                                  </code>
-                                </dd>
-                              </div>
-                              <div>
-                                <dt>NameID format</dt>
-                                <dd>EmailAddress or Unspecified</dd>
-                              </div>
-                            </dl>
-                          </div>
-                          {[
-                            {
-                              name: "AWS IAM Identity Center",
-                              steps: [
-                                "Add a custom SAML 2.0 application.",
-                                "Set the ACS URL and SAML audience shown above.",
-                                "Map Subject or email to the user email, then download metadata XML.",
-                              ],
-                            },
-                            {
-                              name: "Microsoft Entra ID",
-                              steps: [
-                                "Create an enterprise application and choose SAML single sign-on.",
-                                "Set Identifier to the SP Entity ID and Reply URL to the ACS URL.",
-                                "Download Federation Metadata XML or the X.509 certificate.",
-                              ],
-                            },
-                            {
-                              name: "Okta / Auth0",
-                              steps: [
-                                "Create a SAML 2.0 app integration.",
-                                "Set Single Sign-On URL to the ACS URL and Audience URI to the SP Entity ID.",
-                                "Use EmailAddress Name ID, then download IdP metadata or certificate.",
-                              ],
-                            },
-                            {
-                              name: "Keycloak / Authentik",
-                              steps: [
-                                "Create a SAML client using the SP Entity ID.",
-                                "Set the master SAML processing URL to the ACS URL.",
-                                "Export the descriptor XML or copy the IdP certificate.",
-                              ],
-                            },
-                          ].map((provider) => (
-                            <section
-                              key={provider.name}
-                              className="border-t border-[var(--border-subtle)] pt-3"
-                            >
-                              <h3 className="font-medium text-[var(--text)]">
-                                {provider.name}
-                              </h3>
-                              <ol className="mt-1 list-decimal space-y-1 ps-4">
-                                {provider.steps.map((step) => (
-                                  <li key={step}>{step}</li>
-                                ))}
-                              </ol>
-                            </section>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-col gap-3 border-y border-[var(--border-subtle)] py-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="text-sm font-medium">
-                          IdP metadata XML import
-                        </p>
-                        <p className="text-xs text-[var(--text-muted)]">
-                          Auto-fill the SSO URL and certificate from metadata.
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        icon="upload_file"
-                        onClick={() => idpMetadataFileRef.current?.click()}
-                      >
-                        Upload metadata XML
-                      </Button>
-                      <input
-                        ref={idpMetadataFileRef}
-                        type="file"
-                        accept=".xml,application/xml,text/xml"
-                        className="hidden"
-                        onChange={handleIdpMetadataUpload}
-                      />
-                    </div>
-
-                    <div className="grid gap-4">
-                      <Input
-                        label="Single Sign-On Service URL (samlEntryPoint)"
-                        placeholder="https://idp.example.com/app/saml/sso/..."
-                        value={samlForm.samlEntryPoint}
-                        onChange={(e) =>
-                          updateSamlForm("samlEntryPoint", e.target.value)
-                        }
-                        disabled={loading || samlLoading}
-                      />
-                      <Input
-                        label="SP Entity ID / Audience (samlIssuer)"
-                        placeholder="urn:krouter9:sp"
-                        value={samlForm.samlIssuer}
-                        onChange={(e) =>
-                          updateSamlForm("samlIssuer", e.target.value)
-                        }
-                        disabled={loading || samlLoading}
-                      />
-                      <div>
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <label
-                            htmlFor="saml-cert"
-                            className="text-sm font-medium"
-                          >
-                            IdP X.509 certificate (samlCert)
-                          </label>
-                          <Button
+                  <div>
+                    <span className="mb-2 block text-sm font-medium">
+                      Auth mode
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Authentication mode"
+                      className="settings-choice-grid"
+                    >
+                      {[
+                        {
+                          value: "password",
+                          title: "Password only",
+                          desc: "Keep password login.",
+                        },
+                        {
+                          value: "sso",
+                          title: `${ssoTypeTab === "saml" ? "SAML" : "OIDC"} only`,
+                          desc: "Require SSO.",
+                        },
+                        {
+                          value: "both",
+                          title: "Both",
+                          desc: "Allow either method.",
+                        },
+                      ].map((option) => {
+                        const currentMode = oidcForm.authMode;
+                        const active =
+                          option.value === "password"
+                            ? currentMode === "password"
+                            : option.value === "sso"
+                              ? ["sso", "saml", "oidc"].includes(currentMode)
+                              : currentMode === "both";
+                        return (
+                          <button
+                            key={option.value}
                             type="button"
-                            variant="secondary"
-                            size="sm"
-                            icon="upload_file"
-                            onClick={() => certFileRef.current?.click()}
+                            aria-pressed={active}
+                            onClick={() =>
+                              updateOidcForm("authMode", option.value)
+                            }
+                            disabled={loading || oidcLoading || samlLoading}
+                            className="settings-choice"
                           >
-                            Upload certificate
-                          </Button>
-                          <input
-                            ref={certFileRef}
-                            type="file"
-                            accept=".crt,.pem,.cer,text/plain"
-                            className="hidden"
-                            onChange={handleCertFileUpload}
-                          />
-                        </div>
-                        <textarea
-                          id="saml-cert"
-                          rows={4}
-                          placeholder="-----BEGIN CERTIFICATE-----"
-                          value={samlForm.samlCert}
-                          onChange={(e) =>
-                            updateSamlForm("samlCert", e.target.value)
-                          }
-                          className="settings-textarea w-full"
-                          disabled={loading || samlLoading}
-                        />
-                        <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          Paste raw Base64 certificate or a PEM block.
-                        </p>
-                      </div>
-                      <div className="grid gap-4 sm:grid-cols-3">
-                        <Input
-                          label="Login button label"
-                          placeholder="Sign in with SAML SSO"
-                          value={samlForm.samlLoginLabel}
-                          onChange={(e) =>
-                            updateSamlForm("samlLoginLabel", e.target.value)
-                          }
-                          disabled={loading || samlLoading}
-                        />
-                        <Input
-                          label="Email claim attribute"
-                          placeholder="email"
-                          value={samlForm.samlAttributeEmail}
-                          onChange={(e) =>
-                            updateSamlForm("samlAttributeEmail", e.target.value)
-                          }
-                          disabled={loading || samlLoading}
-                        />
-                        <Input
-                          label="Display name claim"
-                          placeholder="name"
-                          value={samlForm.samlAttributeName}
-                          onChange={(e) =>
-                            updateSamlForm("samlAttributeName", e.target.value)
-                          }
-                          disabled={loading || samlLoading}
-                        />
-                      </div>
+                            <span className="block text-sm font-medium">
+                              {option.title}
+                            </span>
+                            <span className="settings-choice__desc block text-xs">
+                              {option.desc}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
+                  </div>
 
-                    <div className="grid gap-3 border-y border-[var(--border-subtle)] py-3 text-xs sm:grid-cols-2">
-                      <div className="min-w-0">
-                        <p className="font-medium">ACS callback URL</p>
-                        <code className="settings-code block text-[var(--text-muted)]">
-                          {samlAcsUrl}
-                        </code>
+                  {ssoTypeTab === "saml" ? (
+                    <div className="space-y-5 border-t border-[var(--border-subtle)] pt-5">
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setShowSamlGuide((value) => !value)}
+                          aria-expanded={showSamlGuide}
+                          className="settings-disclosure flex min-h-12 w-full items-center gap-3 text-start"
+                        >
+                          <Icon
+                            name="menu_book"
+                            className="shrink-0 text-[var(--text-muted)]"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-medium">
+                              IdP setup guide
+                            </span>
+                            <span className="block text-xs text-[var(--text-muted)]">
+                              AWS IAM Identity Center, Microsoft Entra ID, Okta,
+                              Auth0, Keycloak and Authentik
+                            </span>
+                          </span>
+                          <Icon
+                            name="chevron_down"
+                            className={cn(
+                              "shrink-0 transition-transform",
+                              showSamlGuide && "rotate-180",
+                            )}
+                          />
+                        </button>
+                        {showSamlGuide && (
+                          <div className="mt-3 space-y-4 text-xs text-[var(--text-muted)]">
+                            <div>
+                              <p className="font-medium text-[var(--text)]">
+                                Required service-provider values
+                              </p>
+                              <dl className="mt-2 grid gap-2">
+                                <div>
+                                  <dt>ACS URL</dt>
+                                  <dd>
+                                    <code className="settings-code block text-[var(--text)]">
+                                      {samlAcsUrl}
+                                    </code>
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>SP Entity ID / Audience</dt>
+                                  <dd>
+                                    <code className="settings-code block text-[var(--text)]">
+                                      {samlForm.samlIssuer || "urn:krouter9:sp"}
+                                    </code>
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>NameID format</dt>
+                                  <dd>EmailAddress or Unspecified</dd>
+                                </div>
+                              </dl>
+                            </div>
+                            {[
+                              {
+                                name: "AWS IAM Identity Center",
+                                steps: [
+                                  "Add a custom SAML 2.0 application.",
+                                  "Set the ACS URL and SAML audience shown above.",
+                                  "Map Subject or email to the user email, then download metadata XML.",
+                                ],
+                              },
+                              {
+                                name: "Microsoft Entra ID",
+                                steps: [
+                                  "Create an enterprise application and choose SAML single sign-on.",
+                                  "Set Identifier to the SP Entity ID and Reply URL to the ACS URL.",
+                                  "Download Federation Metadata XML or the X.509 certificate.",
+                                ],
+                              },
+                              {
+                                name: "Okta / Auth0",
+                                steps: [
+                                  "Create a SAML 2.0 app integration.",
+                                  "Set Single Sign-On URL to the ACS URL and Audience URI to the SP Entity ID.",
+                                  "Use EmailAddress Name ID, then download IdP metadata or certificate.",
+                                ],
+                              },
+                              {
+                                name: "Keycloak / Authentik",
+                                steps: [
+                                  "Create a SAML client using the SP Entity ID.",
+                                  "Set the master SAML processing URL to the ACS URL.",
+                                  "Export the descriptor XML or copy the IdP certificate.",
+                                ],
+                              },
+                            ].map((provider) => (
+                              <section
+                                key={provider.name}
+                                className="border-t border-[var(--border-subtle)] pt-3"
+                              >
+                                <h3 className="font-medium text-[var(--text)]">
+                                  {provider.name}
+                                </h3>
+                                <ol className="mt-1 list-decimal space-y-1 ps-4">
+                                  {provider.steps.map((step) => (
+                                    <li key={step}>{step}</li>
+                                  ))}
+                                </ol>
+                              </section>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-3 border-y border-[var(--border-subtle)] py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-sm font-medium">
+                            IdP metadata XML import
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Auto-fill the SSO URL and certificate from metadata.
+                          </p>
+                        </div>
                         <Button
                           type="button"
                           variant="secondary"
                           size="sm"
-                          icon="content_copy"
-                          className="mt-2"
-                          onClick={() => {
-                            navigator.clipboard.writeText(samlAcsUrl);
-                            setSamlStatus({
-                              type: "success",
-                              message: "ACS URL copied to clipboard!",
-                            });
-                          }}
+                          icon="upload_file"
+                          onClick={() => idpMetadataFileRef.current?.click()}
                         >
-                          Copy
+                          Upload metadata XML
+                        </Button>
+                        <input
+                          ref={idpMetadataFileRef}
+                          type="file"
+                          accept=".xml,application/xml,text/xml"
+                          className="hidden"
+                          onChange={handleIdpMetadataUpload}
+                        />
+                      </div>
+
+                      <div className="grid gap-4">
+                        <Input
+                          label="Single Sign-On Service URL (samlEntryPoint)"
+                          placeholder="https://idp.example.com/app/saml/sso/..."
+                          value={samlForm.samlEntryPoint}
+                          onChange={(e) =>
+                            updateSamlForm("samlEntryPoint", e.target.value)
+                          }
+                          disabled={loading || samlLoading}
+                        />
+                        <Input
+                          label="SP Entity ID / Audience (samlIssuer)"
+                          placeholder="urn:krouter9:sp"
+                          value={samlForm.samlIssuer}
+                          onChange={(e) =>
+                            updateSamlForm("samlIssuer", e.target.value)
+                          }
+                          disabled={loading || samlLoading}
+                        />
+                        <div>
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <label
+                              htmlFor="saml-cert"
+                              className="text-sm font-medium"
+                            >
+                              IdP X.509 certificate (samlCert)
+                            </label>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              icon="upload_file"
+                              onClick={() => certFileRef.current?.click()}
+                            >
+                              Upload certificate
+                            </Button>
+                            <input
+                              ref={certFileRef}
+                              type="file"
+                              accept=".crt,.pem,.cer,text/plain"
+                              className="hidden"
+                              onChange={handleCertFileUpload}
+                            />
+                          </div>
+                          <textarea
+                            id="saml-cert"
+                            rows={4}
+                            placeholder="-----BEGIN CERTIFICATE-----"
+                            value={samlForm.samlCert}
+                            onChange={(e) =>
+                              updateSamlForm("samlCert", e.target.value)
+                            }
+                            className="settings-textarea w-full"
+                            disabled={loading || samlLoading}
+                          />
+                          <p className="mt-1 text-xs text-[var(--text-muted)]">
+                            Paste raw Base64 certificate or a PEM block.
+                          </p>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <Input
+                            label="Login button label"
+                            placeholder="Sign in with SAML SSO"
+                            value={samlForm.samlLoginLabel}
+                            onChange={(e) =>
+                              updateSamlForm("samlLoginLabel", e.target.value)
+                            }
+                            disabled={loading || samlLoading}
+                          />
+                          <Input
+                            label="Email claim attribute"
+                            placeholder="email"
+                            value={samlForm.samlAttributeEmail}
+                            onChange={(e) =>
+                              updateSamlForm("samlAttributeEmail", e.target.value)
+                            }
+                            disabled={loading || samlLoading}
+                          />
+                          <Input
+                            label="Display name claim"
+                            placeholder="name"
+                            value={samlForm.samlAttributeName}
+                            onChange={(e) =>
+                              updateSamlForm("samlAttributeName", e.target.value)
+                            }
+                            disabled={loading || samlLoading}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 border-y border-[var(--border-subtle)] py-3 text-xs sm:grid-cols-2">
+                        <div className="min-w-0">
+                          <p className="font-medium">ACS callback URL</p>
+                          <code className="settings-code block text-[var(--text-muted)]">
+                            {samlAcsUrl}
+                          </code>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            icon="content_copy"
+                            className="mt-2"
+                            onClick={() => {
+                              navigator.clipboard.writeText(samlAcsUrl);
+                              setSamlStatus({
+                                type: "success",
+                                message: "ACS URL copied to clipboard!",
+                              });
+                            }}
+                          >
+                            Copy
+                          </Button>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium">SP XML metadata</p>
+                          <code className="settings-code block text-[var(--text-muted)]">
+                            {samlMetadataUrl}
+                          </code>
+                          <a
+                            href={samlMetadataUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download="krouter9-sp-metadata.xml"
+                            className="mt-2 inline-flex min-h-11 items-center gap-2 text-[var(--accent)] underline"
+                          >
+                            <Icon name="download" size={16} />
+                            Download XML
+                          </a>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          loading={samlLoading}
+                          onClick={() => saveSamlSettings(oidcForm.authMode)}
+                        >
+                          Save SAML settings
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          loading={samlTestLoading}
+                          onClick={testSamlConnection}
+                        >
+                          Test SAML settings
                         </Button>
                       </div>
-                      <div className="min-w-0">
-                        <p className="font-medium">SP XML metadata</p>
-                        <code className="settings-code block text-[var(--text-muted)]">
-                          {samlMetadataUrl}
-                        </code>
-                        <a
-                          href={samlMetadataUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download="krouter9-sp-metadata.xml"
-                          className="mt-2 inline-flex min-h-11 items-center gap-2 text-[var(--accent)] underline"
-                        >
-                          <Icon name="download" size={16} />
-                          Download XML
-                        </a>
+                      <StatusMessage status={samlTestStatus} />
+                      <StatusMessage status={samlStatus} />
+                    </div>
+                  ) : (
+                    <div className="space-y-5 border-t border-[var(--border-subtle)] pt-5">
+                      <div className="grid gap-4">
+                        <Input
+                          label="Issuer URL"
+                          placeholder="https://auth.example.com/application/o/krouter9/"
+                          value={oidcForm.oidcIssuerUrl}
+                          onChange={(e) =>
+                            updateOidcForm("oidcIssuerUrl", e.target.value)
+                          }
+                          disabled={loading || oidcLoading}
+                        />
+                        <Input
+                          label="Client ID"
+                          placeholder="krouter9-dashboard"
+                          value={oidcForm.oidcClientId}
+                          onChange={(e) =>
+                            updateOidcForm("oidcClientId", e.target.value)
+                          }
+                          disabled={loading || oidcLoading}
+                        />
+                        <Input
+                          label="Client secret"
+                          type="password"
+                          placeholder="Leave blank to keep existing secret"
+                          value={oidcClientSecret}
+                          onChange={(e) => setOidcClientSecret(e.target.value)}
+                          disabled={loading || oidcLoading}
+                          hint="Write-only after saving. Leave blank to preserve the configured secret."
+                        />
+                        <Input
+                          label="Scopes"
+                          placeholder="openid profile email"
+                          value={oidcForm.oidcScopes}
+                          onChange={(e) =>
+                            updateOidcForm("oidcScopes", e.target.value)
+                          }
+                          disabled={loading || oidcLoading}
+                        />
+                        <Input
+                          label="Login button label"
+                          placeholder="Sign in with OIDC"
+                          value={oidcForm.oidcLoginLabel}
+                          onChange={(e) =>
+                            updateOidcForm("oidcLoginLabel", e.target.value)
+                          }
+                          disabled={loading || oidcLoading}
+                        />
                       </div>
+                      <div className="border-y border-[var(--border-subtle)] py-3">
+                        <p className="text-sm font-medium">Redirect URI</p>
+                        <code className="settings-code block text-xs text-[var(--text-muted)]">
+                          {oidcRedirectUri}
+                        </code>
+                      </div>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          loading={oidcLoading}
+                          onClick={() => saveOidcSettings()}
+                        >
+                          Save OIDC settings
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          loading={oidcTestLoading}
+                          onClick={testOidcConnection}
+                        >
+                          Test connection
+                        </Button>
+                      </div>
+                      <StatusMessage status={oidcTestStatus} />
+                      <StatusMessage status={oidcStatus} />
                     </div>
-
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        loading={samlLoading}
-                        onClick={() => saveSamlSettings(oidcForm.authMode)}
-                      >
-                        Save SAML settings
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        loading={samlTestLoading}
-                        onClick={testSamlConnection}
-                      >
-                        Test SAML settings
-                      </Button>
+                  )}
+                  {(["oidc", "saml", "sso"].includes(settings.authMode) ||
+                    settings.authMode === "both") && (
+                    <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm text-[var(--warning)]">
+                      <Icon
+                        name="warning"
+                        size={17}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <p>
+                        {settings.authMode === "both"
+                          ? `Password and SSO login (${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"}) are both active.`
+                          : `SSO login (${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"}) is active. Password login is disabled until you switch back.`}
+                      </p>
                     </div>
-                    <StatusMessage status={samlTestStatus} />
-                    <StatusMessage status={samlStatus} />
-                  </div>
-                ) : (
-                  <div className="space-y-5 border-t border-[var(--border-subtle)] pt-5">
-                    <div className="grid gap-4">
-                      <Input
-                        label="Issuer URL"
-                        placeholder="https://auth.example.com/application/o/krouter9/"
-                        value={oidcForm.oidcIssuerUrl}
-                        onChange={(e) =>
-                          updateOidcForm("oidcIssuerUrl", e.target.value)
-                        }
-                        disabled={loading || oidcLoading}
-                      />
-                      <Input
-                        label="Client ID"
-                        placeholder="krouter9-dashboard"
-                        value={oidcForm.oidcClientId}
-                        onChange={(e) =>
-                          updateOidcForm("oidcClientId", e.target.value)
-                        }
-                        disabled={loading || oidcLoading}
-                      />
-                      <Input
-                        label="Client secret"
-                        type="password"
-                        placeholder="Leave blank to keep existing secret"
-                        value={oidcClientSecret}
-                        onChange={(e) => setOidcClientSecret(e.target.value)}
-                        disabled={loading || oidcLoading}
-                        hint="Write-only after saving. Leave blank to preserve the configured secret."
-                      />
-                      <Input
-                        label="Scopes"
-                        placeholder="openid profile email"
-                        value={oidcForm.oidcScopes}
-                        onChange={(e) =>
-                          updateOidcForm("oidcScopes", e.target.value)
-                        }
-                        disabled={loading || oidcLoading}
-                      />
-                      <Input
-                        label="Login button label"
-                        placeholder="Sign in with OIDC"
-                        value={oidcForm.oidcLoginLabel}
-                        onChange={(e) =>
-                          updateOidcForm("oidcLoginLabel", e.target.value)
-                        }
-                        disabled={loading || oidcLoading}
-                      />
-                    </div>
-                    <div className="border-y border-[var(--border-subtle)] py-3">
-                      <p className="text-sm font-medium">Redirect URI</p>
-                      <code className="settings-code block text-xs text-[var(--text-muted)]">
-                        {oidcRedirectUri}
-                      </code>
-                    </div>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        loading={oidcLoading}
-                        onClick={() => saveOidcSettings()}
-                      >
-                        Save OIDC settings
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        loading={oidcTestLoading}
-                        onClick={testOidcConnection}
-                      >
-                        Test connection
-                      </Button>
-                    </div>
-                    <StatusMessage status={oidcTestStatus} />
-                    <StatusMessage status={oidcStatus} />
-                  </div>
-                )}
-                {(["oidc", "saml", "sso"].includes(settings.authMode) ||
-                  settings.authMode === "both") && (
-                  <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm text-[var(--warning)]">
-                    <Icon
-                      name="warning"
-                      size={17}
-                      className="mt-0.5 shrink-0"
-                    />
-                    <p>
-                      {settings.authMode === "both"
-                        ? `Password and SSO login (${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"}) are both active.`
-                        : `SSO login (${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"}) is active. Password login is disabled until you switch back.`}
+                  )}
+                </div>
+              )}
+            </SettingsSection>
+          </div>
+          <div role="group" aria-label="Routing settings" className="settings-group flex min-w-0 flex-col gap-5">
+          
+            <SettingsSection
+              id="routing"
+              icon="route"
+              title="Routing"
+              description="Account and combo request distribution."
+            >
+              <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div>
+                  <p className="font-medium">Account strategy</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Choose priority order or distribute requests across accounts.
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Account routing strategy"
+                  className="settings-segmented"
+                >
+                  {[
+                    ["fill-first", "Fill first"],
+                    ["round-robin", "Round robin"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={settings.fallbackStrategy === value}
+                      onClick={() => updateFallbackStrategy(value)}
+                      disabled={loading}
+                      className="settings-segmented__item"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {settings.fallbackStrategy === "round-robin" && (
+                <div className="settings-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium">Account sticky limit</p>
+                    <p className="text-sm text-[var(--text-muted)]">
+                      Calls per account before switching.
                     </p>
                   </div>
-                )}
-              </div>
-            )}
-          </SettingsSection>
-
-          <SettingsSection
-            id="routing"
-            icon="route"
-            title="Routing"
-            description="Account and combo request distribution."
-          >
-            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div>
-                <p className="font-medium">Account strategy</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Choose priority order or distribute requests across accounts.
-                </p>
-              </div>
-              <div
-                role="group"
-                aria-label="Account routing strategy"
-                className="settings-segmented"
-              >
-                {[
-                  ["fill-first", "Fill first"],
-                  ["round-robin", "Round robin"],
-                ].map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={settings.fallbackStrategy === value}
-                    onClick={() => updateFallbackStrategy(value)}
+                  <Input
+                    aria-label="Account sticky limit"
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={settings.stickyRoundRobinLimit || 3}
+                    onChange={(e) => updateStickyLimit(e.target.value)}
                     disabled={loading}
-                    className="settings-segmented__item"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {settings.fallbackStrategy === "round-robin" && (
-              <div className="settings-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    className="w-24 shrink-0 text-center"
+                  />
+                </div>
+              )}
+              <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div>
-                  <p className="font-medium">Account sticky limit</p>
+                  <p className="font-medium">Combo strategy</p>
                   <p className="text-sm text-[var(--text-muted)]">
-                    Calls per account before switching.
+                    Choose fallback order or rotate through combo models.
                   </p>
                 </div>
-                <Input
-                  aria-label="Account sticky limit"
-                  type="number"
-                  min="1"
-                  max="10"
-                  value={settings.stickyRoundRobinLimit || 3}
-                  onChange={(e) => updateStickyLimit(e.target.value)}
-                  disabled={loading}
-                  className="w-24 shrink-0 text-center"
-                />
-              </div>
-            )}
-            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div>
-                <p className="font-medium">Combo strategy</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Choose fallback order or rotate through combo models.
-                </p>
-              </div>
-              <div
-                role="group"
-                aria-label="Combo routing strategy"
-                className="settings-segmented"
-              >
-                {[
-                  ["fallback", "Fallback"],
-                  ["round-robin", "Round robin"],
-                ].map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={
-                      (settings.comboStrategy || "fallback") === value
-                    }
-                    onClick={() => updateComboStrategy(value)}
-                    disabled={loading}
-                    className="settings-segmented__item"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {settings.comboStrategy === "round-robin" && (
-              <div className="settings-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium">Combo sticky limit</p>
-                  <p className="text-sm text-[var(--text-muted)]">
-                    Calls per combo model before switching.
-                  </p>
+                <div
+                  role="group"
+                  aria-label="Combo routing strategy"
+                  className="settings-segmented"
+                >
+                  {[
+                    ["fallback", "Fallback"],
+                    ["round-robin", "Round robin"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={
+                        (settings.comboStrategy || "fallback") === value
+                      }
+                      onClick={() => updateComboStrategy(value)}
+                      disabled={loading}
+                      className="settings-segmented__item"
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-                <Input
-                  aria-label="Combo sticky limit"
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={settings.comboStickyRoundRobinLimit || 1}
-                  onChange={(e) => updateComboStickyLimit(e.target.value)}
-                  disabled={loading}
-                  className="w-24 shrink-0 text-center"
-                />
               </div>
-            )}
-            <p className="settings-footnote flex items-start gap-2 px-4 py-3 text-sm text-[var(--text-muted)]">
-              <Icon name="route" size={16} className="mt-0.5 shrink-0" />
-              <span>
-                {settings.fallbackStrategy === "round-robin"
-                  ? `Accounts rotate after ${settings.stickyRoundRobinLimit || 3} calls.`
-                  : "Accounts are used in priority order."}{" "}
-                {settings.comboStrategy === "round-robin"
-                  ? `Combos rotate after ${settings.comboStickyRoundRobinLimit || 1} call${(settings.comboStickyRoundRobinLimit || 1) === 1 ? "" : "s"}.`
-                  : "Combos begin with their first model."}
-              </span>
-            </p>
-          </SettingsSection>
-
-          <SettingsSection
-            id="network"
-            icon="hub"
-            title="Network"
-            description="Outbound proxy for OAuth and provider requests."
-          >
-            <div className="settings-row flex items-start justify-between gap-4">
-              <div>
-                <p className="font-medium">Outbound proxy</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Proxy OAuth and provider outbound requests.
-                </p>
-              </div>
-              <Toggle
-                ariaLabel="Use outbound proxy"
-                checked={settings.outboundProxyEnabled === true}
-                onChange={() =>
-                  updateOutboundProxyEnabled(
-                    !(settings.outboundProxyEnabled === true),
-                  )
-                }
-                disabled={loading || proxyLoading}
-              />
-            </div>
-            {settings.outboundProxyEnabled === true && (
-              <form onSubmit={updateOutboundProxy} className="settings-block space-y-4">
-                {settings.hasOutboundProxyAuth && (
-                  <div className="border-y border-[var(--border-subtle)] py-3">
-                    <p className="text-sm font-medium">Configured proxy</p>
-                    <code className="settings-code block text-xs text-[var(--text-muted)]">
-                      {settings.outboundProxyUrlMasked || "hidden"}
-                    </code>
+              {settings.comboStrategy === "round-robin" && (
+                <div className="settings-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium">Combo sticky limit</p>
+                    <p className="text-sm text-[var(--text-muted)]">
+                      Calls per combo model before switching.
+                    </p>
                   </div>
-                )}
-                <Input
-                  label="Replacement proxy URL"
-                  type="password"
-                  placeholder={
-                    settings.hasOutboundProxyAuth
-                      ? "Leave blank to keep current"
-                      : "http://127.0.0.1:7897"
-                  }
-                  value={proxyForm.outboundProxyUrl}
-                  onChange={(e) =>
-                    setProxyForm((previous) => ({
-                      ...previous,
-                      outboundProxyUrl: e.target.value,
-                    }))
-                  }
-                  disabled={loading || proxyLoading}
-                  hint={
-                    settings.hasOutboundProxyAuth
-                      ? "Leave blank to preserve the configured proxy URL."
-                      : "Leave blank to inherit an environment proxy, when available."
-                  }
-                />
-                <Input
-                  label="No proxy"
-                  placeholder="localhost,127.0.0.1"
-                  value={proxyForm.outboundNoProxy}
-                  onChange={(e) =>
-                    setProxyForm((previous) => ({
-                      ...previous,
-                      outboundNoProxy: e.target.value,
-                    }))
-                  }
-                  disabled={loading || proxyLoading}
-                  hint="Comma-separated hostnames or domains that bypass the proxy."
-                />
-                <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    loading={proxyTestLoading}
-                    disabled={loading || proxyLoading}
-                    onClick={testOutboundProxy}
-                  >
-                    Test proxy URL
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    loading={proxyLoading}
-                  >
-                    Apply
-                  </Button>
+                  <Input
+                    aria-label="Combo sticky limit"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={settings.comboStickyRoundRobinLimit || 1}
+                    onChange={(e) => updateComboStickyLimit(e.target.value)}
+                    disabled={loading}
+                    className="w-24 shrink-0 text-center"
+                  />
                 </div>
-              </form>
-            )}
-            <StatusMessage status={proxyStatus} />
-          </SettingsSection>
-
-          <SettingsSection
-            id="observability"
-            icon="bar_chart"
-            title="Observability"
-            description="Request capture and memory caps."
-          >
-            <div className="settings-row flex items-start justify-between gap-4">
-              <div>
-                <p className="font-medium">Request observability</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Record request details for inspection in the logs view.
-                </p>
+              )}
+              <p className="settings-footnote flex items-start gap-2 px-4 py-3 text-sm text-[var(--text-muted)]">
+                <Icon name="route" size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  {settings.fallbackStrategy === "round-robin"
+                    ? `Accounts rotate after ${settings.stickyRoundRobinLimit || 3} calls.`
+                    : "Accounts are used in priority order."}{" "}
+                  {settings.comboStrategy === "round-robin"
+                    ? `Combos rotate after ${settings.comboStickyRoundRobinLimit || 1} call${(settings.comboStickyRoundRobinLimit || 1) === 1 ? "" : "s"}.`
+                    : "Combos begin with their first model."}
+                </span>
+              </p>
+            </SettingsSection>
+          
+            <SettingsSection
+              id="network"
+              icon="hub"
+              title="Network"
+              description="Outbound proxy for OAuth and provider requests."
+            >
+              <div className="settings-row flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-medium">Outbound proxy</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Proxy OAuth and provider outbound requests.
+                  </p>
+                </div>
+                <Toggle
+                  ariaLabel="Use outbound proxy"
+                  checked={settings.outboundProxyEnabled === true}
+                  onChange={() =>
+                    updateOutboundProxyEnabled(
+                      !(settings.outboundProxyEnabled === true),
+                    )
+                  }
+                  disabled={loading || proxyLoading}
+                />
               </div>
-              <Toggle
-                ariaLabel="Enable observability"
-                checked={observabilityEnabled}
-                onChange={updateObservabilityEnabled}
-                disabled={loading}
-              />
-            </div>
-            <div className="settings-block grid gap-4 sm:grid-cols-2">
-              <Input
-                label="Body cap (bytes)"
-                type="number"
-                min="0"
-                value={settings.observabilityBodyCapBytes ?? 262144}
-                onChange={(e) =>
-                  updateNumberSetting(
-                    "observabilityBodyCapBytes",
-                    e.target.value,
-                  )
-                }
-                hint="Truncate recorded request and response bodies above this size."
-              />
-              <Input
-                label="Stream accumulate cap (bytes)"
-                type="number"
-                min="0"
-                value={settings.streamAccumulateCapBytes ?? 65536}
-                onChange={(e) =>
-                  updateNumberSetting(
-                    "streamAccumulateCapBytes",
-                    e.target.value,
-                  )
-                }
-                hint="Maximum in-memory bytes retained per streamed completion."
-              />
-              <Input
-                label="Rate-limit map cap"
-                type="number"
-                min="0"
-                value={settings.rateLimitMapCap ?? 10000}
-                onChange={(e) =>
-                  updateNumberSetting("rateLimitMapCap", e.target.value)
-                }
-                hint="Maximum tracked keys before the oldest entries are evicted."
-              />
-              <Input
-                label="Circuit-breaker max entries"
-                type="number"
-                min="0"
-                value={settings.circuitBreakerMaxEntries ?? 5000}
-                onChange={(e) =>
-                  updateNumberSetting(
-                    "circuitBreakerMaxEntries",
-                    e.target.value,
-                  )
-                }
-                hint="Maximum provider and model health entries retained."
-              />
-            </div>
-          </SettingsSection>
-
-          <SettingsSection
-            id="session"
-            icon="power_settings_new"
-            title="Session"
-            description="Dashboard session and gateway process."
-          >
-            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div>
-                <p className="font-medium">Current session</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Sign out without stopping the gateway.
-                </p>
+              {settings.outboundProxyEnabled === true && (
+                <form onSubmit={updateOutboundProxy} className="settings-block space-y-4">
+                  {settings.hasOutboundProxyAuth && (
+                    <div className="border-y border-[var(--border-subtle)] py-3">
+                      <p className="text-sm font-medium">Configured proxy</p>
+                      <code className="settings-code block text-xs text-[var(--text-muted)]">
+                        {settings.outboundProxyUrlMasked || "hidden"}
+                      </code>
+                    </div>
+                  )}
+                  <Input
+                    label="Replacement proxy URL"
+                    type="password"
+                    placeholder={
+                      settings.hasOutboundProxyAuth
+                        ? "Leave blank to keep current"
+                        : "http://127.0.0.1:7897"
+                    }
+                    value={proxyForm.outboundProxyUrl}
+                    onChange={(e) =>
+                      setProxyForm((previous) => ({
+                        ...previous,
+                        outboundProxyUrl: e.target.value,
+                      }))
+                    }
+                    disabled={loading || proxyLoading}
+                    hint={
+                      settings.hasOutboundProxyAuth
+                        ? "Leave blank to preserve the configured proxy URL."
+                        : "Leave blank to inherit an environment proxy, when available."
+                    }
+                  />
+                  <Input
+                    label="No proxy"
+                    placeholder="localhost,127.0.0.1"
+                    value={proxyForm.outboundNoProxy}
+                    onChange={(e) =>
+                      setProxyForm((previous) => ({
+                        ...previous,
+                        outboundNoProxy: e.target.value,
+                      }))
+                    }
+                    disabled={loading || proxyLoading}
+                    hint="Comma-separated hostnames or domains that bypass the proxy."
+                  />
+                  <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={proxyTestLoading}
+                      disabled={loading || proxyLoading}
+                      onClick={testOutboundProxy}
+                    >
+                      Test proxy URL
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      loading={proxyLoading}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                </form>
+              )}
+              <StatusMessage status={proxyStatus} />
+            </SettingsSection>
+          </div>
+          <div role="group" aria-label="Runtime settings" className="settings-group flex min-w-0 flex-col gap-5">
+          
+            <SettingsSection
+              id="observability"
+              icon="bar_chart"
+              title="Observability"
+              description="Request capture and memory caps."
+            >
+              <div className="settings-row flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-medium">Request observability</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Record request details for inspection in the logs view.
+                  </p>
+                </div>
+                <Toggle
+                  ariaLabel="Enable observability"
+                  checked={observabilityEnabled}
+                  onChange={updateObservabilityEnabled}
+                  disabled={loading}
+                />
               </div>
-              <Button
-                variant="secondary"
-                icon="logout"
-                onClick={handleLogout}
-              >
-                Logout
-              </Button>
-            </div>
-            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div>
-                <p className="font-medium text-[var(--danger)]">
-                  Shutdown gateway
-                </p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Stop the local proxy server after confirmation.
-                </p>
+              <div className="settings-block grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="Body cap (bytes)"
+                  type="number"
+                  min="0"
+                  value={settings.observabilityBodyCapBytes ?? 262144}
+                  onChange={(e) =>
+                    updateNumberSetting(
+                      "observabilityBodyCapBytes",
+                      e.target.value,
+                    )
+                  }
+                  hint="Truncate recorded request and response bodies above this size."
+                />
+                <Input
+                  label="Stream accumulate cap (bytes)"
+                  type="number"
+                  min="0"
+                  value={settings.streamAccumulateCapBytes ?? 65536}
+                  onChange={(e) =>
+                    updateNumberSetting(
+                      "streamAccumulateCapBytes",
+                      e.target.value,
+                    )
+                  }
+                  hint="Maximum in-memory bytes retained per streamed completion."
+                />
+                <Input
+                  label="Rate-limit map cap"
+                  type="number"
+                  min="0"
+                  value={settings.rateLimitMapCap ?? 10000}
+                  onChange={(e) =>
+                    updateNumberSetting("rateLimitMapCap", e.target.value)
+                  }
+                  hint="Maximum tracked keys before the oldest entries are evicted."
+                />
+                <Input
+                  label="Circuit-breaker max entries"
+                  type="number"
+                  min="0"
+                  value={settings.circuitBreakerMaxEntries ?? 5000}
+                  onChange={(e) =>
+                    updateNumberSetting(
+                      "circuitBreakerMaxEntries",
+                      e.target.value,
+                    )
+                  }
+                  hint="Maximum provider and model health entries retained."
+                />
               </div>
-              <Button
-                variant="danger"
-                icon="power_settings_new"
-                onClick={() => setShutdownOpen(true)}
-              >
-                Shutdown
-              </Button>
-            </div>
-            <div className="settings-row grid gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-2">
-              <span>
-                {APP_CONFIG.name}{" "}
-                <span className="data-text">v{APP_CONFIG.version}</span>
-              </span>
-              <span className="sm:text-end">
-                {isRemoteHost
-                  ? "Remote mode"
-                  : "Local mode · Data stored on this machine"}
-              </span>
-            </div>
-          </SettingsSection>
-
-          <SettingsSection
-            id="changelog"
-            icon="description"
-            title="Change Log"
-            description="Release history served by this deployment."
-          >
-            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div>
-                <p className="font-medium">Release notes</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Open the local changelog for shipped changes and fixes.
-                </p>
+            </SettingsSection>
+          
+            <SettingsSection
+              id="session"
+              icon="power_settings_new"
+              title="Session"
+              description="Dashboard session and gateway process."
+            >
+              <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div>
+                  <p className="font-medium">Current session</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Sign out without stopping the gateway.
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  icon="logout"
+                  onClick={handleLogout}
+                >
+                  Logout
+                </Button>
               </div>
-              <Button
-                variant="secondary"
-                icon="menu_book"
-                onClick={() => setChangelogOpen(true)}
-              >
-                Open change log
-              </Button>
-            </div>
-          </SettingsSection>
+              <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div>
+                  <p className="font-medium text-[var(--danger)]">
+                    Shutdown gateway
+                  </p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Stop the local proxy server after confirmation.
+                  </p>
+                </div>
+                <Button
+                  variant="danger"
+                  icon="power_settings_new"
+                  onClick={() => setShutdownOpen(true)}
+                >
+                  Shutdown
+                </Button>
+              </div>
+              <div className="settings-row grid gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-2">
+                <span>
+                  {APP_CONFIG.name}{" "}
+                  <span className="data-text">v{APP_CONFIG.version}</span>
+                </span>
+                <span className="sm:text-end">
+                  {isRemoteHost
+                    ? "Remote mode"
+                    : "Local mode · Data stored on this machine"}
+                </span>
+              </div>
+            </SettingsSection>
+          </div>
         </div>
       </div>
 

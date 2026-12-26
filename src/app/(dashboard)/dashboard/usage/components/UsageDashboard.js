@@ -101,8 +101,9 @@ function EmptyStateIcon() {
 function RecentRequests({ requests = [] }) {
   return (
     <div className="min-h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] xl:h-[480px]">
-      <div className="flex min-h-11 items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
+      <div className="flex min-h-11 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
         <h3 className="usage-panel__title">Recent requests</h3>
+        <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">{requests.length} shown</span>
       </div>
       {!requests.length ? (
         <div className="usage-empty h-[260px]">
@@ -328,6 +329,7 @@ export default function UsageDashboard({ period, mode, scopeQuery }) {
     <section className="min-w-0" aria-labelledby="usage-overview-title">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h2 id="usage-overview-title" className="text-sm font-semibold text-[var(--text-muted)]">Overview</h2>
+        <span className="text-xs text-[var(--text-muted)]">{mode === "costs" ? "Estimated cost in USD" : "Token counts"}</span>
         {fetching && <span role="status" className="ms-auto text-xs text-[var(--text-muted)]">Refreshing…</span>}
       </div>
       <OverviewCards stats={stats} viewMode={mode} density="compact" />
@@ -335,7 +337,8 @@ export default function UsageDashboard({ period, mode, scopeQuery }) {
     <section className="usage-panel">
       <header className="usage-panel__header">
         <h2 className="usage-panel__title">Route activity</h2>
-        <span className="ms-auto font-mono tabular-nums text-xs text-[var(--text-muted)]">{stats.activeRequests?.length || 0} active</span>
+        <span className="font-mono tabular-nums text-xs text-[var(--text-muted)]">{stats.activeRequests?.length || 0} active</span>
+        <span className="ms-auto font-mono tabular-nums text-xs text-[var(--text-muted)]">{stats.recentRequests?.length || 0} recent</span>
       </header>
       <div className="usage-activity-grid gap-0">
         <ProviderTopology providers={providers} activeRequests={stats.activeRequests || []} lastProvider={stats.recentRequests?.[0]?.provider || ""} errorProvider={stats.errorProvider || ""} />

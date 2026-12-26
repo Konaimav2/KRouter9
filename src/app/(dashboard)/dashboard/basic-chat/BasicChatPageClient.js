@@ -3,7 +3,7 @@
 import Icon from "@/shared/components/Icon";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button } from "@/shared/components";
+import { Badge, Button, LoadFailedState } from "@/shared/components";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { isAnthropicCompatibleProvider, isOpenAICompatibleProvider } from "@/shared/constants/providers";
@@ -33,31 +33,75 @@ export function canCreateChat(lastCreatedAtMs, nowMs, cooldownMs = 3000) {
   return nowMs - lastCreatedAtMs >= cooldownMs;
 }
 
-const STORAGE_KEYS = {
+// Legacy browser-only history (pre server-sync). Read once to migrate, then
+// cleared, so the server is the only source of truth going forward.
+const LEGACY_STORAGE_KEYS = {
   sessions: "basic-chat.sessions",
   activeSessionId: "basic-chat.activeSessionId",
   activeProviderId: "basic-chat.activeProviderId",
   draft: "basic-chat.draft",
 };
 
-function readStoredChatState() {
-  const empty = { sessions: [], activeSessionId: "", activeProviderId: "", draft: "" };
+function readLegacyLocalSessions() {
   try {
     const storage = globalThis.localStorage;
-    if (!storage) return empty;
-    const saved = safeParse(storage.getItem(STORAGE_KEYS.sessions), []);
-    return {
-      sessions: Array.isArray(saved) ? saved.map((session) => ({
+    if (!storage) return [];
+    const saved = safeParse(storage.getItem(LEGACY_STORAGE_KEYS.sessions), []);
+    if (!Array.isArray(saved)) return [];
+    return saved
+      .map((session) => ({
         ...session,
         messages: Array.isArray(session.messages) ? session.messages : [],
-      })) : [],
-      activeSessionId: storage.getItem(STORAGE_KEYS.activeSessionId) || "",
-      activeProviderId: storage.getItem(STORAGE_KEYS.activeProviderId) || "",
-      draft: storage.getItem(STORAGE_KEYS.draft) || "",
-    };
+      }))
+      // Abandoned empty composers never carried real history; skip them.
+      .filter((session) => session.messages.length > 0);
   } catch {
-    return empty;
+    return [];
   }
+}
+
+function clearLegacyLocalSessions() {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return;
+    for (const key of Object.values(LEGACY_STORAGE_KEYS)) storage.removeItem(key);
+  } catch {
+    // Ignore storage errors; migration already copied what it could read.
+  }
+}
+
+async function fetchServerSessions() {
+  const response = await fetch("/api/dashboard/playground/sessions", { cache: "no-store" });
+  if (!response.ok) throw new Error(`Failed to load sessions (HTTP ${response.status})`);
+  const data = await response.json().catch(() => ({}));
+  return Array.isArray(data.sessions) ? data.sessions : [];
+}
+
+async function importLegacySessions(sessions) {
+  const response = await fetch("/api/dashboard/playground/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessions }),
+  });
+  if (!response.ok) throw new Error(`Failed to import sessions (HTTP ${response.status})`);
+  const data = await response.json().catch(() => ({}));
+  return Array.isArray(data.sessions) ? data.sessions : [];
+}
+
+async function persistSessionRemote(session) {
+  const response = await fetch(`/api/dashboard/playground/sessions/${encodeURIComponent(session.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session }),
+  });
+  if (!response.ok) throw new Error(`Failed to save session (HTTP ${response.status})`);
+}
+
+async function deleteSessionRemote(sessionId) {
+  const response = await fetch(`/api/dashboard/playground/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`Failed to delete session (HTTP ${response.status})`);
 }
 
 function createId() {
@@ -163,8 +207,9 @@ export default function BasicChatPageClient() {
   const [providerGroups, setProviderGroups] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState("");
-  // SSR-safe initial values: the server and the first client render must match.
-  // Stored sessions/draft are read in the mount effect below (F5 hydration).
+  // SSR-safe initial values: the server and the first client render must
+  // match. Session history loads from the server-synced endpoints in the
+  // mount effect below (async fetch never runs during the first render).
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState("");
   const [activeProviderId, setActiveProviderId] = useState("");
@@ -175,7 +220,9 @@ export default function BasicChatPageClient() {
   const [isSending, setIsSending] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState("");
   const [streamingText, setStreamingText] = useState("");
-  const [isHydrated, setIsHydrated] = useState(false);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyRetrying, setHistoryRetrying] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
   const [pickerScopeId, setPickerScopeId] = useState("");
@@ -203,6 +250,8 @@ export default function BasicChatPageClient() {
   const newChatCreationRef = useRef(false);
   const lastChatCreatedAtRef = useRef(0);
   const composerRef = useRef(null);
+  const messageListRef = useRef(null);
+  const lastScrolledSessionRef = useRef("");
 
   const restoreFocus = useCallback((ref) => {
     globalThis.requestAnimationFrame?.(() => ref.current?.focus());
@@ -228,17 +277,51 @@ export default function BasicChatPageClient() {
   }, [restoreFocus]);
 
   useEffect(() => {
-    // Hydration is an external browser lifecycle boundary: restore persisted
-    // state only after mount, in the same batch that flips isHydrated, so the
-    // persistence effect never writes the empty SSR defaults over stored data.
-    const stored = readStoredChatState();
-    /* eslint-disable react-hooks/set-state-in-effect */
-    if (stored.sessions.length) setSessions(stored.sessions);
-    if (stored.activeSessionId) setActiveSessionId(stored.activeSessionId);
-    if (stored.activeProviderId) setActiveProviderId(stored.activeProviderId);
-    if (stored.draft) setDraft(stored.draft);
-    setIsHydrated(true);
-    /* eslint-enable react-hooks/set-state-in-effect */
+    // History is server-synced (authenticated GET/POST/PUT/DELETE endpoints),
+    // never sourced from localStorage. A one-time migration imports any
+    // legacy browser-only sessions from before server sync shipped, then
+    // clears them so the server stays the only source of truth.
+    let cancelled = false;
+
+    async function loadSessions() {
+      setHistoryError("");
+      try {
+        const legacy = readLegacyLocalSessions();
+        if (legacy.length > 0) {
+          await importLegacySessions(legacy).catch(() => {
+            // Import failure is non-fatal: the legacy copy stays in
+            // localStorage so a later retry can migrate it again.
+          });
+          clearLegacyLocalSessions();
+        }
+        const serverSessions = await fetchServerSessions();
+        if (cancelled) return;
+        setSessions(serverSessions);
+        setSessionsLoaded(true);
+      } catch (error) {
+        if (cancelled) return;
+        setHistoryError(textValue(error?.message) || "Failed to load session history.");
+        setSessionsLoaded(true);
+      }
+    }
+
+    loadSessions();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const retryHistoryLoad = useCallback(async () => {
+    setHistoryRetrying(true);
+    setHistoryError("");
+    try {
+      const serverSessions = await fetchServerSessions();
+      setSessions(serverSessions);
+    } catch (error) {
+      setHistoryError(textValue(error?.message) || "Failed to load session history.");
+    } finally {
+      setHistoryRetrying(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -552,20 +635,29 @@ export default function BasicChatPageClient() {
   const sessionItems = useMemo(() => [...sessions].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()), [sessions]);
   const canSend = !isSending && !!activeModel && (draft.trim().length > 0 || attachments.length > 0);
 
+  const scrollMessagesToEnd = useCallback((behavior = "auto") => {
+    const list = messageListRef.current;
+    if (!list) return;
+    globalThis.requestAnimationFrame?.(() => {
+      list.scrollTo({ top: list.scrollHeight, behavior });
+    });
+  }, []);
+
+  // Autoscroll during streaming: follow the growing assistant response.
   useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      globalThis.localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify(sessions));
-      globalThis.localStorage.setItem(STORAGE_KEYS.activeSessionId, activeSessionId);
-      globalThis.localStorage.setItem(STORAGE_KEYS.activeProviderId, activeProviderId);
-      globalThis.localStorage.setItem(STORAGE_KEYS.draft, draft);
-    } catch {
-      // Ignore storage errors.
-    }
-  }, [isHydrated, sessions, activeSessionId, activeProviderId, draft]);
+    if (!isSending) return;
+    scrollMessagesToEnd("auto");
+  }, [isSending, streamingText, scrollMessagesToEnd]);
+
+  // Selecting a session (old or new) lands at its last response, not the top.
+  useEffect(() => {
+    if (!activeSessionId || lastScrolledSessionRef.current === activeSessionId) return;
+    lastScrolledSessionRef.current = activeSessionId;
+    scrollMessagesToEnd("auto");
+  }, [activeSessionId, currentMessages.length, scrollMessagesToEnd]);
 
   useEffect(() => {
-    if (!isHydrated || loadingData || initializedRef.current) return;
+    if (!sessionsLoaded || loadingData || initializedRef.current) return;
     if (providerGroups.length === 0) return;
 
     const savedProvider = providerGroups.find((group) => group.providerId === activeProviderId && group.models.length > 0)
@@ -579,6 +671,8 @@ export default function BasicChatPageClient() {
     if (sessions.length > 0) {
       // Land on a fresh composer, not the latest session (W09): history stays
       // in the list (History menu), but relog/navigation starts a new chat.
+      // Selecting an old session (handleSelectSession) still lands on its
+      // last response; this only affects the default landing state.
       const session = {
         id: createId(),
         title: "New chat",
@@ -591,10 +685,11 @@ export default function BasicChatPageClient() {
         messages: [],
       };
       initializedRef.current = true;
-      // Drop stored empty sessions (abandoned composers) so history stays meaningful.
-      // Initialization synchronizes persisted browser state after provider loading.
+      // A fresh empty composer is never persisted to the server (it would
+      // spam history with abandoned chats); it only joins the server-synced
+      // list once the first message sends.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSessions((prev) => [session, ...prev.filter((s) => (s.messages || []).length > 0)]);
+      setSessions((prev) => [session, ...prev]);
       setActiveSessionId(session.id);
       setActiveProviderId(savedProvider.providerId);
       setActiveModelId(savedModel.id);
@@ -618,11 +713,22 @@ export default function BasicChatPageClient() {
     setActiveSessionId(session.id);
     setActiveProviderId(savedProvider.providerId);
     setActiveModelId(savedModel.id);
-  }, [isHydrated, loadingData, providerGroups, modelIndex, sessions, activeSessionId, activeProviderId, activeModelId]);
+  }, [sessionsLoaded, loadingData, providerGroups, modelIndex, sessions, activeSessionId, activeProviderId, activeModelId]);
 
   const updateSession = (sessionId, updater) => {
     setSessions((prev) => prev.map((session) => (session.id === sessionId ? updater(cloneSession(session)) : session)));
   };
+
+  // Server-synced persistence (PUT/DELETE) for a session, after the local
+  // state update has already applied so the composer stays responsive.
+  // Failures surface through historyError without rolling back local state,
+  // since the in-memory copy stays correct for the rest of this browser tab.
+  const syncSessionRemote = useCallback((session) => {
+    if (!session) return;
+    persistSessionRemote(session).catch((error) => {
+      setHistoryError(textValue(error?.message) || "Failed to save session to history.");
+    });
+  }, []);
 
   const ensureSessionForModel = (model) => {
     if (!model) return null;
@@ -675,6 +781,9 @@ export default function BasicChatPageClient() {
     if (!sessionId) return;
     const nextSessions = sessions.filter((session) => session.id !== sessionId);
     setSessions(nextSessions);
+    deleteSessionRemote(sessionId).catch((error) => {
+      setHistoryError(textValue(error?.message) || "Failed to delete session from history.");
+    });
     if (activeSessionId !== sessionId) return;
     const fallback = nextSessions[0] || null;
     if (fallback) {
@@ -702,7 +811,10 @@ export default function BasicChatPageClient() {
 
   const commitRenameSession = (sessionId) => {
     const title = makeSessionTitle(renameDraft);
-    updateSession(sessionId, (session) => ({ ...session, title, updatedAt: new Date().toISOString() }));
+    const updatedAt = new Date().toISOString();
+    updateSession(sessionId, (session) => ({ ...session, title, updatedAt }));
+    const renamed = sessions.find((session) => session.id === sessionId);
+    if (renamed) syncSessionRemote({ ...renamed, title, updatedAt });
     closeRename();
   };
 
@@ -826,15 +938,6 @@ export default function BasicChatPageClient() {
     abortRef.current?.abort();
   };
 
-  const finalizeSessionTitle = (sessionId, titleSeed) => {
-    const title = makeSessionTitle(titleSeed);
-    updateSession(sessionId, (session) => ({
-      ...session,
-      title: session.title === "New chat" ? title : session.title,
-      updatedAt: new Date().toISOString(),
-    }));
-  };
-
   const sendMessage = async () => {
     const model = activeModel || activeProviderGroup?.models?.[0] || null;
     if (!model) return;
@@ -876,16 +979,20 @@ export default function BasicChatPageClient() {
     };
 
     const nextMessages = [...(session.messages || []), userMessage, assistantMessage];
-    setSessions((prev) => prev.map((item) => (item.id === sessionId ? {
-      ...item,
+    const sessionAfterUserMessage = {
+      ...session,
       providerId: model.providerId,
       providerName: model.providerName,
       modelId: model.id,
       modelName: model.name,
       messages: nextMessages,
       updatedAt: new Date().toISOString(),
-      title: item.title === "New chat" ? makeSessionTitle(userText) : item.title,
-    } : item)));
+      title: session.title === "New chat" ? makeSessionTitle(userText) : session.title,
+    };
+    setSessions((prev) => prev.map((item) => (item.id === sessionId ? sessionAfterUserMessage : item)));
+    // Persist as soon as the user message lands, so a server-synced copy
+    // exists even if the stream aborts or the tab closes mid-response.
+    syncSessionRemote(sessionAfterUserMessage);
     setDraft("");
     setAttachments([]);
     setIsSending(true);
@@ -927,11 +1034,10 @@ export default function BasicChatPageClient() {
       if (!reader) {
         const data = await response.json().catch(() => ({}));
         const fallbackText = textValue(data?.choices?.[0]?.message?.content || data?.output_text || data?.error || data?.message || "");
-        updateSession(sessionId, (currentSession) => ({
-          ...currentSession,
-          messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: fallbackText, status: "done" } : message)),
-          updatedAt: new Date().toISOString(),
-        }));
+        const finishedAt = new Date().toISOString();
+        const finishedMessages = nextMessages.map((message) => (message.id === assistantMessageId ? { ...message, content: fallbackText, status: "done" } : message));
+        updateSession(sessionId, (currentSession) => ({ ...currentSession, messages: finishedMessages, updatedAt: finishedAt }));
+        syncSessionRemote({ ...sessionAfterUserMessage, messages: finishedMessages, updatedAt: finishedAt });
         return;
       }
 
@@ -978,25 +1084,23 @@ export default function BasicChatPageClient() {
 
       const totalMs = Math.round(performance.now() - startedAt);
       const ttftMs = firstTokenAt != null ? Math.round(firstTokenAt - startedAt) : null;
-      updateSession(sessionId, (currentSession) => ({
-        ...currentSession,
-        messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? {
-          ...message,
-          content: assistantText || message.content,
-          status: "done",
-          metrics: { ttftMs, totalMs, usage },
-        } : message)),
-        updatedAt: new Date().toISOString(),
-      }));
-      finalizeSessionTitle(sessionId, userText);
+      const doneAt = new Date().toISOString();
+      const title = sessionAfterUserMessage.title === "New chat" ? makeSessionTitle(userText) : sessionAfterUserMessage.title;
+      const doneMessages = nextMessages.map((message) => (message.id === assistantMessageId ? {
+        ...message,
+        content: assistantText || message.content,
+        status: "done",
+        metrics: { ttftMs, totalMs, usage },
+      } : message));
+      updateSession(sessionId, (currentSession) => ({ ...currentSession, messages: doneMessages, updatedAt: doneAt, title }));
+      syncSessionRemote({ ...sessionAfterUserMessage, messages: doneMessages, updatedAt: doneAt, title });
     } catch (error) {
       if (error.name !== "AbortError") {
         const errorText = textValue(error?.message || error);
-        updateSession(sessionId, (currentSession) => ({
-          ...currentSession,
-          messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: message.content || `Error: ${errorText}`, status: "error" } : message)),
-          updatedAt: new Date().toISOString(),
-        }));
+        const erroredAt = new Date().toISOString();
+        const erroredMessages = nextMessages.map((message) => (message.id === assistantMessageId ? { ...message, content: message.content || `Error: ${errorText}`, status: "error" } : message));
+        updateSession(sessionId, (currentSession) => ({ ...currentSession, messages: erroredMessages, updatedAt: erroredAt }));
+        syncSessionRemote({ ...sessionAfterUserMessage, messages: erroredMessages, updatedAt: erroredAt });
         setLoadError(errorText || "Failed to send message.");
       }
     } finally {
@@ -1045,36 +1149,23 @@ export default function BasicChatPageClient() {
 
   return (
     <div className="playground-shell relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]" role="region" aria-label="Playground routing instrument">
-      <div className="relative mx-auto flex h-full min-h-0 w-full max-w-[var(--layout-content-max)] flex-1 flex-col lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_272px]">
-        <aside className="hidden min-h-0 border-e border-[var(--border)] bg-[var(--surface)] lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col" aria-label="Session list">
-          <div className="border-b border-[var(--border)] p-3"><Button fullWidth icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            <p className="px-2 py-2 text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Sessions</p>
-            {sessionItems.length === 0 ? <p className="px-2 py-4 text-sm text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}
-            {sessionItems.map((session, index) => {
-              const isActive = session.id === activeSessionId;
-              return <div key={session.id} className={`group relative mb-1 flex min-h-14 items-center gap-1 rounded-[var(--radius-control)] px-2 ${isActive ? "bg-[var(--accent-wash)]" : "hover:bg-[var(--surface-hover)]"}`}>
-                {isActive ? <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" /> : null}
-                <button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] py-1 text-left">
-                  <span className="data-text me-2 text-micro text-[var(--text-muted)]">{String(index + 1).padStart(2, "0")}</span>
-                  <span className={`truncate text-sm font-medium ${isActive ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{session.title}</span>
-                  <span className="data-text mt-0.5 block truncate text-micro text-[var(--text-muted)]">{session.providerName} · {session.modelName}</span>
-                </button>
-                <button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[16px]" /></button>
-                <button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[16px]" /></button>
-              </div>;
-            })}
-          </div>
-        </aside>
-
-        <div className="relative flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-start-1">
-          <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+      <div className="playground-split relative mx-auto grid h-full min-h-0 w-full max-w-[var(--layout-content-max)] flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="relative flex min-h-0 min-w-0 flex-col lg:col-start-1 lg:row-start-1">
+          <header className="playground-header flex shrink-0 flex-col gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
+              <p className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Playground</p>
               <h1 className="page-title text-title font-semibold tracking-[-0.02em] text-[var(--text)]">Playground</h1>
               <p className="mt-1 max-w-prose text-sm leading-5 text-[var(--text-muted)]">Send a prompt through a connected model and inspect the response.</p>
             </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button ref={historyTriggerRef} type="button" onClick={() => setHistoryOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-sm font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]" aria-label="Open session history">
+                <Icon name="history" className="text-[18px]" />
+                <span>History</span>
+              </button>
+              <Button variant="secondary" size="sm" icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0}>{newChatCooldown > 0 ? `New (${newChatCooldown}s)` : "New chat"}</Button>
+            </div>
           </header>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <div className="playground-controls flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
             <div ref={modelMenuRef} className="relative min-w-0 max-w-full">
               <button ref={modelTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={modelMenuOpen} onClick={() => { if (modelMenuOpen) closeModelMenu(); else { setPickerScopeId(activeProviderId || providerGroups[0]?.providerId || ""); setModelMenuOpen(true); } }} className="flex min-h-11 max-w-[min(62vw,32rem)] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-left text-[var(--text)] hover:bg-[var(--surface-hover)]">
                 <Icon name="route" className="text-[18px] text-[var(--accent)]" /><span className="min-w-0"><span className="block truncate text-sm font-semibold">{modelLabel}</span><span className="data-text block truncate text-micro text-[var(--text-muted)]">{modelSubLabel}</span></span><Icon name="expand_more" className="text-[18px]" />
@@ -1088,11 +1179,26 @@ export default function BasicChatPageClient() {
                 </div>
               </div> : null}
             </div>
-            <div className="flex flex-wrap items-center gap-2">{activeThinkingLevels ? <select value={thinkingLevel} onChange={(e) => setThinkingLevel(e.target.value)} aria-label="Thinking level" className="h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"><option value="auto">Thinking: Auto</option>{activeThinkingLevels.map((level) => <option key={level} value={level}>{level}</option>)}</select> : null}<button ref={historyTriggerRef} type="button" onClick={() => setHistoryOpen(true)} className="grid size-11 place-items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text)] lg:hidden" aria-label="Open session history"><Icon name="history" /></button><Button variant="secondary" size="sm" icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0} className="hidden sm:flex lg:hidden">{newChatCooldown > 0 ? `New (${newChatCooldown}s)` : "New"}</Button></div>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeThinkingLevels ? <select value={thinkingLevel} onChange={(e) => setThinkingLevel(e.target.value)} aria-label="Thinking level" className="h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"><option value="auto">Thinking: Auto</option>{activeThinkingLevels.map((level) => <option key={level} value={level}>{level}</option>)}</select> : null}
+              <span className="data-text hidden max-w-[16rem] truncate rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 text-micro text-[var(--text-muted)] sm:inline-flex" title={activeModel ? `${activeModel.providerName} / ${activeModel.requestModel || activeModel.id}` : "No model selected"}>
+                {activeModel ? `${activeModel.providerName} / ${activeModel.requestModel || activeModel.id}` : "No model selected"}
+              </span>
+            </div>
           </div>
 
-          {historyOpen ? <div className="fixed inset-0 z-[var(--z-drawer)] lg:hidden"><button type="button" aria-label="Close history" onClick={closeHistory} className="absolute inset-0 bg-[var(--overlay)]" /><div ref={historyMenuRef} role="dialog" aria-modal="true" aria-label="Session history" className="absolute inset-y-0 start-0 flex w-[min(88vw,320px)] flex-col border-e border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)]"><div className="flex min-h-16 items-center justify-between border-b border-[var(--border)] px-4"><h2 className="text-lg font-semibold text-[var(--text)]">Sessions</h2><button type="button" aria-label="Close history" onClick={closeHistory} className="grid size-11 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="close" /></button></div><div className="p-3"><Button fullWidth icon="add" disabled={!activeModel || newChatCooldown > 0} onClick={() => { if (handleNewChat()) closeHistory(); }}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div><div className="flex-1 overflow-y-auto p-2">{sessionItems.length === 0 ? <p className="px-3 py-4 text-sm text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}{sessionItems.map((session) => <div key={session.id} className="flex items-center gap-1 px-2 py-2"><button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] px-1 text-left"><span className="block truncate text-sm font-medium text-[var(--text)]">{session.title}</span><span className="data-text text-micro text-[var(--text-muted)]">{formatRelativeTime(session.updatedAt)} · {session.modelName}</span></button><button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[18px]" /></button><button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[18px]" /></button></div>)}</div></div></div> : null}
-        {loadError ? (
+          {historyOpen ? <div className="fixed inset-0 z-[var(--z-drawer)]"><button type="button" aria-label="Close history" onClick={closeHistory} className="absolute inset-0 bg-[var(--overlay)]" /><div ref={historyMenuRef} role="dialog" aria-modal="true" aria-label="Session history" className="playground-history-sheet absolute inset-y-0 start-0 flex w-[min(88vw,320px)] flex-col border-e border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)]"><div className="flex min-h-16 items-center justify-between border-b border-[var(--border)] px-4"><h2 className="text-lg font-semibold text-[var(--text)]">Sessions</h2><button type="button" aria-label="Close history" onClick={closeHistory} className="grid size-11 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="close" /></button></div><div className="p-3"><Button fullWidth icon="add" disabled={!activeModel || newChatCooldown > 0} onClick={() => { if (handleNewChat()) closeHistory(); }}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div><div className="flex-1 overflow-y-auto p-2">{sessionItems.length === 0 ? <p className="px-3 py-4 text-sm text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}{sessionItems.map((session) => <div key={session.id} className="flex items-center gap-1 px-2 py-2"><button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] px-1 text-left"><span className="block truncate text-sm font-medium text-[var(--text)]">{session.title}</span><span className="data-text text-micro text-[var(--text-muted)]">{formatRelativeTime(session.updatedAt)} · {session.modelName}</span></button><button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[18px]" /></button><button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[18px]" /></button></div>)}</div></div></div> : null}
+                  {historyError ? (
+          <LoadFailedState
+            className="mx-4 mt-4"
+            title="Couldn't load session history"
+            message={historyError}
+            onRetry={retryHistoryLoad}
+            retrying={historyRetrying}
+          />
+        ) : null}
+
+                  {loadError ? (
           <div role="alert" className="mx-4 mt-4 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-[var(--danger)]">
             <div className="flex items-start gap-3">
               <Icon name="error" className="text-[20px]" />
@@ -1101,31 +1207,32 @@ export default function BasicChatPageClient() {
           </div>
         ) : null}
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex-1 overflow-y-auto py-4">
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div ref={messageListRef} className="flex-1 overflow-y-auto py-4">
             {currentMessages.length === 0 ? (
-              <div className="flex min-h-[50vh] items-center justify-center px-4 py-6 text-center">
-                <div className="w-full max-w-xl">
+              <div className="playground-empty flex min-h-[46vh] items-center justify-center px-4 py-8 text-center">
+                <div className="w-full max-w-xl min-w-0">
                   <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-panel)]">
                     <Icon name="chat" className="text-[30px]" />
                   </div>
                   <div className="mt-4 space-y-2">
-                    <h2 className="text-xl font-semibold text-[var(--text)]">Route a prompt</h2>
-                    <p className="mx-auto max-w-md text-sm leading-6 text-[var(--text-muted)]">
+                    <h2 className="m-0 text-xl font-semibold text-[var(--text)]">Start a conversation</h2>
+                    <p className="mx-auto m-0 max-w-md text-sm leading-6 text-[var(--text-muted)]">
                       Choose a connected model, attach supported input, then inspect response timing and token metrics.
                     </p>
                   </div>
                   <section className="mt-5" aria-labelledby="playground-examples-title">
-                    <h3 id="playground-examples-title" className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Example prompts</h3>
-                    <div className="mt-2 grid gap-2 text-left sm:grid-cols-3">
-                      {EXAMPLE_PROMPTS.map((prompt) => (
+                    <h3 id="playground-examples-title" className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Example prompts</h3>
+                    <div className="mt-2 grid gap-2 text-start sm:grid-cols-3">
+                      {EXAMPLE_PROMPTS.map((prompt, index) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => applyExamplePrompt(prompt)}
-                          className="playground-example min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-left text-sm leading-5 text-[var(--text)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--surface-hover)]"
+                          className="playground-example group min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-start transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:border-[var(--accent)] hover:bg-[var(--surface-hover)]"
                         >
-                          {prompt}
+                          <span className="data-text mb-1 block text-micro text-[var(--accent)]" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                          <span className="block break-words text-sm leading-5 text-[var(--text)]">{prompt}</span>
                         </button>
                       ))}
                     </div>
@@ -1189,7 +1296,7 @@ export default function BasicChatPageClient() {
             </div>
           </div>
 
-          <div className="shrink-0 pt-2">
+                      <div className="playground-composer-wrap sticky bottom-0 z-[var(--z-sticky)] shrink-0 border-t border-[var(--border)] bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] pt-2">
             {attachments.length > 0 ? (
               <div className="mx-auto mb-3 flex w-full max-w-3xl flex-wrap gap-2 px-4">
                 {attachments.map((attachment) => (
@@ -1203,8 +1310,9 @@ export default function BasicChatPageClient() {
               </div>
             ) : null}
 
-            <div className="mx-auto w-full max-w-3xl px-4 pb-2">
+            <div className="playground-composer-dock mx-auto w-full max-w-3xl px-4 pb-2">
               <div className="playground-composer rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 pb-2 pt-3 shadow-[var(--shadow-panel)] focus-within:border-[var(--accent)]">
+                <label htmlFor="playground-composer" className="sr-only">Message</label>
                 <textarea
                   id="playground-composer"
                   ref={composerRef}
@@ -1212,9 +1320,15 @@ export default function BasicChatPageClient() {
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Message AI"
-                  rows={composerExpanded ? 10 : Math.min(6, Math.max(1, draft.split("\n").length))}
-                  className={`min-h-11 w-full resize-none bg-transparent px-1 py-1.5 text-md leading-6 text-[var(--text)] outline-none placeholder:text-[var(--input-placeholder)] custom-scrollbar overflow-y-auto ${composerExpanded ? "max-h-[50vh]" : "max-h-[25vh]"}`}
+                  placeholder="Message the selected model"
+                  // rows tracks the actual draft line count so the box grows
+                  // with real content; the min-h-[96px] floor below (not rows)
+                  // is what guarantees a comfortably multi-line box even when
+                  // empty, on both mobile and desktop. max-height caps growth
+                  // so a very long draft scrolls inside the composer instead
+                  // of pushing the send row offscreen.
+                  rows={composerExpanded ? 10 : Math.min(8, Math.max(1, draft.split("\n").length))}
+                  className={`min-h-[96px] w-full resize-none bg-transparent px-3 py-3 text-md leading-7 text-[var(--text)] outline-none placeholder:text-[var(--input-placeholder)] custom-scrollbar overflow-y-auto ${composerExpanded ? "max-h-[40vh]" : "max-h-[35vh]"}`}
                 />
 
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -1255,53 +1369,55 @@ export default function BasicChatPageClient() {
             </div>
           </div>
 
-          <p className="data-text mx-auto mt-2 max-w-3xl px-4 pb-4 text-center text-micro text-[var(--text-muted)]">Models are loaded from connected providers.</p>
+          
+          </div>
+
+          {renamingSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel rename" className="absolute inset-0 bg-[var(--overlay)]" onClick={closeRename} /><form ref={renameDialogRef} role="dialog" aria-modal="true" aria-labelledby="rename-session-label" className="relative w-full max-w-sm rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)]" onSubmit={(event) => { event.preventDefault(); commitRenameSession(renamingSessionId); }}><label id="rename-session-label" htmlFor="rename-session" className="mb-2 block text-sm font-medium">Session name</label><input id="rename-session" autoFocus value={renameDraft} onChange={(e) => setRenameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") closeRename(); }} className="h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3" /><div className="mt-4 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={closeRename}>Cancel</Button><Button type="submit">Rename</Button></div></form></div> : null}
+        {deleteSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel deletion" className="absolute inset-0 bg-[var(--overlay)]" onClick={closeDelete} /><div ref={deleteDialogRef} role="dialog" aria-modal="true" aria-labelledby="delete-chat-title" className="relative w-full max-w-sm rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)]"><h2 id="delete-chat-title" className="text-lg font-semibold text-[var(--text)]">Delete this session?</h2><p className="mt-2 text-sm text-[var(--text-muted)]">Messages in this session will be removed from your synced history.</p><div className="mt-4 flex justify-end gap-2"><Button data-autofocus variant="secondary" onClick={closeDelete}>Cancel</Button><Button variant="danger" onClick={() => { removeSessionById(deleteSessionId); closeDelete(); }}>Delete</Button></div></div></div> : null}
         </div>
 
-        {renamingSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel rename" className="absolute inset-0 bg-[var(--overlay)]" onClick={closeRename} /><form ref={renameDialogRef} role="dialog" aria-modal="true" aria-labelledby="rename-session-label" className="relative w-full max-w-sm rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)]" onSubmit={(event) => { event.preventDefault(); commitRenameSession(renamingSessionId); }}><label id="rename-session-label" htmlFor="rename-session" className="mb-2 block text-sm font-medium">Session name</label><input id="rename-session" autoFocus value={renameDraft} onChange={(e) => setRenameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") closeRename(); }} className="h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3" /><div className="mt-4 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={closeRename}>Cancel</Button><Button type="submit">Rename</Button></div></form></div> : null}
-        {deleteSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel deletion" className="absolute inset-0 bg-[var(--overlay)]" onClick={closeDelete} /><div ref={deleteDialogRef} role="dialog" aria-modal="true" aria-labelledby="delete-chat-title" className="relative w-full max-w-sm rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)]"><h2 id="delete-chat-title" className="text-lg font-semibold text-[var(--text)]">Delete this session?</h2><p className="mt-2 text-sm text-[var(--text-muted)]">Messages in this session will be removed from local history.</p><div className="mt-4 flex justify-end gap-2"><Button data-autofocus variant="secondary" onClick={closeDelete}>Cancel</Button><Button variant="danger" onClick={() => { removeSessionById(deleteSessionId); closeDelete(); }}>Delete</Button></div></div></div> : null}
-        </div>
-
-        <aside className="playground-pane hidden min-h-0 flex-col overflow-y-auto border-s border-[var(--border)] bg-[var(--surface)] xl:col-start-3 xl:row-start-1 xl:flex" aria-label="Run configuration">
+        <aside className="playground-pane hidden min-h-0 min-w-0 flex-col overflow-y-auto border-s border-[var(--border)] bg-[var(--surface)] lg:col-start-2 lg:row-start-1 lg:flex" aria-label="Run configuration">
           <div className="border-b border-[var(--border)] px-4 py-3">
-            <h2 className="text-lg font-semibold text-[var(--text)]">Configuration</h2>
+            <p className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Config pane</p>
+            <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Configuration</h2>
             <p className="mt-1 text-xs leading-4 text-[var(--text-muted)]">Active model and session for this run.</p>
           </div>
-          <dl className="m-0">
+          <dl className="playground-meta m-0">
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Provider</dt>
-              <dd className="mt-1 break-words text-sm text-[var(--text)]">{configProviderName}</dd>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Provider</dt>
+              <dd className="data-text mt-1 break-words font-[var(--font-data)] text-[13px] leading-[18px] tabular-nums slashed-zero text-[var(--text)]">{configProviderName}</dd>
             </div>
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Model</dt>
-              <dd className="mt-1 break-words text-sm text-[var(--text)]">{configModelName}</dd>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Model</dt>
+              <dd className="data-text mt-1 break-words font-[var(--font-data)] text-[13px] leading-[18px] tabular-nums slashed-zero text-[var(--text)]">{configModelName}</dd>
             </div>
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Request model</dt>
-              <dd className="data-text mt-1 break-all text-[13px] leading-[18px] text-[var(--text)]">{configRequestModel}</dd>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Request model</dt>
+              <dd className="data-text mt-1 break-all font-[var(--font-data)] text-[13px] leading-[18px] tabular-nums slashed-zero text-[var(--text)]">{configRequestModel}</dd>
             </div>
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Thinking level</dt>
-              <dd className="data-text mt-1 text-[13px] leading-[18px] text-[var(--text)]">{configThinkingLevel}</dd>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Thinking level</dt>
+              <dd className="data-text mt-1 font-[var(--font-data)] text-[13px] leading-[18px] tabular-nums slashed-zero text-[var(--text)]">{configThinkingLevel}</dd>
             </div>
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Run state</dt>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Run state</dt>
               <dd className="mt-1 inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-xs text-[var(--text)]">
                 <span aria-hidden="true" className={`size-1.5 rounded-full ${isSending ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"}`} />
                 {isSending ? "Streaming" : "Idle"}
               </dd>
             </div>
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Messages</dt>
-              <dd className="data-text mt-1 text-[13px] leading-[18px] text-[var(--text)]">{currentMessages.length}</dd>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Messages</dt>
+              <dd className="data-text mt-1 font-[var(--font-data)] text-[13px] leading-[18px] tabular-nums slashed-zero text-[var(--text)]">{currentMessages.length}</dd>
             </div>
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Session</dt>
+              <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Session</dt>
               <dd className="mt-1 break-words text-sm text-[var(--text)]">{configSessionTitle}</dd>
               <dd className="data-text mt-1 text-micro text-[var(--text-muted)]">{configSessionUpdated}</dd>
+              {sessionItems.length === 0 ? <dd className="mt-1 text-xs text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</dd> : null}
             </div>
           </dl>
-          <p className="mt-auto border-t border-[var(--border)] px-4 py-3 text-xs leading-4 text-[var(--text-muted)]">Enter sends the message. Shift+Enter adds a new line. Sessions stay in this browser only.</p>
+          <p className="mt-auto border-t border-[var(--border)] px-4 py-3 text-xs leading-4 text-[var(--text-muted)]">Enter sends the message. Shift+Enter adds a new line. Sessions sync to your account.</p>
         </aside>
       </div>
     </div>

@@ -318,21 +318,27 @@ export default function ToolDetailClient({ toolId, machineId }) {
     ];
 
     return (
-      <section className="surface-panel" aria-labelledby="tool-manual-setup-heading">
+      <section className="surface-panel min-w-0" aria-labelledby="tool-manual-setup-heading">
         <header className="surface-panel__header">
-          <h2 id="tool-manual-setup-heading" className="text-lg font-semibold text-[var(--text)]">Manual setup ledger</h2>
+          <div className="min-w-0">
+            <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Manual sequence</p>
+            <h2 id="tool-manual-setup-heading" className="text-lg font-semibold text-[var(--text)]">Manual setup ledger</h2>
+          </div>
+          <span className="data-text ms-auto text-xs text-[var(--text-muted)]">{steps.length} steps</span>
         </header>
-        <ol className="divide-y divide-[var(--border-subtle)]">
+        <ol className="cli-setup-ledger m-0 flex list-none flex-col gap-0 divide-y divide-[var(--border-subtle)] p-0">
           {steps.map((step, index) => (
-            <li key={step.title} className="grid gap-3 px-4 py-4 sm:grid-cols-[2rem_minmax(0,1fr)]">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">{String(index + 1).padStart(2, "0")}</span>
-              <div className="flex min-w-0 flex-col gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <h3 className="text-sm font-semibold text-[var(--text)]">{step.title}</h3>
-                  <p className="text-sm leading-6 text-[var(--text-muted)]">{step.detail}</p>
+            <li key={step.title} className="cli-setup-step grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
+              <span className="data-text inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--accent)]" aria-hidden="true">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <h3 className="m-0 text-sm font-semibold text-[var(--text)]">{step.title}</h3>
+                  <p className="m-0 text-sm leading-6 text-[var(--text-muted)]">{step.detail}</p>
                 </div>
                 {step.control}
-                <div className="cli-code-panel code-surface">
+                <div className="cli-code-panel code-surface min-w-0">
                   <code tabIndex={0} aria-label={`${step.title} value`}>{step.value}</code>
                   <CopySetupValue label={step.title} value={step.value} />
                 </div>
@@ -519,18 +525,40 @@ export default function ToolDetailClient({ toolId, machineId }) {
 
   return (
     <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-4 px-1 sm:px-0">
-      <Link
-        href="/dashboard/cli-tools"
-        className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]"
-      >
-        <Icon name="arrow_back" size={18} />
-        Back to CLI Tools
-      </Link>
-      <header className="flex flex-col gap-1">
-        <h1 className="page-title text-title font-semibold text-[var(--text)]">
-          {tool.name}
-        </h1>
-        <p className="text-sm text-[var(--text-muted)]">{tool.description}</p>
+      <nav aria-label="Breadcrumb" className="min-w-0">
+        <Link
+          href="/dashboard/cli-tools"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]"
+        >
+          <Icon name="arrow_back" size={18} />
+          Client setup
+        </Link>
+      </nav>
+      <header className="cli-tools-hero flex min-w-0 flex-col gap-2 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Client setup</p>
+          <h1 className="page-title text-title font-semibold text-[var(--text)]">
+            {tool.name}
+          </h1>
+          <p className="mt-1 max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--text-muted)]">{tool.description}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <p className="data-text m-0 text-xs text-[var(--text-muted)]">
+            {getActiveProviders().length} active connections
+          </p>
+          {tool.docsUrl ? (
+            <a
+              href={tool.docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary min-h-11 px-3 text-sm"
+            >
+              Setup guide
+              <Icon name="open_in_new" size={15} />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          ) : null}
+        </div>
       </header>
       {keysLoadError && !loading ? (
         <LoadFailedState
@@ -554,11 +582,14 @@ export default function ToolDetailClient({ toolId, machineId }) {
       ) : (
         <>
           {renderSetupLedger()}
-          <section className="min-w-0 flex flex-col gap-3" aria-labelledby="tool-client-config-heading">
-            <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] pb-2">
-              <h2 id="tool-client-config-heading" className="text-lg font-semibold text-[var(--text)]">Client-specific configuration</h2>
-            </div>
-            {renderToolCard()}
+          <section className="surface-panel min-w-0" aria-labelledby="tool-client-config-heading">
+            <header className="surface-panel__header">
+              <div className="min-w-0">
+                <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Client configuration</p>
+                <h2 id="tool-client-config-heading" className="text-lg font-semibold text-[var(--text)]">Client-specific configuration</h2>
+              </div>
+            </header>
+            <div className="min-w-0 p-4 sm:p-5">{renderToolCard()}</div>
           </section>
         </>
       )}

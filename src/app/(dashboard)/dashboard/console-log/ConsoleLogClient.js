@@ -211,9 +211,10 @@ export default function ConsoleLogClient() {
   }, []);
 
   return (
-    <div className="flex min-w-0 flex-col">
-      <header className="page-header">
-        <div className="page-header__text">
+    <div className="console-log-page flex min-w-0 flex-col gap-4">
+      <header className="page-header console-log-header">
+        <div className="page-header__text min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Observe</p>
           <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Console Log</h1>
           <p className="page-header__description mt-1 text-sm text-[var(--text-muted)]">Sanitized gateway events, retained locally for operational review.</p>
         </div>
@@ -222,81 +223,87 @@ export default function ConsoleLogClient() {
             <span aria-hidden="true" className={`h-2 w-2 rounded-full ${connected ? "bg-[var(--success)]" : "bg-[var(--danger)]"}`} />
             {connected ? "Connected" : "Disconnected"}
           </span>
-          <span className="font-[var(--font-data)] tabular-nums slashed-zero text-xs text-[var(--text-muted)]">{logs.length}/{CONSOLE_LOG_CONFIG.maxLines}</span>
+          <span className="data-text inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--text-muted)]">{logs.length}/{CONSOLE_LOG_CONFIG.maxLines}</span>
           <span className="text-xs text-[var(--text-muted)]">Gateway</span>
         </div>
       </header>
 
-      {!live && <p className="mb-4 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-4 py-2 text-sm text-[var(--warning)]" role="status">Paused: {bufferedCount} new lines buffered.</p>}
+      {!live && <p className="m-0 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-4 py-2 text-sm text-[var(--text)]" role="status">Paused: {bufferedCount} new lines buffered.</p>}
 
-      <section className="log-surface flex min-h-0 flex-1 flex-col" aria-label="Gateway console log">
-        <div className="log-toolbar sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] p-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={live}
-            aria-label="Follow new lines"
-            onClick={() => setLiveMode(!live)}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
-          >
-            <span className="log-switch__track" aria-hidden="true"><span className="log-switch__thumb" /></span>
-            <span>Follow</span>
-          </button>
+      <section className="log-surface console-log-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label="Gateway console log">
+        <div className="log-toolbar sticky top-0 z-[var(--z-sticky)] flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex flex-wrap items-center gap-2 p-3 pb-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={live}
+              aria-label="Follow new lines"
+              onClick={() => setLiveMode(!live)}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              <span className="log-switch__track" aria-hidden="true"><span className="log-switch__thumb" /></span>
+              <span>Follow</span>
+            </button>
 
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Log level filters">
-            {LEVELS.map((level) => {
-              const active = levels.has(level);
-              return (
-                <button
-                  key={level}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleLevel(level)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 text-xs font-medium transition-colors ${active ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}
-                >
-                  {level}
-                  <span className="font-[var(--font-data)] text-[11px] tabular-nums slashed-zero">{levelCounts[level]}</span>
-                </button>
-              );
-            })}
+            <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Log level filters">
+              {LEVELS.map((level) => {
+                const active = levels.has(level);
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleLevel(level)}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 text-xs font-medium transition-colors ${active ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}
+                  >
+                    {level}
+                    <span className="font-[var(--font-data)] text-[11px] tabular-nums slashed-zero">{levelCounts[level]}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <label className="min-w-0 flex-[1_1_12rem]">
-            <span className="sr-only">Search logs</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => updateQuery(event.target.value)}
-              placeholder="Search logs"
-              className="min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus:border-[var(--accent)]"
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+            <label className="min-w-0 flex-[1_1_12rem]">
+              <span className="sr-only">Search logs</span>
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => updateQuery(event.target.value)}
+                placeholder="Search logs"
+                className="min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus:border-[var(--accent)]"
+              />
+            </label>
 
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 px-1 text-sm text-[var(--text-muted)]">
-            <input type="checkbox" checked={hideTokenRefreshSpam} onChange={(event) => updateHideSpam(event.target.checked)} />
-            <span>Hide refresh noise{hiddenCount > 0 ? ` (${hiddenCount})` : ""}</span>
-          </label>
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 px-1 text-sm text-[var(--text-muted)]">
+              <input type="checkbox" checked={hideTokenRefreshSpam} onChange={(event) => updateHideSpam(event.target.checked)} />
+              <span>Hide refresh noise{hiddenCount > 0 ? ` (${hiddenCount})` : ""}</span>
+            </label>
 
-          <button
-            type="button"
-            disabled={!visibleLogs.length}
-            onClick={copyVisible}
-            className="log-copy inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {copied ? <Check size={15} aria-hidden="true" /> : <Clipboard size={15} aria-hidden="true" />}
-            {copied ? "Copied" : "Copy visible"}
-          </button>
-          <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
+            <span className="ms-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!visibleLogs.length}
+                onClick={copyVisible}
+                className="log-copy inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {copied ? <Check size={15} aria-hidden="true" /> : <Clipboard size={15} aria-hidden="true" />}
+                {copied ? "Copied" : "Copy visible"}
+              </button>
+              <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
 
-          <button
-            type="button"
-            disabled={!logs.length}
-            onClick={() => setConfirmClear(true)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Trash2 size={15} aria-hidden="true" />
-            Clear
-          </button>
+              <button
+                type="button"
+                disabled={!logs.length}
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                Clear
+              </button>
+            </span>
+          </div>
         </div>
 
         {streamError && <div className="border-b border-[var(--border)] p-3"><LoadFailedState title="Couldn't load the console log" message={logs.length ? "The live log stream failed. Lines below may be stale. Retry to reconnect." : "The live log stream could not be opened, so no lines can be shown. Retry to reconnect."} onRetry={connectStream} /></div>}
@@ -334,7 +341,7 @@ export default function ConsoleLogClient() {
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-muted)]">
-          <span>
+          <span className="min-w-0">
             {visibleLogs.length} visible / {logs.length} retained
             {windowed.rows.length < visibleLogs.length ? ` · showing ${windowed.rows.length}` : ""}
             {` · Follow tail ${live && atTail && viewEnd === null ? "on" : "off"}`}

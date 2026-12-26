@@ -44,10 +44,15 @@ function UsagePageSkeleton() {
         <div className="h-8 w-40 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
         <div className="h-4 w-72 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
       </div>
-      <div className="usage-panel p-4 sm:p-5">
+      <div className="usage-filter-band">
         <div className="flex flex-wrap gap-3">
-          <div className="h-11 w-64 max-w-full rounded-[var(--radius-control)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
-          <div className="h-11 w-72 max-w-full rounded-[var(--radius-control)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
+          <div className="h-11 w-64 max-w-full rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+          <div className="h-11 w-72 max-w-full rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="h-12 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+          <div className="h-12 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+          <div className="h-12 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
         </div>
       </div>
       <div className="usage-metrics">
@@ -59,7 +64,7 @@ function UsagePageSkeleton() {
         ))}
       </div>
       <div className="usage-panel">
-        <div className="h-12 bg-[var(--surface-muted)]" />
+        <div className="h-14 bg-[var(--surface-muted)]" />
         <div className="h-72 bg-[var(--surface)]" />
       </div>
     </div>
@@ -136,6 +141,8 @@ function UsageContent() {
   };
 
   const segmentedClass = "[&>button]:duration-[var(--duration-base)] [&>button]:ease-[var(--ease-standard)] [&>button:focus-visible]:transition-none";
+  const showScope = ["overview", "keys"].includes(activeTab);
+  const periodLabel = customRange ? "Custom range" : (PERIODS.find((item) => item.value === period)?.label || period);
 
   return (
     <div className="wr-usage flex min-w-0 flex-col gap-[var(--space-6)]">
@@ -144,9 +151,13 @@ function UsageContent() {
           <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Usage</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">Recorded usage for the selected scope.</p>
         </div>
+        <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+          <span className="rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-medium text-[var(--text)]">{periodLabel}</span>
+          <span className="rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-medium text-[var(--text)]">{mode === "costs" ? "Costs" : "Tokens"}</span>
+        </p>
       </header>
 
-      <div className="usage-filter-band">
+      <section className="usage-filter-band" aria-label="Usage filters">
         <div className="flex min-w-0 flex-col gap-[var(--space-4)] lg:flex-row lg:flex-wrap lg:items-start">
           <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-label="View" aria-labelledby="usage-view-group">
             <span id="usage-view-group" className="text-micro font-semibold uppercase tracking-[var(--tracking-label)] text-[var(--text-muted)]">View</span>
@@ -162,10 +173,10 @@ function UsageContent() {
               className={`w-full max-w-full sm:w-auto ${segmentedClass}`}
             />
           </div>
-          {["overview", "keys"].includes(activeTab) && (
+          {showScope && (
             <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-label="Range" aria-labelledby="usage-scope-group">
               <span id="usage-scope-group" className="text-micro font-semibold uppercase tracking-[var(--tracking-label)] text-[var(--text-muted)]">Range</span>
-              <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-end">
                 {activeTab === "overview" && (
                   <div className="flex min-w-0 max-w-full flex-col gap-1" role="group" aria-label="Usage metric">
                     <SegmentedControl options={VALUE_MODES} value={mode} onChange={handleModeChange} size="sm" className={`w-full max-w-full sm:w-auto ${segmentedClass}`} />
@@ -179,22 +190,22 @@ function UsageContent() {
           )}
         </div>
 
-        {["overview", "keys"].includes(activeTab) && (
+        {showScope && (
           <form key={`${startDate}|${endDate}`} onSubmit={handleRangeSubmit} className="grid min-w-0 grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end lg:grid-cols-[minmax(0,22rem)_minmax(0,22rem)_auto]" aria-label="Custom usage range">
-            <div className="min-w-0">
-              <label htmlFor="usage-start" className="block text-sm font-medium text-[var(--text)]">Start</label>
-              <input id="usage-start" name="startDate" type="datetime-local" defaultValue={localDateTime(startDate)} required aria-describedby="usage-range-help" className="usage-range-input mt-1 min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm" />
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor="usage-start" className="text-sm font-medium text-[var(--text)]">Start</label>
+              <input id="usage-start" name="startDate" type="datetime-local" defaultValue={localDateTime(startDate)} required aria-describedby="usage-range-help" className="min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] [color-scheme:light] sm:text-sm dark:[color-scheme:dark]" />
             </div>
-            <div className="min-w-0">
-              <label htmlFor="usage-end" className="block text-sm font-medium text-[var(--text)]">End</label>
-              <input id="usage-end" name="endDate" type="datetime-local" defaultValue={localDateTime(endDate)} required aria-describedby="usage-range-help" className="usage-range-input mt-1 min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm" />
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor="usage-end" className="text-sm font-medium text-[var(--text)]">End</label>
+              <input id="usage-end" name="endDate" type="datetime-local" defaultValue={localDateTime(endDate)} required aria-describedby="usage-range-help" className="min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] [color-scheme:light] sm:text-sm dark:[color-scheme:dark]" />
             </div>
             <button type="submit" className="min-h-[var(--touch-min)] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] active:bg-[var(--accent-wash)] sm:w-auto">Apply range</button>
-            <p id="usage-range-help" className="w-full text-sm text-[var(--text-muted)] sm:col-span-3">Local time · up to 60 days. {customRange ? "Custom range selected; choose a preset to reset." : "Choose Start and End, then apply."}</p>
+            <p id="usage-range-help" className="w-full text-sm text-[var(--text-muted)] sm:col-span-3">Local time, up to 60 days. {customRange ? "Custom range selected; choose a preset to reset." : "Choose Start and End, then apply."}</p>
             {(formError || urlRangeError) && <p role="alert" className="w-full text-sm text-[var(--danger)] sm:col-span-3">{formError || urlRangeError} Apply a valid range or choose a preset.</p>}
           </form>
         )}
-      </div>
+      </section>
 
       {/* Overview owns the Breakdown table and trend; Details and API keys render per tab. */}
       {activeTab === "overview" && !urlRangeError && <UsageDashboard period={period} mode={mode} scopeQuery={scopeQuery} />}

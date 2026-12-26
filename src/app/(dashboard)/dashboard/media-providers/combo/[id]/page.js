@@ -358,36 +358,49 @@ export default function ComboDetailPage() {
   const backHref = getListingHref(combo.kind);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
+      <nav aria-label="Breadcrumb" className="min-w-0">
+        <Link href={backHref} aria-label={`Back to ${kindLabel}`} className="inline-flex min-h-11 min-w-11 items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]">
+          <Icon name="arrow_back" size={18} />
+          {kindLabel}
+        </Link>
+      </nav>
+
       {/* Header */}
-      <header className="media-page-head">
+      <header className="media-page-head flex flex-col gap-4 border-b border-[var(--border)] pb-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href={backHref} aria-label={`Back to ${kindLabel}`} className="media-icon-btn -ms-2 text-[var(--text-muted)]">
-            <Icon name="arrow_back" />
-          </Link>
           <div className="media-icon-tile bg-[var(--accent-wash)]">
             <Icon name="layers" className="text-[var(--accent)]" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-[var(--text-muted)]">{kindLabel} Combo</p>
+            <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">{kindLabel} combo</p>
             <h1 className="page-title text-title truncate font-semibold tracking-[-0.02em]">{combo.name}</h1>
           </div>
         </div>
-        <div className="media-page-head__actions w-full sm:w-auto">
-          <Button variant="danger" icon="delete" onClick={handleDelete} className="w-full sm:w-auto">
+        <div className="media-page-head__actions flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <span className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 py-1 text-micro font-medium ${roundRobin ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+            {roundRobin ? "Round robin" : "Ordered fallback"}
+          </span>
+          <Button variant="danger" icon="delete" onClick={handleDelete} className="ms-auto w-full sm:ms-0 sm:w-auto">
             Delete
           </Button>
         </div>
       </header>
 
-      {/* Providers */}
-      <section className="media-panel" aria-label="Combo providers">
+      {/* Providers: reuses the Combos route grammar */}
+      <section className="media-panel" aria-labelledby="media-combo-providers-title">
         <header className="media-panel__header">
           <div className="min-w-0">
-            <h2 className="media-panel__title">Providers</h2>
-            <p className="text-xs text-[var(--text-muted)]">Tried in order (top-down) or rotated when round-robin is on.</p>
+            <h2 id="media-combo-providers-title" className="media-panel__title">Providers</h2>
+            <p className="m-0 text-xs text-[var(--text-muted)]">
+              Tried in order (top-down) or rotated when round robin is on.
+            </p>
           </div>
-          <Button size="sm" icon="add" onClick={() => setShowPicker(true)}>Add Provider</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="data-text text-xs text-[var(--text-muted)]">{providers.length} {providers.length === 1 ? "route" : "routes"}</span>
+            <Button size="sm" icon="add" onClick={() => setShowPicker(true)}>Add Provider</Button>
+          </div>
         </header>
         <div className="media-panel__body">
         {providers.length === 0 ? (
@@ -396,14 +409,16 @@ export default function ComboDetailPage() {
             <Button size="sm" variant="secondary" icon="add" onClick={() => setShowPicker(true)}>Add Provider</Button>
           </div>
         ) : (
-          <ol className="flex list-none flex-col gap-2 p-0">
+          <ol className="combo-members m-0 flex list-none flex-col gap-2 p-0">
             {providers.map((entry, idx) => {
               const { providerId, model } = parseModelEntry(entry);
               const p = AI_PROVIDERS[providerId];
               const iconId = resolveComboIconId(providerId, connections);
               return (
-                <li key={`${entry}-${idx}`} className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-2.5">
-                  <span className="data-text w-6 shrink-0 text-center text-xs text-[var(--text-muted)]">{idx + 1}</span>
+                <li key={`${entry}-${idx}`} className="combo-member flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-2.5">
+                  <span className="data-text inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--accent)]" aria-hidden="true">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
                   <span className="media-icon-tile media-icon-tile--sm">
                     <ProviderIcon
                       providerId={iconId || undefined}
@@ -415,8 +430,11 @@ export default function ComboDetailPage() {
                   </span>
                   <div className="min-w-0 flex-1 basis-40">
                     <div className="truncate text-sm font-medium text-[var(--text)]">{p?.name || providerId}</div>
-                    {model && <code className="block truncate text-xs text-[var(--text-muted)]">{model}</code>}
+                    {model && <code className="data-text block truncate text-xs text-[var(--text-muted)]">{model}</code>}
                   </div>
+                  <span className="hidden rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-micro font-medium text-[var(--text-muted)] sm:inline-flex">
+                    Route
+                  </span>
                   <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto">
                     <button type="button" onClick={() => handleMove(idx, -1)} disabled={idx === 0} aria-label={`Move ${p?.name || providerId} up`} className="media-icon-btn media-icon-btn--accent" title="Move up">
                       <Icon name="arrow_upward" size={16} />
@@ -436,31 +454,53 @@ export default function ComboDetailPage() {
         </div>
       </section>
 
-      {/* Settings */}
-      <section className="media-panel" aria-label="Combo settings">
-        <header className="media-panel__header">
-          <h2 className="media-panel__title">Settings</h2>
-        </header>
-        <div className="media-panel__body">
-          <div>
-            <Input label="Combo Name" value={name} onChange={(e) => { setName(e.target.value); validateName(e.target.value); }} onBlur={handleSaveName} error={nameError} />
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Only letters, numbers, -, _ and .</p>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-[var(--text)]">Round Robin</p>
-              <p className="text-xs text-[var(--text-muted)]">Rotate providers across requests instead of strict fallback order.</p>
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {/* Settings */}
+        <section className="media-panel" aria-labelledby="media-combo-settings-title">
+          <header className="media-panel__header">
+            <h2 id="media-combo-settings-title" className="media-panel__title">Settings</h2>
+          </header>
+          <div className="media-panel__body flex flex-col gap-4">
+            <div>
+              <Input label="Combo Name" value={name} onChange={(e) => { setName(e.target.value); validateName(e.target.value); }} onBlur={handleSaveName} error={nameError} />
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Only letters, numbers, -, _ and .</p>
             </div>
-            <Toggle checked={roundRobin} onChange={handleToggleRoundRobin} ariaLabel="Round-robin media providers" />
+            <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-4">
+              <div className="min-w-0">
+                <p className="m-0 text-sm font-medium text-[var(--text)]">Round Robin</p>
+                <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">Rotate providers across requests instead of strict fallback order.</p>
+              </div>
+              <Toggle checked={roundRobin} onChange={handleToggleRoundRobin} ariaLabel="Round-robin media providers" />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        {/* Usage Logs */}
+        <section className="media-panel" aria-labelledby="media-combo-logs-title">
+          <header className="media-panel__header">
+            <h2 id="media-combo-logs-title" className="media-panel__title">Usage Logs</h2>
+            <span className="data-text ms-auto text-xs text-[var(--text-muted)]">{logs.length} lines</span>
+          </header>
+          <div className="media-panel__body">
+            {logs.length === 0 ? (
+              <p className="m-0 text-xs italic text-[var(--text-muted)]">No usage yet.</p>
+            ) : (
+              <pre tabIndex={0} role="group" aria-label="Usage logs" className="code-surface media-code max-h-[400px] overflow-auto whitespace-pre-wrap text-[var(--code-fg)]">
+                {logs.join("\n")}
+              </pre>
+            )}
+          </div>
+        </section>
+      </div>
 
       {/* Test Example */}
       {combo.kind && examplePath && (
-        <section className="media-panel" aria-label="Test example">
+        <section className="media-panel" aria-labelledby="media-combo-example-title">
           <header className="media-panel__header">
-            <h2 className="media-panel__title">Test Example</h2>
+            <div className="min-w-0">
+              <h2 id="media-combo-example-title" className="media-panel__title">Test Example</h2>
+              <p className="m-0 text-xs text-[var(--text-muted)]">Runs one request through the first usable route.</p>
+            </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
               <Button size="sm" variant="secondary" icon={copiedCurl ? "check" : "content_copy"} onClick={handleCopyCurl} disabled={keyBlocked}>
                 {copiedCurl ? "Copied" : "Copy"}
@@ -470,7 +510,7 @@ export default function ComboDetailPage() {
               </Button>
             </div>
           </header>
-          <div className="media-panel__body">
+          <div className="media-panel__body flex flex-col gap-3">
           {maskedKeys.length > 0 && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <span className="text-xs font-medium text-[var(--text-muted)] sm:w-24 sm:shrink-0">API Key</span>
@@ -560,22 +600,6 @@ export default function ComboDetailPage() {
           </div>
         </section>
       )}
-
-      {/* Usage Logs */}
-      <section className="media-panel" aria-label="Usage logs">
-        <header className="media-panel__header">
-          <h2 className="media-panel__title">Usage Logs</h2>
-        </header>
-        <div className="media-panel__body">
-          {logs.length === 0 ? (
-            <p className="m-0 text-xs italic text-[var(--text-muted)]">No usage yet.</p>
-          ) : (
-            <pre tabIndex={0} role="group" aria-label="Usage logs" className="code-surface media-code max-h-[400px] overflow-auto whitespace-pre-wrap text-[var(--code-fg)]">
-              {logs.join("\n")}
-            </pre>
-          )}
-        </div>
-      </section>
 
       {showPicker && (
         <ModelSelectModal

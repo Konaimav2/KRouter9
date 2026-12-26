@@ -21,6 +21,43 @@ function formatClock(date) {
   return new Date(date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function SeriesMarker({ cx, cy, shape, color }) {
+  if (cx === null || cx === undefined || cy === null || cy === undefined) return null;
+  if (shape === "square") {
+    return <rect x={cx - 3} y={cy - 3} width={6} height={6} fill={color} stroke="var(--surface)" strokeWidth={1} />;
+  }
+  return <circle cx={cx} cy={cy} r={3} fill={color} stroke="var(--surface)" strokeWidth={1} />;
+}
+
+SeriesMarker.propTypes = {
+  cx: PropTypes.number,
+  cy: PropTypes.number,
+  shape: PropTypes.string,
+  color: PropTypes.string,
+};
+
+function TrendTooltip({ active, payload, label, chartMode }) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0]?.payload || {};
+  const value = chartMode === "tokens" ? point.tokens : point.cost;
+  return (
+    <div className="rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text)] shadow-[var(--shadow-menu)]">
+      <p className="m-0 text-[var(--text-muted)]">{label}</p>
+      <p className="m-0 mt-1 font-mono tabular-nums text-[var(--text)]">
+        {chartMode === "tokens" ? fmtCompactTokens(value) : fmtCost(value)}
+        <span className="ms-2 text-[var(--text-muted)]">{chartMode === "tokens" ? "Tokens" : "Cost"}</span>
+      </p>
+    </div>
+  );
+}
+
+TrendTooltip.propTypes = {
+  active: PropTypes.bool,
+  payload: PropTypes.array,
+  label: PropTypes.string,
+  chartMode: PropTypes.string,
+};
+
 export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQuery }) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -63,16 +100,30 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
     ? data.some((d) => Number(d.cost) > 0)
     : data.some((d) => Number(d.tokens) > 0);
 
+  const primaryColor = chartMode === "cost" ? "var(--chart-series-secondary)" : "var(--chart-series-primary)";
+  const markerShape = chartMode === "cost" ? "square" : "circle";
+
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-3 overflow-hidden p-3 sm:p-4">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-        {loading && (loaded || data.length > 0) && <span role="status">Refreshing…</span>}
-        {!loading && lastUpdated && (
-          <span role="status" title={new Date(lastUpdated).toLocaleString()}>
-            Updated <span className="font-mono tabular-nums">{formatClock(lastUpdated)}</span>
-          </span>
-        )}
-        {!loading && !lastUpdated && loaded && <span>No refresh time recorded</span>}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-2 text-[var(--text)]">
+          <span
+            aria-hidden="true"
+            className={chartMode === "cost"
+              ? "inline-block size-2.5 bg-[var(--chart-series-secondary)]"
+              : "inline-block size-2.5 rounded-[var(--radius-pill)] bg-[var(--chart-series-primary)]"}
+          />
+          <span className="font-medium">{chartMode === "cost" ? "Cost (dashed, square markers)" : "Tokens (solid, circle markers)"}</span>
+        </span>
+        <span className="ms-auto flex flex-wrap items-center gap-3">
+          {loading && (loaded || data.length > 0) && <span role="status">Refreshing…</span>}
+          {!loading && lastUpdated && (
+            <span role="status" title={new Date(lastUpdated).toLocaleString()}>
+              Updated <span className="font-mono tabular-nums">{formatClock(lastUpdated)}</span>
+            </span>
+          )}
+          {!loading && !lastUpdated && loaded && <span>Refresh time not recorded</span>}
+        </span>
       </div>
       {error && <div role="alert" className="text-sm text-[var(--danger)]">{error} <button type="button" className="inline-flex min-h-[var(--touch-min)] items-center px-2 underline" onClick={fetchData}>Retry</button></div>}
       {loading && !loaded && !data.length && !error ? (
@@ -114,6 +165,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
             />
             <Tooltip
               isAnimationActive={false}
+              content={<TrendTooltip chartMode={chartMode} />}
               contentStyle={{
                 backgroundColor: "var(--surface-raised)",
                 border: "1px solid var(--border-strong)",
@@ -133,11 +185,12 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
                 dataKey="tokens"
                 stroke="var(--chart-series-primary)"
                 strokeWidth={2}
+                strokeDasharray="0"
                 fill="var(--chart-series-primary)"
                 fillOpacity={0.12}
-                dot={false}
+                dot={<SeriesMarker shape={markerShape} color={primaryColor} />}
+                activeDot={<SeriesMarker shape={markerShape} color={primaryColor} />}
                 isAnimationActive={false}
-                activeDot={{ r: 4, strokeWidth: 0 }}
               />
             ) : (
               <Area
@@ -145,11 +198,12 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
                 dataKey="cost"
                 stroke="var(--chart-series-secondary)"
                 strokeWidth={2}
+                strokeDasharray="6 4"
                 fill="var(--chart-series-secondary)"
                 fillOpacity={0.12}
-                dot={false}
+                dot={<SeriesMarker shape={markerShape} color={primaryColor} />}
+                activeDot={<SeriesMarker shape={markerShape} color={primaryColor} />}
                 isAnimationActive={false}
-                activeDot={{ r: 4, strokeWidth: 0 }}
               />
             )}
           </AreaChart>

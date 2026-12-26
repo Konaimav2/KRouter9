@@ -6,6 +6,9 @@ import { createPortal } from "react-dom";
 import { cn } from "@/shared/utils/cn";
 import Button from "./Button";
 
+// Overlay stack (DESIGN.md 5.4): one owning overlay root at a time, Escape
+// closes only the topmost layer, body scroll lock is reference-counted, and
+// closing restores focus to the trigger that opened the layer.
 const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 
 const overlayStack = [];
@@ -125,6 +128,9 @@ function operationFromTitle(title) {
   return "DIALOG";
 }
 
+// Centered modal (DESIGN.md section 7): max widths 480/640/800, 16px radius,
+// raised surface, modal shadow, scrim overlay, 60px header, scrollable body,
+// inline-end footer. Below 640px the panel becomes a bottom sheet.
 export default function Modal({ isOpen, onClose, title, operationLabel, children, footer, size = "md", closeOnOverlay = true, className }) {
   const panelRef = useRef(null);
   const titleId = useId();
@@ -142,9 +148,10 @@ export default function Modal({ isOpen, onClose, title, operationLabel, children
 
   if (!isOpen || !mounted) return null;
   const operation = operationLabel || operationFromTitle(title);
+  const scale = sizes[size] || sizes.md;
 
   return createPortal(
-    <div className="wr-modal-root fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4 sm:p-6" role="presentation">
+    <div className="wr-modal-root fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4 sm:p-6" data-overlay="modal" role="presentation">
       <button
         type="button"
         tabIndex={-1}
@@ -160,11 +167,11 @@ export default function Modal({ isOpen, onClose, title, operationLabel, children
         aria-labelledby={title ? titleId : undefined}
         className={cn(
           "wr-modal-panel relative flex max-h-[min(92dvh,calc(100dvh-2rem))] w-full flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text)] shadow-[var(--shadow-modal)]",
-          sizes[size] || sizes.md,
+          scale,
           className
         )}
       >
-        <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] px-5 py-3">
+        <div className="wr-modal-header flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] px-5 py-3">
           {title ? (
             <div className="flex min-w-0 items-baseline gap-3">
               <span className="ledger-number shrink-0">{operation}</span>
@@ -179,12 +186,12 @@ export default function Modal({ isOpen, onClose, title, operationLabel, children
             aria-label="Close dialog"
             className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
           >
-            <Icon name="close" className="text-[20px]" />
+            <Icon name="close" className="text-[20px]" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className="wr-modal-body min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
         {footer ? (
-          <div className="flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface-raised)] p-4 sm:flex-row sm:items-center sm:justify-end">
+          <div className="wr-modal-footer flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface-raised)] p-4 sm:flex-row sm:items-center sm:justify-end">
             {footer}
           </div>
         ) : null}
@@ -194,6 +201,9 @@ export default function Modal({ isOpen, onClose, title, operationLabel, children
   );
 }
 
+// Destructive confirmation dialog (DESIGN.md section 7): centered modal up to
+// 480px, danger icon, explicit consequence copy, Cancel as default focus and
+// safe action, destructive confirm filled with --danger-fill / --on-danger.
 export function ConfirmModal({ isOpen, onClose, onConfirm, title = "Confirm", message, confirmText = "Confirm", cancelText = "Cancel", variant = "danger", loading = false }) {
   const destructive = variant === "danger";
   return (
@@ -222,7 +232,7 @@ export function ConfirmModal({ isOpen, onClose, onConfirm, title = "Confirm", me
       <div className="flex items-start gap-3">
         {destructive ? (
           <span className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-pill)] bg-[var(--danger-wash)] text-[var(--danger)]">
-            <Icon name="warning" size={20} />
+            <Icon name="warning" size={20} aria-hidden="true" />
           </span>
         ) : null}
         <p className="min-w-0 text-sm leading-6 text-[var(--text-muted)]">{message}</p>

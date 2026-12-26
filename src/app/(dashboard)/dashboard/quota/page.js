@@ -293,7 +293,7 @@ function QuotaRow({ quota, onHideQuota }) {
         }${quota.unit ? ` ${quota.unit}` : ""}`;
 
   return (
-    <div className="quota-row flex min-w-0 flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-3 first:border-t-0 first:pt-0">
+    <div className="quota-row flex min-w-0 flex-col gap-2 border-t border-[var(--border-subtle)] py-3 first:border-t-0 first:pt-0 last:pb-0">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <span className="min-w-0 break-words text-sm font-semibold text-[var(--text)]">
           {quota.name}
@@ -350,7 +350,7 @@ function QuotaRow({ quota, onHideQuota }) {
       ) : null}
 
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
-        <span className="min-w-0 break-words tabular-nums" title={usageText}>
+        <span className="min-w-0 break-words font-mono tabular-nums" title={usageText}>
           {usageText}
         </span>
         <span className="min-w-0 break-words text-end">
@@ -439,84 +439,84 @@ function QuotaAccountCard({
 
   return (
     <article
-      className={`quota-card flex min-w-0 flex-col rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-raised)] ${
+      className={`quota-card flex min-w-0 flex-col bg-[var(--surface)] ${
         isInactive ? "opacity-80" : ""
       }`}
       aria-labelledby={`quota-account-${conn.id}`}
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] p-4">
-        <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-compact)] border border-[var(--border-subtle)] bg-[var(--surface)]">
-            <ProviderIcon
-              src={`/providers/${conn.provider}.png`}
-              alt={conn.provider}
-              size={28}
-              className="object-contain"
-              fallbackText={conn.provider?.slice(0, 2).toUpperCase() || "PR"}
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h3
-              id={`quota-account-${conn.id}`}
-              className="m-0 break-words text-sm font-semibold text-[var(--text)] [overflow-wrap:anywhere]"
-              title={displayAccountText(label) || "Not recorded"}
-            >
-              {displayAccountText(label) || "Not recorded"}
-            </h3>
-            {secondary ? (
-              <p
-                className="m-0 mt-0.5 break-words text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]"
-                title={displayAccountText(secondary)}
+      <header className="flex min-w-0 flex-col gap-3 p-4">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-compact)] border border-[var(--border-subtle)] bg-[var(--surface)]">
+              <ProviderIcon
+                src={`/providers/${conn.provider}.png`}
+                alt={conn.provider}
+                size={28}
+                className="object-contain"
+                fallbackText={conn.provider?.slice(0, 2).toUpperCase() || "PR"}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3
+                id={`quota-account-${conn.id}`}
+                className="m-0 break-words text-sm font-semibold text-[var(--text)] [overflow-wrap:anywhere]"
+                title={displayAccountText(label) || "Not recorded"}
               >
-                {displayAccountText(secondary)}
-              </p>
-            ) : null}
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <Badge variant={status.variant} size="sm" dot>
-                {status.label}
-              </Badge>
-              {errorClass ? (
-                <Badge
-                  variant={ERROR_CLASS_TONES[errorClass] || "default"}
-                  size="sm"
-                  title={`${errorClassLabel(errorClass)}: ${conn.lastError || ""}`}
+                {displayAccountText(label) || "Not recorded"}
+              </h3>
+              {secondary ? (
+                <p
+                  className="m-0 mt-0.5 break-words text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]"
+                  title={displayAccountText(secondary)}
                 >
-                  {errorClassLabel(errorClass)}
-                </Badge>
+                  {displayAccountText(secondary)}
+                </p>
               ) : null}
-              {conn.provider === "kiro" ? (
-                <>
-                  <Badge variant="default" size="sm">
-                    {kiroMethodLabel(conn)}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Badge variant={status.variant} size="sm" dot>
+                  {status.label}
+                </Badge>
+                {errorClass ? (
+                  <Badge
+                    variant={ERROR_CLASS_TONES[errorClass] || "default"}
+                    size="sm"
+                    title={`${errorClassLabel(errorClass)}: ${conn.lastError || ""}`}
+                  >
+                    {errorClassLabel(errorClass)}
                   </Badge>
-                  {kiroRegion(conn) ? (
-                    <Badge variant="info" size="sm">
-                      {kiroRegion(conn)}
+                ) : null}
+                {conn.provider === "kiro" ? (
+                  <>
+                    <Badge variant="default" size="sm">
+                      {kiroMethodLabel(conn)}
                     </Badge>
-                  ) : null}
-                  {profileArn ? (
-                    <button
-                      type="button"
-                      onClick={() => copy(profileArn, conn.id)}
-                      title={profileArn}
-                      className="inline-flex min-h-11 max-w-full items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-2 text-micro text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)]"
-                    >
-                      <Icon name={copied === conn.id ? "check" : "content_copy"} size={12} />
-                      <code className="min-w-0 truncate font-mono">{profileArn}</code>
-                    </button>
-                  ) : null}
-                </>
+                    {kiroRegion(conn) ? (
+                      <Badge variant="info" size="sm">
+                        {kiroRegion(conn)}
+                      </Badge>
+                    ) : null}
+                    {profileArn ? (
+                      <button
+                        type="button"
+                        onClick={() => copy(profileArn, conn.id)}
+                        title={profileArn}
+                        className="inline-flex min-h-11 max-w-full items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-2 text-micro text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)]"
+                      >
+                        <Icon name={copied === conn.id ? "check" : "content_copy"} size={12} />
+                        <code className="min-w-0 truncate font-mono">{profileArn}</code>
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+              {conn.lastError ? (
+                <p className="m-0 mt-2 break-words text-xs text-[var(--danger)] [overflow-wrap:anywhere]">
+                  {conn.lastError}
+                </p>
               ) : null}
             </div>
-            {conn.lastError ? (
-              <p className="m-0 mt-2 break-words text-xs text-[var(--danger)] [overflow-wrap:anywhere]">
-                {conn.lastError}
-              </p>
-            ) : null}
           </div>
-        </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           <button
             type="button"
             aria-label={isCollapsed ? "Expand quota details" : "Collapse quota details"}
@@ -527,6 +527,9 @@ function QuotaAccountCard({
           >
             <Icon name={isCollapsed ? "expand_more" : "expand_less"} size={18} />
           </button>
+        </div>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-1 border-t border-[var(--border-subtle)] pt-3">
           {isCodex ? (
             <>
               <Tooltip
@@ -620,7 +623,7 @@ function QuotaAccountCard({
               <Icon name="delete" size={18} />
             </button>
           </Tooltip>
-          <div className="inline-flex min-h-11 items-center">
+          <div className="ms-auto inline-flex min-h-11 items-center">
             <Toggle
               size="sm"
               ariaLabel={`${conn.isActive ?? true ? "Disable" : "Enable"} ${
@@ -633,9 +636,9 @@ function QuotaAccountCard({
             />
           </div>
         </div>
-      </div>
+      </header>
 
-      <div id={`quota-body-${conn.id}`} hidden={isCollapsed} className="flex flex-col gap-3 p-4">
+      <div id={`quota-body-${conn.id}`} hidden={isCollapsed} className="flex min-w-0 flex-col gap-3 border-t border-[var(--border-subtle)] p-4">
         {isLoading ? (
           <div
             className="flex min-h-11 items-center gap-2 text-xs text-[var(--text-muted)]"
@@ -687,7 +690,7 @@ function QuotaAccountCard({
                 {row.name}: No quota reported by this provider
               </p>
             ))}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-0">
               {reportedQuotas.map((row, index) => (
                 <QuotaRow
                   key={`${getQuotaVisibilityKey(row) || row.name}-${index}`}
@@ -1467,12 +1470,12 @@ export default function QuotaPage() {
   }
 
   return (
-    <div className="w-full space-y-5">
+    <div className="flex w-full min-w-0 flex-col gap-5">
       {header}
 
       {!hasEligibleConnections ? (
         <section
-          className="rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-12 text-center"
+          className="rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-12 text-center shadow-[var(--shadow-panel)]"
           aria-labelledby="quota-empty-title"
         >
           <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
@@ -1497,196 +1500,15 @@ export default function QuotaPage() {
       ) : (
         <>
           <section
-            className="flex flex-col gap-3 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] p-4"
+            className="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
             aria-label="Quota filters and actions"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={providerFilter}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  if (shouldResetPage(providerFilter, nextValue)) setPage(1);
-                  setProviderFilter(nextValue);
-                }}
-                className={`${selectClass} w-full sm:w-auto sm:max-w-64`}
-                aria-label="Filter quota providers"
-                title="Filter quota providers"
-              >
-                <option value="all">All providers</option>
-                {providerOptions.map((provider) => (
-                  <option key={provider} value={provider}>
-                    {providerDisplayName(provider)}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={accountFilter}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  if (shouldResetPage(accountFilter, nextValue)) setPage(1);
-                  setAccountFilter(nextValue);
-                }}
-                className={`${selectClass} w-full sm:w-auto`}
-                aria-label="Filter accounts by status"
-              >
-                {ACCOUNT_FILTER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-
-              {providerFilter === "codex" ? (
-                <select
-                  value={quotaSortMode}
-                  onChange={(event) => setQuotaSortMode(event.target.value)}
-                  className={`${selectClass} w-full sm:w-auto`}
-                  aria-label="Sort Codex quotas by remaining"
-                >
-                  {QUOTA_SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => setShowEmails((v) => !v)}
-                title={showEmails ? "Hide account emails" : "Show account emails"}
-                aria-label={showEmails ? "Hide account emails" : "Show account emails"}
-                aria-pressed={showEmails}
-                className={iconButtonClass}
-              >
-                <Icon name={showEmails ? "visibility" : "visibility_off"} size={18} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPage(1);
-                  setExpiringFirst((previous) => !previous);
-                }}
-                aria-pressed={expiringFirst}
-                aria-label={
-                  expiringFirst
-                    ? "Expiring first: switch to A-Z account order"
-                    : "A-Z: switch to expiring account order"
-                }
-                title={
-                  expiringFirst
-                    ? "Switch to A-Z account order"
-                    : "Switch to expiring account order"
-                }
-                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${
-                  expiringFirst
-                    ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
-                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
-                }`}
-              >
-                <Icon name="hourglass_top" size={14} />
-                <span>{expiringFirst ? "Expiring first" : "A-Z"}</span>
-              </button>
-            </div>
-
-            <div
-              className="flex flex-wrap items-center gap-2"
-              role="group"
-              aria-label="Filter accounts by error class"
-            >
-              <span className="text-xs font-medium text-[var(--text-muted)]">Error class</span>
-              <button
-                type="button"
-                aria-pressed={errorClassFilter === "all"}
-                onClick={() => setErrorClassFilter("all")}
-                className={chipClass(errorClassFilter === "all")}
-              >
-                All
-                <span className="font-mono tabular-nums">{connections.length}</span>
-              </button>
-              {visibleErrorClassChips.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  aria-pressed={errorClassFilter === chip.id}
-                  onClick={() => setErrorClassFilter(chip.id)}
-                  className={chipClass(errorClassFilter === chip.id)}
-                >
-                  {chip.label}
-                  <span className="font-mono tabular-nums">{chip.count}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                icon="block"
-                onClick={handleDisableDepleted}
-                disabled={bulkToggling}
-                title="Disable connections with depleted quota on the current page"
-              >
-                Turn off Empty
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                icon="check_circle"
-                onClick={handleEnableAvailable}
-                disabled={bulkToggling}
-                title="Enable connections that still have quota on the current page"
-              >
-                Turn on Available
-              </Button>
-              <button
-                type="button"
-                onClick={() => setAutoRefresh((prev) => !prev)}
-                aria-pressed={autoRefresh}
-                className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${
-                  autoRefresh
-                    ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
-                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
-                }`}
-                title={autoRefresh ? "Disable auto-refresh" : "Enable auto-refresh"}
-              >
-                <Icon name={autoRefresh ? "toggle_on" : "toggle_off"} size={16} />
-                <span>Auto-refresh</span>
-                {autoRefresh ? (
-                  <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">
-                    ({countdown}s)
-                  </span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                onClick={() => refreshAll(true)}
-                disabled={refreshingAll}
-                className={iconButtonClass}
-                title="Refresh all"
-                aria-label="Refresh all quota accounts"
-              >
-                <Icon
-                  name="refresh"
-                  size={16}
-                  className={refreshingAll ? "motion-safe:animate-spin" : ""}
-                />
-              </button>
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearAllFilters}
-                >
-                  Clear filters
-                </Button>
-              ) : null}
-              <span className="ms-auto text-micro text-[var(--text-muted)]">
+            <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-[var(--text)]">Filters and actions</h2>
+                <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">{connectionsPageSummary}</p>
+              </div>
+              <span className="text-micro text-[var(--text-muted)]">
                 {lastUpdated
                   ? `Last refresh ${lastUpdated.toLocaleTimeString(undefined, {
                       hour: "numeric",
@@ -1695,6 +1517,196 @@ export default function QuotaPage() {
                     })}`
                   : "Not refreshed yet"}
               </span>
+            </header>
+
+            <div className="flex flex-col gap-3 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={providerFilter}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    if (shouldResetPage(providerFilter, nextValue)) setPage(1);
+                    setProviderFilter(nextValue);
+                  }}
+                  className={`${selectClass} w-full sm:w-auto sm:max-w-64`}
+                  aria-label="Filter quota providers"
+                  title="Filter quota providers"
+                >
+                  <option value="all">All providers</option>
+                  {providerOptions.map((provider) => (
+                    <option key={provider} value={provider}>
+                      {providerDisplayName(provider)}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={accountFilter}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    if (shouldResetPage(accountFilter, nextValue)) setPage(1);
+                    setAccountFilter(nextValue);
+                  }}
+                  className={`${selectClass} w-full sm:w-auto`}
+                  aria-label="Filter accounts by status"
+                >
+                  {ACCOUNT_FILTER_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+
+                {providerFilter === "codex" ? (
+                  <select
+                    value={quotaSortMode}
+                    onChange={(event) => setQuotaSortMode(event.target.value)}
+                    className={`${selectClass} w-full sm:w-auto`}
+                    aria-label="Sort Codex quotas by remaining"
+                  >
+                    {QUOTA_SORT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => setShowEmails((v) => !v)}
+                  title={showEmails ? "Hide account emails" : "Show account emails"}
+                  aria-label={showEmails ? "Hide account emails" : "Show account emails"}
+                  aria-pressed={showEmails}
+                  className={iconButtonClass}
+                >
+                  <Icon name={showEmails ? "visibility" : "visibility_off"} size={18} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPage(1);
+                    setExpiringFirst((previous) => !previous);
+                  }}
+                  aria-pressed={expiringFirst}
+                  aria-label={
+                    expiringFirst
+                      ? "Expiring first: switch to A-Z account order"
+                      : "A-Z: switch to expiring account order"
+                  }
+                  title={
+                    expiringFirst
+                      ? "Switch to A-Z account order"
+                      : "Switch to expiring account order"
+                  }
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${
+                    expiringFirst
+                      ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
+                      : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                  }`}
+                >
+                  <Icon name="hourglass_top" size={14} />
+                  <span>{expiringFirst ? "Expiring first" : "A-Z"}</span>
+                </button>
+              </div>
+
+              <div
+                className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3"
+                role="group"
+                aria-label="Filter accounts by error class"
+              >
+                <span className="text-xs font-medium text-[var(--text-muted)]">Error class</span>
+                <button
+                  type="button"
+                  aria-pressed={errorClassFilter === "all"}
+                  onClick={() => setErrorClassFilter("all")}
+                  className={chipClass(errorClassFilter === "all")}
+                >
+                  All
+                  <span className="font-mono tabular-nums">{connections.length}</span>
+                </button>
+                {visibleErrorClassChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    aria-pressed={errorClassFilter === chip.id}
+                    onClick={() => setErrorClassFilter(chip.id)}
+                    className={chipClass(errorClassFilter === chip.id)}
+                  >
+                    {chip.label}
+                    <span className="font-mono tabular-nums">{chip.count}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon="block"
+                  onClick={handleDisableDepleted}
+                  disabled={bulkToggling}
+                  title="Disable connections with depleted quota on the current page"
+                >
+                  Turn off Empty
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon="check_circle"
+                  onClick={handleEnableAvailable}
+                  disabled={bulkToggling}
+                  title="Enable connections that still have quota on the current page"
+                >
+                  Turn on Available
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setAutoRefresh((prev) => !prev)}
+                  aria-pressed={autoRefresh}
+                  className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${
+                    autoRefresh
+                      ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
+                      : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                  }`}
+                  title={autoRefresh ? "Disable auto-refresh" : "Enable auto-refresh"}
+                >
+                  <Icon name={autoRefresh ? "toggle_on" : "toggle_off"} size={16} />
+                  <span>Auto-refresh</span>
+                  {autoRefresh ? (
+                    <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">
+                      ({countdown}s)
+                    </span>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => refreshAll(true)}
+                  disabled={refreshingAll}
+                  className={iconButtonClass}
+                  title="Refresh all"
+                  aria-label="Refresh all quota accounts"
+                >
+                  <Icon
+                    name="refresh"
+                    size={16}
+                    className={refreshingAll ? "motion-safe:animate-spin" : ""}
+                  />
+                </button>
+                {hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearAllFilters}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </section>
 
@@ -1709,7 +1721,7 @@ export default function QuotaPage() {
 
           {!hasVisibleConnections ? (
             <section
-              className="rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-12 text-center"
+              className="rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-12 text-center shadow-[var(--shadow-panel)]"
               aria-labelledby="quota-filtered-empty-title"
             >
               <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
@@ -1764,7 +1776,7 @@ export default function QuotaPage() {
               )}
             </section>
           ) : (
-            <div className="flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4">
               {providerGroups.map((group) => {
                 const errorCount = group.connections.filter(
                   (conn) => connectionErrorClass(conn),
@@ -1807,7 +1819,7 @@ export default function QuotaPage() {
                       </div>
                     </header>
 
-                    <div className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid gap-px bg-[var(--border-subtle)] md:grid-cols-2 xl:grid-cols-3">
                       {group.connections.map((conn) => {
                         const quota = quotaData[conn.id];
                         const isLoading = Boolean(loading[conn.id]);
@@ -1884,7 +1896,7 @@ export default function QuotaPage() {
 
           {hasServerVisibleConnections ? (
             <section
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-panel)]"
               aria-label="Quota accounts pagination"
             >
               <span className="text-xs text-[var(--text-muted)]">

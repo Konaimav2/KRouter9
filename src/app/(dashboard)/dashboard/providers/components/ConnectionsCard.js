@@ -419,13 +419,23 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
     } catch (e) { console.log("update connection error:", e); }
   };
 
-  if (loading) return <Card className="p-4"><div role="status" aria-busy="true"><span className="sr-only">Loading connections</span><div aria-hidden="true" className="h-20 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" /></div></Card>;
+  if (loading) return (
+    <section className="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)] p-4">
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Loading connections</span>
+        <div aria-hidden="true" className="h-20 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+      </div>
+    </section>
+  );
 
   return (
     <>
-      <Card className="p-4">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-lg font-semibold text-[var(--text)]">Connections</h2>
+      <section className="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-col gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-[var(--text)]">Connections</h2>
+            <p className="text-xs text-[var(--text-muted)]">{connections.length} saved connection{connections.length === 1 ? "" : "s"} in priority order.</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-[var(--text-muted)]">Round Robin</span>
             <Toggle
@@ -452,45 +462,50 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
               </div>
             )}
           </div>
+        </header>
+
+        <div className="px-4 py-3">
+          {saveError && (
+            <div role="alert" className="mb-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-3 py-2 text-xs text-[var(--danger)]">
+              {saveError}
+            </div>
+          )}
+
+          {connections.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--text)]">No connections yet</p>
+                <p className="text-xs text-[var(--text-muted)]">Add a key or authorize an account to start routing through this provider.</p>
+              </div>
+              <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add Connection</Button>
+            </div>
+          ) : (
+            <>
+              <div className="flex max-h-[500px] flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto pe-1">
+                {connections.map((conn, idx) => (
+                  <ConnectionRow
+                    key={conn.id}
+                    connection={conn}
+                    proxyPools={proxyPools}
+                    isOAuth={isOAuth}
+                    isFirst={idx === 0}
+                    isLast={idx === connections.length - 1}
+                    onMoveUp={() => handleSwapPriority(idx, idx - 1)}
+                    onMoveDown={() => handleSwapPriority(idx, idx + 1)}
+                    onToggleActive={(isActive) => handleToggleActive(conn.id, isActive)}
+                    onUpdateProxy={(poolId) => handleUpdateProxy(conn.id, poolId)}
+                    onEdit={() => { setSelectedConnection(conn); setShowEditModal(true); }}
+                    onDelete={() => handleDelete(conn.id)}
+                  />
+                ))}
+              </div>
+              <div className="mt-4 flex justify-stretch border-t border-[var(--border-subtle)] pt-3 sm:justify-start">
+                <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add</Button>
+              </div>
+            </>
+          )}
         </div>
-
-        {saveError && (
-          <div role="alert" className="mb-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-3 py-2 text-xs text-[var(--danger)]">
-            {saveError}
-          </div>
-        )}
-
-        {connections.length === 0 ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[var(--text-muted)]">No connections yet</p>
-            <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add Connection</Button>
-          </div>
-        ) : (
-          <>
-            <div className="flex max-h-[500px] flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto pe-1">
-              {connections.map((conn, idx) => (
-                <ConnectionRow
-                  key={conn.id}
-                  connection={conn}
-                  proxyPools={proxyPools}
-                  isOAuth={isOAuth}
-                  isFirst={idx === 0}
-                  isLast={idx === connections.length - 1}
-                  onMoveUp={() => handleSwapPriority(idx, idx - 1)}
-                  onMoveDown={() => handleSwapPriority(idx, idx + 1)}
-                  onToggleActive={(isActive) => handleToggleActive(conn.id, isActive)}
-                  onUpdateProxy={(poolId) => handleUpdateProxy(conn.id, poolId)}
-                  onEdit={() => { setSelectedConnection(conn); setShowEditModal(true); }}
-                  onDelete={() => handleDelete(conn.id)}
-                />
-              ))}
-            </div>
-            <div className="mt-4 flex justify-stretch sm:justify-start">
-              <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add</Button>
-            </div>
-          </>
-        )}
-      </Card>
+      </section>
 
       <AddApiKeyModal
         isOpen={showAddModal}

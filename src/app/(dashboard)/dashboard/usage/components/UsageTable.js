@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 
 const fmt = (n) => new Intl.NumberFormat().format(n || 0);
 const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
+const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "group";
 
 function fmtTime(iso) {
   if (!iso) return "Not recorded";
@@ -168,6 +169,7 @@ export default function UsageTable({
       ) : null}
       <div className="usage-table-scroll w-full max-w-full overflow-x-auto overscroll-x-contain" tabIndex={0} role="region" aria-label="Usage breakdown table">
         <table className="usage-table usage-data-table w-full text-start">
+          <caption className="sr-only">Usage breakdown by group</caption>
           <thead className="text-[var(--text-muted)]">
             <tr>
               {columns.map((col) => (
@@ -179,33 +181,42 @@ export default function UsageTable({
             </tr>
           </thead>
           <tbody>
-            {groupedData.map((group) => (
-              <Fragment key={group.groupKey}>
-                {/* Group summary row */}
-                <tr className="group-summary border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]">
-                  <td className="px-3 py-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <button type="button" aria-expanded={expanded.has(group.groupKey)} aria-label={`${expanded.has(group.groupKey) ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--touch-min)] items-center gap-2 text-start">
-                        <ChevronRight aria-hidden="true" size={18} className={`shrink-0 text-[var(--text-muted)] transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`} />
-                        <span className={`truncate font-medium ${group.summary.pending > 0 ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{group.groupKey}</span>
-                      </button>
-                    </div>
-                  </td>
-                  {renderSummaryCells(group)}
-                  <ValueCells item={group.summary} viewMode={viewMode} isSummary />
-                </tr>
-                {/* Detail rows */}
-                {expanded.has(group.groupKey) && group.items.map((item) => (
-                  <tr
-                    key={`detail-${item.key}`}
-                    className="group-detail border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]"
-                  >
-                    {renderDetailCells(item)}
-                    <ValueCells item={item} viewMode={viewMode} />
+            {groupedData.map((group) => {
+              // Accessible disclosure: aria-expanded/aria-controls live on the
+              // button inside the cell, never on the <tr> itself. A table row
+              // has an implicit "row" role axe rejects aria-expanded on, so
+              // the toggle state is owned entirely by the interactive control.
+              const groupPanelId = `usage-group-${tableType}-${slugify(group.groupKey)}`;
+              const isExpanded = expanded.has(group.groupKey);
+              return (
+                <Fragment key={group.groupKey}>
+                  {/* Group summary row */}
+                  <tr className="group-summary border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]">
+                    <td className="px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <button type="button" aria-expanded={isExpanded} aria-controls={isExpanded ? groupPanelId : undefined} aria-label={`${isExpanded ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--touch-min)] items-center gap-2 text-start">
+                          <ChevronRight aria-hidden="true" size={18} className={`shrink-0 text-[var(--text-muted)] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                          <span className={`truncate font-medium ${group.summary.pending > 0 ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{group.groupKey}</span>
+                        </button>
+                      </div>
+                    </td>
+                    {renderSummaryCells(group)}
+                    <ValueCells item={group.summary} viewMode={viewMode} isSummary />
                   </tr>
-                ))}
-              </Fragment>
-            ))}
+                  {/* Detail rows */}
+                  {isExpanded && group.items.map((item, index) => (
+                    <tr
+                      key={`detail-${item.key}`}
+                      id={index === 0 ? groupPanelId : undefined}
+                      className="group-detail border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] hover:bg-[var(--surface-hover)]"
+                    >
+                      {renderDetailCells(item)}
+                      <ValueCells item={item} viewMode={viewMode} />
+                    </tr>
+                  ))}
+                </Fragment>
+              );
+            })}
             {groupedData.length === 0 && (
               <tr>
                 <td colSpan={totalColSpan} className="px-3 py-8 text-center text-[var(--text-muted)]">

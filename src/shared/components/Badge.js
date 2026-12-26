@@ -3,6 +3,9 @@
 import Icon from "@/shared/components/Icon";
 import { cn } from "@/shared/utils/cn";
 
+// Warm Relay status pill (DESIGN.md section 7): dot or icon plus sentence-case
+// label, opaque pill background so a hovered or selected row can never stack a
+// translucent layer under it, pill radius, compact 8px count badge in mono.
 const variants = {
   default: "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]",
   primary: "border-transparent bg-[var(--accent-pill-bg)] text-[var(--accent)]",
@@ -47,13 +50,15 @@ export default function Badge({
   ...props
 }) {
   const tone = variants[variant] ? variant : "default";
+  const scale = sizes[size] ? size : "md";
   const hasCount = count !== undefined && count !== null && count !== "";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border font-semibold leading-none",
+        "wr-badge inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border font-semibold leading-none",
+        `wr-badge--${tone}`,
         variants[tone],
-        sizes[size] || sizes.md,
+        sizes[scale],
         className
       )}
       {...props}
@@ -64,7 +69,7 @@ export default function Badge({
           className={cn("size-1.5 shrink-0 rounded-full", dots[tone])}
         />
       )}
-      {icon && <Icon name={icon} className="shrink-0 text-[14px]" />}
+      {icon && <Icon name={icon} className="shrink-0 text-[14px]" aria-hidden="true" />}
       {children}
       {hasCount ? (
         <span

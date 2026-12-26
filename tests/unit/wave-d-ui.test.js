@@ -489,7 +489,7 @@ describe("Wave D playground six gaps", () => {
     byLabel(tree, "Collapse composer").props.onClick();
     expect(find(h.render(), (node) => node.type === "textarea").props.value).toBe("first\nsecond\nthird");
   });
-  it("explains no sessions in desktop rail and mobile history", () => {
+  it("explains no sessions in the config pane and the session history sheet", () => {
     const h = playground();
     let tree = h.render();
     expect(text(tree)).toContain("No sessions yet");

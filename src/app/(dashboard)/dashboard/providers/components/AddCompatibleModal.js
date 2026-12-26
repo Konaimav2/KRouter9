@@ -156,90 +156,103 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
 
   return (
     <Modal isOpen={isOpen} title={config.title} onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <Input
-          label="Name"
-          value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-          placeholder={config.namePlaceholder}
-          hint="Required. A friendly label for this node."
-        />
-        <Input
-          label="Prefix"
-          value={formData.prefix}
-          onChange={(e) => setFormData({ ...formData, prefix: e.target.value })}
-          placeholder={config.prefixPlaceholder}
-          hint="Required. Used as the provider prefix for model IDs."
-        />
-        {config.hasApiType && (
-          <Select
-            label="API Type"
-            options={API_TYPE_OPTIONS}
-            value={formData.apiType}
-            onChange={(e) => setFormData({ ...formData, apiType: e.target.value })}
-          />
-        )}
-        <Input
-          label="Base URL"
-          value={formData.baseUrl}
-          onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
-          placeholder={config.defaultBaseUrl}
-          hint={config.baseUrlHint}
-        />
-        <Select
-          label="User-Agent"
-          options={NODE_UA_PRESET_OPTIONS}
-          value={uaPreset}
-          onChange={(e) => setUaPreset(e.target.value)}
-          hint="Sent with every upstream request from this node. Default = no override."
-        />
-        {uaPreset === "custom" && (
+      <div className="flex flex-col gap-5">
+        <section className="flex flex-col gap-4" aria-label="Endpoint details">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Endpoint</h3>
           <Input
-            label="Custom User-Agent"
-            value={uaCustom}
-            onChange={(e) => setUaCustom(e.target.value)}
-            placeholder="myapp/1.0"
+            label="Name"
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            placeholder={config.namePlaceholder}
+            hint="Required. A friendly label for this node."
           />
-        )}
-        <AdvancedNodeFields
-          timeoutMs={uaTimeout}
-          onTimeoutMs={setUaTimeout}
-          headersText={uaHeadersText}
-          onHeadersText={setUaHeadersText}
-        />
-        <Input
-          label="API Key (for Check)"
-          type="password"
-          value={checkKey}
-          onChange={(e) => setCheckKey(e.target.value)}
-        />
-        <Input
-          label="Model ID (optional)"
-          value={checkModelId}
-          onChange={(e) => setCheckModelId(e.target.value)}
-          placeholder={config.modelIdPlaceholder}
-          hint="If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
-        />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Button
-            onClick={handleValidate}
-            disabled={!checkKey || validating || !formData.baseUrl.trim()}
-            variant="secondary"
-            className="w-full sm:w-auto"
-          >
-            {validating ? "Checking..." : "Check"}
-          </Button>
-          {renderValidationResult()}
-        </div>
+          <Input
+            label="Prefix"
+            value={formData.prefix}
+            onChange={(e) => setFormData({ ...formData, prefix: e.target.value })}
+            placeholder={config.prefixPlaceholder}
+            hint="Required. Used as the provider prefix for model IDs."
+          />
+          {config.hasApiType && (
+            <Select
+              label="API Type"
+              options={API_TYPE_OPTIONS}
+              value={formData.apiType}
+              onChange={(e) => setFormData({ ...formData, apiType: e.target.value })}
+            />
+          )}
+          <Input
+            label="Base URL"
+            value={formData.baseUrl}
+            onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
+            placeholder={config.defaultBaseUrl}
+            hint={config.baseUrlHint}
+          />
+        </section>
+        <section className="flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-4" aria-label="Request identity">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Request identity</h3>
+          <Select
+            label="User-Agent"
+            options={NODE_UA_PRESET_OPTIONS}
+            value={uaPreset}
+            onChange={(e) => setUaPreset(e.target.value)}
+            hint="Sent with every upstream request from this node. Default = no override."
+          />
+          {uaPreset === "custom" && (
+            <Input
+              label="Custom User-Agent"
+              value={uaCustom}
+              onChange={(e) => setUaCustom(e.target.value)}
+              placeholder="myapp/1.0"
+            />
+          )}
+          <AdvancedNodeFields
+            timeoutMs={uaTimeout}
+            onTimeoutMs={setUaTimeout}
+            headersText={uaHeadersText}
+            onHeadersText={setUaHeadersText}
+          />
+        </section>
+        <section className="flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-4" aria-label="Connection check">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Connection check</h3>
+          <Input
+            label="API Key (for Check)"
+            type="password"
+            value={checkKey}
+            onChange={(e) => setCheckKey(e.target.value)}
+          />
+          <Input
+            label="Model ID (optional)"
+            value={checkModelId}
+            onChange={(e) => setCheckModelId(e.target.value)}
+            placeholder={config.modelIdPlaceholder}
+            hint="If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
+          />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button
+              onClick={handleValidate}
+              disabled={!checkKey || validating || !formData.baseUrl.trim()}
+              variant="secondary"
+              className="w-full sm:w-auto"
+            >
+              {validating ? "Checking..." : "Check"}
+            </Button>
+            {renderValidationResult()}
+          </div>
+        </section>
         {submitError ? (
           <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-pill-bg)] px-3 py-2 text-sm text-[var(--danger)]">
             {submitError}
           </p>
         ) : null}
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:justify-end">
+          <Button onClick={onClose} variant="ghost" fullWidth className="sm:w-auto">
+            Cancel
+          </Button>
           <Button
             onClick={handleSubmit}
             fullWidth
+            className="sm:w-auto"
             disabled={
               !formData.name.trim() ||
               !formData.prefix.trim() ||
@@ -248,9 +261,6 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
             }
           >
             {submitting ? "Creating..." : "Create"}
-          </Button>
-          <Button onClick={onClose} variant="ghost" fullWidth>
-            Cancel
           </Button>
         </div>
       </div>

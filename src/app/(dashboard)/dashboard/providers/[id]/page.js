@@ -1440,9 +1440,13 @@ export default function ProviderDetailPage() {
 
   if (loading) {
     return (
-      <div className="provider-detail-page" aria-busy="true">
+      <div className="provider-detail-page flex min-w-0 flex-col gap-4 px-1 sm:px-0" role="status" aria-busy="true">
+        <span className="sr-only">Loading provider details</span>
         <CardSkeleton />
-        <CardSkeleton />
+        <div className="grid gap-4 md:grid-cols-2">
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
       </div>
     );
 }
@@ -1487,70 +1491,91 @@ export default function ProviderDetailPage() {
     return getProviderIconSrc(providerInfo.id);
   };
 
+  const activeConnectionCount = connections.filter((connection) => connection.isActive !== false).length;
+  const errorConnectionCount = connections.filter((connection) => ["error", "expired", "unavailable"].includes(connection.testStatus)).length;
+
   return (
     <div className="provider-detail-page px-1 sm:px-0">
       {/* Header */}
-      <header className="min-w-0">
-        <Link
-          href="/dashboard/providers"
-          className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--accent)]"
-        >
-          <Icon name="arrow_back" size={18} />
-          Back to Providers
-        </Link>
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-          <div className="provider-icon-tile">
-            {headerImgError || !getHeaderIconPath() ? (
-              <span className="text-sm font-bold">
-                {providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
-              </span>
-            ) : (
-              <Image
-                src={getHeaderIconPath()}
-                alt={providerInfo.name}
-                width={48}
-                height={48}
-                className="max-h-12 max-w-12 rounded-[var(--radius-compact)] object-contain"
-                sizes="48px"
-                onError={() => {
-                  markProviderIconMissing(providerInfo.id);
-                  setHeaderImgError(true);
-                }}
-              loading="lazy"
-              decoding="async"
-              />
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="page-title text-title font-semibold tracking-[-0.02em]">{providerInfo.name}</h1>
-              {(providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website) && (
-                <a
-                  href={providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center gap-1 text-xs text-[var(--accent)] hover:underline"
-                >
-                  <Icon name="open_in_new" size={14} />
-                  {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
-                </a>
-              )}
-              {providerId === "cursor" && (
-                <a
-                  href="https://status.cursor.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center gap-1 text-xs text-[var(--accent)] hover:underline"
-                  title="Check whether Cursor's API is having an outage"
-                >
-                  <Icon name="monitor_heart" size={14} />
-                  Service status
-                </a>
-              )}
+      <header className="min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <div className="flex flex-col gap-4 p-4 sm:p-5">
+          <Link
+            href="/dashboard/providers"
+            className="inline-flex min-h-11 items-center gap-1 self-start text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--accent)]"
+          >
+            <Icon name="arrow_back" size={18} />
+            Back to Providers
+          </Link>
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+              <div className="provider-icon-tile">
+                {headerImgError || !getHeaderIconPath() ? (
+                  <span className="text-sm font-bold">
+                    {providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
+                  </span>
+                ) : (
+                  <Image
+                    src={getHeaderIconPath()}
+                    alt={providerInfo.name}
+                    width={48}
+                    height={48}
+                    className="max-h-12 max-w-12 rounded-[var(--radius-compact)] object-contain"
+                    sizes="48px"
+                    onError={() => {
+                      markProviderIconMissing(providerInfo.id);
+                      setHeaderImgError(true);
+                    }}
+                  loading="lazy"
+                  decoding="async"
+                  />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="page-title text-title font-semibold tracking-[-0.02em]">{providerInfo.name}</h1>
+                  {(providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website) && (
+                    <a
+                      href={providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1 text-xs text-[var(--accent)] hover:underline"
+                    >
+                      <Icon name="open_in_new" size={14} />
+                      {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
+                    </a>
+                  )}
+                  {providerId === "cursor" && (
+                    <a
+                      href="https://status.cursor.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1 text-xs text-[var(--accent)] hover:underline"
+                      title="Check whether Cursor's API is having an outage"
+                    >
+                      <Icon name="monitor_heart" size={14} />
+                      Service status
+                    </a>
+                  )}
+                </div>
+                <p className="text-sm text-[var(--text-muted)]">
+                  {connections.length} connection{connections.length === 1 ? "" : "s"}
+                </p>
+              </div>
             </div>
-            <p className="text-sm text-[var(--text-muted)]">
-              {connections.length} connection{connections.length === 1 ? "" : "s"}
-            </p>
+            <dl className="grid w-full grid-cols-3 gap-x-3 gap-y-1 sm:w-auto sm:min-w-[18rem]">
+              <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2">
+                <dt className="text-micro uppercase tracking-[0.04em] text-[var(--text-muted)]">Active</dt>
+                <dd className="m-0 font-mono text-data tabular-nums text-[var(--text)]">{activeConnectionCount}</dd>
+              </div>
+              <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2">
+                <dt className="text-micro uppercase tracking-[0.04em] text-[var(--text-muted)]">Errors</dt>
+                <dd className={`m-0 font-mono text-data tabular-nums ${errorConnectionCount > 0 ? "text-[var(--danger)]" : "text-[var(--text)]"}`}>{errorConnectionCount}</dd>
+              </div>
+              <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2">
+                <dt className="text-micro uppercase tracking-[0.04em] text-[var(--text-muted)]">Models</dt>
+                <dd className="m-0 font-mono text-data tabular-nums text-[var(--text)]">{models.length}</dd>
+              </div>
+            </dl>
           </div>
         </div>
       </header>
@@ -1657,8 +1682,11 @@ export default function ProviderDetailPage() {
         </>
       ) : (
         <section className="surface-panel">
-          <div className="surface-panel__header">
-            <h2 className="text-lg font-semibold tracking-[-0.01em]">Connections</h2>
+          <header className="surface-panel__header flex-wrap">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold tracking-[-0.01em]">Connections</h2>
+              <p className="text-xs text-[var(--text-muted)]">Priority order, proxy binding, and account health.</p>
+            </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               {connections.length > 0 && proxyPools.length > 0 && (
                 <Button
@@ -1728,7 +1756,7 @@ export default function ProviderDetailPage() {
                 )}
               </div>
             </div>
-          </div>
+          </header>
 
           <div className="surface-panel__body">
           {strategySaveError && (
@@ -1904,11 +1932,14 @@ export default function ProviderDetailPage() {
 
       {/* Models */}
       <section className="surface-panel">
-        <div className="surface-panel__header">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-semibold tracking-[-0.01em]">
-              {"Available Models"}
-            </h2>
+        <header className="surface-panel__header flex-wrap">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold tracking-[-0.01em]">
+                {"Available Models"}
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">Copy a model id, test reachability, or disable ids for this provider.</p>
+            </div>
             {providerThinkingLevels && (
               <select
                 value={thinkingMode}
@@ -1944,7 +1975,7 @@ export default function ProviderDetailPage() {
               </div>
             );
           })()}
-        </div>
+        </header>
         <div className="surface-panel__body">
           {!!modelsTestError && (
             <p role="alert" className="mb-3 break-words text-xs text-[var(--danger)]">{modelsTestError}</p>

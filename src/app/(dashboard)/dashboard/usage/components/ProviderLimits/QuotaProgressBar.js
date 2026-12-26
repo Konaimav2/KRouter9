@@ -81,9 +81,8 @@ export default function QuotaProgressBar({
   const remaining = percentage;
 
   return (
-    <div className="space-y-2">
-      {/* Label and percentage */}
-      <div className="flex items-center justify-between gap-2 text-sm">
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2 text-sm">
         <span className="min-w-0 break-words font-semibold text-[var(--text)]">
           {label}
         </span>
@@ -92,9 +91,15 @@ export default function QuotaProgressBar({
         </span>
       </div>
 
-      {/* Progress bar */}
       {!unlimited && (
-        <div className="h-2 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--surface-muted)]">
+        <div
+          className="h-2 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--surface-muted)]"
+          role="progressbar"
+          aria-label={`${label || "Quota"} remaining`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.max(0, Math.min(100, remaining))}
+        >
           <div
             className={cn("h-full", colors.bg)}
             style={{ width: `${Math.min(remaining, 100)}%` }}
@@ -102,17 +107,15 @@ export default function QuotaProgressBar({
         </div>
       )}
 
-      {/* Usage details and countdown */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
         <span className="font-mono tabular-nums">
           {used.toLocaleString()} / {unlimited ? "∞" : total.toLocaleString()} requests
         </span>
         {countdown !== "-" && (
-          <span className="font-medium">{resetWord} in {countdown}</span>
+          <span className="font-medium text-[var(--text)]">{resetWord} in {countdown}</span>
         )}
       </div>
 
-      {/* Reset time display */}
       {resetDisplay && (
         <div className="text-xs text-[var(--text-muted)]">
           {resetWord} at {resetDisplay}

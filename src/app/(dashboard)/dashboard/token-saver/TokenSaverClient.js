@@ -703,16 +703,32 @@ export default function TokenSaverClient() {
     );
   }
 
+  const stageStatus = [
+    { id: "rtk", label: "RTK", enabled: rtkEnabled },
+    { id: "headroom", label: "Headroom", enabled: headroomEnabled },
+    { id: "caveman", label: "Caveman", enabled: cavemanEnabled },
+    { id: "ponytail", label: "Ponytail", enabled: ponytailEnabled },
+  ];
+
   return (
     <div className="token-saver mx-auto w-full max-w-[var(--layout-content-max)] space-y-5">
-      <header className="token-saver__header flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <header className="token-saver__header flex flex-col gap-3 border-b border-[var(--border)] pb-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Request compression</p>
           <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
           <p className="mt-1 max-w-[60ch] text-sm text-[var(--text-muted)]">Compress tool output, prompts, and responses before requests reach providers.</p>
         </div>
-        <p className="inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
-          {[rtkEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(Boolean).length} / 4 stages enabled
-        </p>
+        <ul className="token-saver__status-strip m-0 flex list-none flex-wrap items-center gap-2 p-0" aria-label="Stage status">
+          {stageStatus.map((stage) => (
+            <li key={stage.id}>
+              <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 font-mono text-xs tabular-nums ${stage.enabled ? "border-[var(--success)] bg-[var(--success-pill-bg)] text-[var(--success)]" : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                <span className="font-sans">{stage.label}</span>
+                <span className="sr-only">{stage.enabled ? "enabled" : "disabled"}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </header>
 
       {settingsActionError && (
@@ -722,14 +738,16 @@ export default function TokenSaverClient() {
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.7fr)]">
-        <section aria-labelledby="pipeline-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
-          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
-            <div className="min-w-0">
-              <h2 id="pipeline-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Compression pipeline</h2>
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Each enabled stage runs before routing.</p>
-            </div>
-          </header>
+      <section aria-labelledby="pipeline-title" className="token-saver__panel min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <div className="min-w-0">
+            <h2 id="pipeline-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Stage toggles</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Each enabled stage runs before routing. Toggle a stage and the saved value persists.</p>
+          </div>
+          <p className="inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
+            {[rtkEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(Boolean).length} / 4 enabled
+          </p>
+        </header>
           {[
             { index: "01", title: "Tool output · RTK", detail: "Compacts git, grep, trees, and logs output before routing.", enabled: rtkEnabled, toggle: handleRtkEnabled },
             { index: "02", title: "Context · Headroom", detail: "Prompt compression through the verified Headroom service", enabled: headroomEnabled, href: "#headroom-install", disabled: !headroomRunning },
@@ -750,15 +768,16 @@ export default function TokenSaverClient() {
               )}
             </div>
           ))}
-        </section>
+      </section>
 
-        <aside aria-labelledby="savings-title" className="token-saver__panel flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
-          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
-            <div className="min-w-0">
-              <h2 id="savings-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Current savings evidence</h2>
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Per-stage measured evidence and persisted status.</p>
-            </div>
-          </header>
+      <section aria-labelledby="savings-title" className="token-saver__panel flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <div className="min-w-0">
+            <h2 id="savings-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Measured savings</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Per-stage measured evidence and persisted status.</p>
+          </div>
+          <span className="data-text text-xs text-[var(--text-muted)]">4 stages tracked</span>
+        </header>
           <div tabIndex={0} role="region" aria-label="Current savings evidence table" className="token-saver__evidence mt-3 overflow-x-auto px-2">
             <table className="w-full border-collapse text-start text-[13px] leading-[18px]">
               <thead>
@@ -848,9 +867,8 @@ export default function TokenSaverClient() {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 px-5 pb-4 text-xs text-[var(--text-muted)]">{savings?.before != null ? "Totals reported by the Headroom service, not this gateway's billing. Estimates are never presented as cost." : "Evidence appears after a request passes through an enabled saver; estimates are never presented as billing."}</p>
-        </aside>
-      </div>
+        <p className="mt-3 px-5 pb-4 text-xs text-[var(--text-muted)]">{savings?.before != null ? "Totals reported by the Headroom service, not this gateway's billing. Estimates are never presented as cost." : "Evidence appears after a request passes through an enabled saver; estimates are never presented as billing."}</p>
+      </section>
 
       <section aria-labelledby="headroom-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
         <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">

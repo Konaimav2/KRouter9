@@ -308,8 +308,14 @@ describe("G2 T1: (e) table controls reach 44px", () => {
     expect(classOf(src, 'href="/api/docs/openapi.yaml"')).toMatch(TALL);
   });
 
-  it("#6 basic-chat composer textarea is 44px tall when empty", () => {
-    expect(classOf(read(`${DASH}basic-chat/BasicChatPageClient.js`), 'id="playground-composer"')).toMatch(TALL);
+  it("#6 basic-chat composer textarea is comfortably multi-line (>=96px), not a single 44px line", () => {
+    // Owner complaint: a 44px composer "doesn't qualify as a Playground".
+    // The textarea must present several visible lines even when empty, on
+    // both mobile and desktop, while still clearing the 44px effective
+    // touch-target floor (96px exceeds it).
+    const cls = classOf(read(`${DASH}basic-chat/BasicChatPageClient.js`), 'id="playground-composer"');
+    expect(cls).toMatch(/\bmin-h-\[96px\]/);
+    expect(cls).not.toMatch(/\bmin-h-11\b/);
   });
 
   it("#14/#15 MITM base URL input, key select and sudo field", () => {

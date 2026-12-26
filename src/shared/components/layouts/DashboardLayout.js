@@ -17,12 +17,181 @@ import HeaderMenu from "../HeaderMenu";
 import ChangelogModal from "../ChangelogModal";
 import { ConfirmModal } from "../Modal";
 
+// Mobile bottom dock destinations (DESIGN.md 6.2). Everything else lives in
+// the More sheet; Usage is the fourth dock slot and More is the sheet trigger.
 const MOBILE_DOCK = [
   { href: "/dashboard", label: "Endpoint", icon: "api" },
   { href: "/dashboard/providers", label: "Providers", icon: "dns" },
   { href: "/dashboard/combos", label: "Combos", icon: "account_tree" },
   { href: "/dashboard/usage", label: "Usage", icon: "query_stats" },
 ];
+
+const SHEET_FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+
+/* Mobile bottom dock: Endpoint, Providers, Combos, Usage, More. Each item is
+   a 44px minimum target with aria-current on the active route and a truncated
+   label that keeps the full accessible name in title. */
+function MobileDock({ pathname, moreActive, navOpen, onOpenMore, dockRef }) {
+  return (
+    <nav ref={dockRef} className="mobile-dock" aria-label="Primary navigation">
+      {MOBILE_DOCK.map((item) => {
+        const selected = isNavDestinationActive(pathname, item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`mobile-dock__item${selected ? " is-current" : ""}`}
+            aria-current={selected ? "page" : undefined}
+            title={item.label}
+          >
+            <Icon name={item.icon} size={20} className={`mobile-dock__icon${selected ? " is-filled" : ""}`} aria-hidden="true" />
+            <span className="mobile-dock__label">{item.label}</span>
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        className={`mobile-dock__item${moreActive ? " is-current" : ""}`}
+        aria-current={moreActive ? "page" : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={navOpen}
+        aria-controls="mobile-navigation"
+        title="More"
+        onClick={(event) => onOpenMore(event.currentTarget)}
+      >
+        <Icon name="more_horiz" size={20} className={`mobile-dock__icon${moreActive ? " is-filled" : ""}`} aria-hidden="true" />
+        <span className="mobile-dock__label">More</span>
+      </button>
+    </nav>
+  );
+}
+
+/* More sheet: bottom-sheet dialog with the full grouped navigation plus a
+   utility section (Docs, Change Log, theme, language, account, version/update,
+   Shutdown). Escape and backdrop close; focus returns to the dock trigger. */
+function MoreSheet({
+  sheetRef,
+  pathname,
+  enableTranslator,
+  updateInfo,
+  updateHref,
+  onClose,
+  onOpenChangelog,
+  onOpenLanguage,
+  onOpenShutdown,
+  onLogout,
+}) {
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return undefined;
+    const focusable = () => [...sheet.querySelectorAll(SHEET_FOCUSABLE)];
+    focusable()[0]?.focus?.();
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sheetRef, onClose]);
+
+  return (
+    <>
+      <button
+        type="button"
+        className="mobile-nav__backdrop"
+        aria-label="Close navigation"
+        onClick={onClose}
+      />
+      <aside
+        ref={sheetRef}
+        id="mobile-navigation"
+        className="mobile-nav"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-nav-title"
+      >
+        <header className="mobile-nav__header">
+          <h2 id="mobile-nav-title" className="mobile-nav__title">Navigation</h2>
+          <button type="button" className="mobile-nav__close" aria-label="Close navigation" onClick={onClose}>
+            <Icon name="close" size={20} aria-hidden="true" />
+          </button>
+        </header>
+
+        <nav className="mobile-nav__nav" aria-label="Dashboard destinations">
+          {NAV_GROUPS.map((zoneGroup) => {
+            const items = zoneGroup.items.filter(([, , , gate]) => gate !== "translator" || enableTranslator);
+            if (!items.length) return null;
+            const labelId = `mobile-zone-${zoneGroup.id}`;
+            return (
+              <div key={zoneGroup.id} className="mobile-nav__group" role="group" aria-labelledby={labelId}>
+                <p id={labelId} className="mobile-nav__group-label">{zoneGroup.label}</p>
+                <ul className="mobile-nav__list">
+                  {items.map(([href, label, icon]) => {
+                    const selected = isNavDestinationActive(pathname, href);
+                    return (
+                      <li key={href}>
+                        <Link
+                          href={href}
+                          aria-current={selected ? "page" : undefined}
+                          className={`mobile-nav__link${selected ? " is-current" : ""}`}
+                          onClick={onClose}
+                        >
+                          <Icon name={icon} size={20} className={`mobile-nav__icon${selected ? " is-filled" : ""}`} aria-hidden="true" />
+                          <span className="mobile-nav__label">{label}</span>
+                          {selected ? <span className="sr-only">Current page</span> : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="mobile-nav__utilities" role="group" aria-label="Application utilities">
+          <Link href="/docs" className="mobile-nav__utility" onClick={onClose}>
+            <Icon name="menu_book" size={20} aria-hidden="true" /><span>Docs</span>
+          </Link>
+          <button type="button" className="mobile-nav__utility" onClick={onOpenChangelog}>
+            <Icon name="history" size={20} aria-hidden="true" /><span>Change Log</span>
+          </button>
+          <div className="mobile-nav__utility-row">
+            <ThemeToggle className="mobile-nav__icon-action" />
+            <button type="button" className="mobile-nav__icon-action" aria-label="Language" title="Language" onClick={onOpenLanguage}>
+              <Icon name="translate" size={20} aria-hidden="true" />
+            </button>
+            <HeaderMenu onLogout={onLogout} />
+          </div>
+          {updateInfo ? (
+            <Link href={updateHref} className="mobile-nav__utility" onClick={onClose}>
+              <Icon name="download" size={20} aria-hidden="true" />
+              <span>Update available v{updateInfo.latestVersion}</span>
+            </Link>
+          ) : (
+            <div className="mobile-nav__status" role="status">
+              <Icon name="check_circle" size={20} aria-hidden="true" /><span>Version v{APP_CONFIG.version}</span>
+            </div>
+          )}
+          <button type="button" className="mobile-nav__utility mobile-nav__utility--danger" onClick={onOpenShutdown}>
+            <Icon name="power_settings_new" size={20} aria-hidden="true" /><span>Shutdown</span>
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}
 
 export default function DashboardLayout({ children }) {
   const pathname = usePathname();
@@ -143,7 +312,7 @@ export default function DashboardLayout({ children }) {
     if (trigger && typeof trigger.focus === "function") trigger.focus();
   }, []);
 
-  // Crossing into the desktop rail closes the More sheet (restores the old sheet contract).
+  // Crossing into the desktop rail closes the More sheet.
   useEffect(() => {
     if (!mobileNavOpen || typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
     const media = window.matchMedia("(min-width: 1024px)");
@@ -157,32 +326,6 @@ export default function DashboardLayout({ children }) {
       else media.removeListener?.(closeOnDesktop);
     };
   }, [mobileNavOpen]);
-
-  // Focus trap, Escape close, and focus restoration for the More sheet.
-  useEffect(() => {
-    if (!mobileNavOpen || typeof document === "undefined") return undefined;
-    const sheet = sheetRef.current;
-    if (!sheet) return undefined;
-    const focusable = () => [...sheet.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')];
-    focusable()[0]?.focus?.();
-
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeMobileNav();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = focusable();
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [mobileNavOpen, closeMobileNav]);
 
   const handleLogout = async () => {
     try {
@@ -242,122 +385,27 @@ export default function DashboardLayout({ children }) {
         </main>
       </div>
 
-      <nav ref={dockRef} className="mobile-dock" aria-label="Primary navigation">
-        {MOBILE_DOCK.map((item) => {
-          const selected = isNavDestinationActive(pathname, item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`mobile-dock__item${selected ? " is-current" : ""}`}
-              aria-current={selected ? "page" : undefined}
-              title={item.label}
-            >
-              <Icon name={item.icon} size={20} className={`mobile-dock__icon${selected ? " is-filled" : ""}`} aria-hidden="true" />
-              <span className="mobile-dock__label">{item.label}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          className={`mobile-dock__item${moreActive ? " is-current" : ""}`}
-          aria-current={moreActive ? "page" : undefined}
-          aria-haspopup="dialog"
-          aria-expanded={mobileNavOpen}
-          aria-controls={mobileNavOpen ? "mobile-navigation" : undefined}
-          title="More"
-          onClick={(event) => openMobileNav(event.currentTarget)}
-        >
-          <Icon name="more_horiz" size={20} className={`mobile-dock__icon${moreActive ? " is-filled" : ""}`} aria-hidden="true" />
-          <span className="mobile-dock__label">More</span>
-        </button>
-      </nav>
+      <MobileDock
+        pathname={pathname}
+        moreActive={moreActive}
+        navOpen={mobileNavOpen}
+        onOpenMore={openMobileNav}
+        dockRef={dockRef}
+      />
 
       {mobileNavOpen ? (
-        <>
-          <button
-            type="button"
-            className="mobile-nav__backdrop"
-            aria-label="Close navigation"
-            onClick={closeMobileNav}
-          />
-          <aside
-            ref={sheetRef}
-            id="mobile-navigation"
-            className="mobile-nav"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mobile-nav-title"
-          >
-            <header className="mobile-nav__header">
-              <h2 id="mobile-nav-title" className="mobile-nav__title">Navigation</h2>
-              <button type="button" className="mobile-nav__close" aria-label="Close navigation" onClick={closeMobileNav}>
-                <Icon name="close" size={20} aria-hidden="true" />
-              </button>
-            </header>
-
-            <nav className="mobile-nav__nav" aria-label="Dashboard destinations">
-              {NAV_GROUPS.map((zoneGroup) => {
-                const items = zoneGroup.items.filter(([, , , gate]) => gate !== "translator" || enableTranslator);
-                if (!items.length) return null;
-                const labelId = `mobile-zone-${zoneGroup.id}`;
-                return (
-                  <div key={zoneGroup.id} className="mobile-nav__group" role="group" aria-labelledby={labelId}>
-                    <p id={labelId} className="mobile-nav__group-label">{zoneGroup.label}</p>
-                    <ul className="mobile-nav__list">
-                      {items.map(([href, label, icon]) => {
-                        const selected = isNavDestinationActive(pathname, href);
-                        return (
-                          <li key={href}>
-                            <Link
-                              href={href}
-                              aria-current={selected ? "page" : undefined}
-                              className={`mobile-nav__link${selected ? " is-current" : ""}`}
-                              onClick={closeMobileNav}
-                            >
-                              <Icon name={icon} size={20} className={`mobile-nav__icon${selected ? " is-filled" : ""}`} aria-hidden="true" />
-                              <span className="mobile-nav__label">{label}</span>
-                              {selected ? <span className="sr-only">Current page</span> : null}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                );
-              })}
-            </nav>
-
-            <div className="mobile-nav__utilities" role="group" aria-label="Application utilities">
-              <Link href="/docs" className="mobile-nav__utility" onClick={closeMobileNav}>
-                <Icon name="menu_book" size={20} aria-hidden="true" /><span>Docs</span>
-              </Link>
-              <button type="button" className="mobile-nav__utility" onClick={openChangelogFromSheet}>
-                <Icon name="history" size={20} aria-hidden="true" /><span>Change Log</span>
-              </button>
-              <div className="mobile-nav__utility-row">
-                <ThemeToggle className="mobile-nav__icon-action" />
-                <button type="button" className="mobile-nav__icon-action" aria-label="Language" title="Language" onClick={openLanguageFromSheet}>
-                  <Icon name="translate" size={20} aria-hidden="true" />
-                </button>
-                <HeaderMenu onLogout={handleLogout} />
-              </div>
-              {updateInfo ? (
-                <Link href={updateHref} className="mobile-nav__utility" onClick={closeMobileNav}>
-                  <Icon name="download" size={20} aria-hidden="true" />
-                  <span>Update available v{updateInfo.latestVersion}</span>
-                </Link>
-              ) : (
-                <div className="mobile-nav__status" role="status">
-                  <Icon name="check_circle" size={20} aria-hidden="true" /><span>Version v{APP_CONFIG.version}</span>
-                </div>
-              )}
-              <button type="button" className="mobile-nav__utility mobile-nav__utility--danger" onClick={openShutdownFromSheet}>
-                <Icon name="power_settings_new" size={20} aria-hidden="true" /><span>Shutdown</span>
-              </button>
-            </div>
-          </aside>
-        </>
+        <MoreSheet
+          sheetRef={sheetRef}
+          pathname={pathname}
+          enableTranslator={enableTranslator}
+          updateInfo={updateInfo}
+          updateHref={updateHref}
+          onClose={closeMobileNav}
+          onOpenChangelog={openChangelogFromSheet}
+          onOpenLanguage={openLanguageFromSheet}
+          onOpenShutdown={openShutdownFromSheet}
+          onLogout={handleLogout}
+        />
       ) : null}
 
       <ToastStack notifications={notifications} onDismiss={removeNotification} />

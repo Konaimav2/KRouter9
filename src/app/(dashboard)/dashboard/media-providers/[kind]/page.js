@@ -25,15 +25,17 @@ function getEffectiveStatus(conn) {
   return conn.testStatus === "unavailable" && !isCooldown ? "active" : conn.testStatus;
 }
 
-function MediaProviderCard({ provider, kind, connections, isCustom, onToggle }) {
+function providerCounts(providerId, connections) {
+  const rows = connections.filter((c) => c.provider === providerId);
+  const connected = rows.filter((c) => { const s = getEffectiveStatus(c); return s === "active" || s === "success"; }).length;
+  const error = rows.filter((c) => { const s = getEffectiveStatus(c); return s === "error" || s === "expired" || s === "unavailable"; }).length;
+  return { total: rows.length, connected, error, allDisabled: rows.length > 0 && rows.every((c) => c.isActive === false) };
+}
+
+function MediaProviderRow({ provider, kind, connections, isCustom, onToggle }) {
   const providerInfo = AI_PROVIDERS[provider.id];
   const isNoAuth = !!providerInfo?.noAuth;
-
-  const providerConns = connections.filter((c) => c.provider === provider.id);
-  const connected = providerConns.filter((c) => { const s = getEffectiveStatus(c); return s === "active" || s === "success"; }).length;
-  const error = providerConns.filter((c) => { const s = getEffectiveStatus(c); return s === "error" || s === "expired" || s === "unavailable"; }).length;
-  const total = providerConns.length;
-  const allDisabled = total > 0 && providerConns.every((c) => c.isActive === false);
+  const { total, connected, error, allDisabled } = providerCounts(provider.id, connections);
 
   const handleToggleClick = (e) => {
     e.preventDefault();
@@ -41,7 +43,7 @@ function MediaProviderCard({ provider, kind, connections, isCustom, onToggle }) 
     if (onToggle) onToggle(provider.id, allDisabled);
   };
 
-  const renderStatus = () => {
+  const statusPills = () => {
     if (isNoAuth) return <Badge variant="success" size="sm">Ready</Badge>;
     if (allDisabled) return <Badge variant="default" size="sm">Disabled</Badge>;
     if (total === 0) return <span className="text-xs text-[var(--text-muted)]">No connections</span>;
@@ -55,11 +57,11 @@ function MediaProviderCard({ provider, kind, connections, isCustom, onToggle }) 
   };
 
   return (
-    <Link
-      href={`/dashboard/media-providers/${kind}/${provider.id}`}
-      className={`media-panel group flex h-full min-h-[72px] cursor-pointer items-center justify-between gap-3 p-3 transition-colors hover:bg-[var(--surface-hover)] ${allDisabled ? "border-dashed bg-[var(--surface-muted)]" : ""}`}
-    >
-      <div className="flex min-w-0 items-center gap-3">
+    <div className={`media-provider-lane group relative flex min-h-[64px] min-w-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface)] p-3 transition-colors last:border-b-0 hover:bg-[var(--surface-hover)] ${allDisabled ? "bg-[var(--surface-muted)]" : ""}`}>
+      <Link
+        href={`/dashboard/media-providers/${kind}/${provider.id}`}
+        className="flex min-w-0 flex-1 items-center gap-3 no-underline"
+      >
         <span className="media-icon-tile">
           <ProviderIcon
             src={isCustom ? null : `/providers/${provider.id}.png`}
@@ -69,28 +71,37 @@ function MediaProviderCard({ provider, kind, connections, isCustom, onToggle }) 
             fallbackText={provider.textIcon || provider.id.slice(0, 2).toUpperCase()}
           />
         </span>
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-[var(--text)]">{provider.name}</h3>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+        <span className="min-w-0">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-semibold text-[var(--text)] group-hover:text-[var(--accent)]">{provider.name}</span>
             {isCustom && <Badge variant="default" size="sm">Custom</Badge>}
-            {renderStatus()}
-          </div>
-        </div>
-      </div>
-      {total > 0 && (
-        <div
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
-          onClick={handleToggleClick}
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-2">{statusPills()}</span>
+        </span>
+      </Link>
+      <span className="flex shrink-0 items-center gap-2">
+        {total > 0 && (
+          <span
+            className="inline-flex min-h-11 min-w-11 items-center justify-center"
+            onClick={handleToggleClick}
+          >
+            <Toggle
+              size="sm"
+              checked={!allDisabled}
+              onChange={() => {}}
+              title={allDisabled ? "Enable provider" : "Disable provider"}
+            />
+          </span>
+        )}
+        <Link
+          href={`/dashboard/media-providers/${kind}/${provider.id}`}
+          aria-label={`Open ${provider.name}`}
+          className="inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--accent)]"
         >
-          <Toggle
-            size="sm"
-            checked={!allDisabled}
-            onChange={() => {}}
-            title={allDisabled ? "Enable provider" : "Disable provider"}
-          />
-        </div>
-      )}
-    </Link>
+          <Icon name="chevron_right" size={18} />
+        </Link>
+      </span>
+    </div>
   );
 }
 
@@ -109,42 +120,55 @@ function resolveComboEntryIcon(entry, connections) {
 function ComboList({ combos, connections }) {
   if (combos.length === 0) return null;
   return (
-    <section className="media-panel" aria-label="Route chains">
+    <section className="media-panel" aria-labelledby="media-kind-combos-title">
       <header className="media-panel__header">
-        <h2 className="media-panel__title">Route chains</h2>
+        <div className="min-w-0">
+          <h2 id="media-kind-combos-title" className="media-panel__title">Route chains</h2>
+          <p className="m-0 text-xs text-[var(--text-muted)]">Combos that route this kind across providers in order.</p>
+        </div>
         <span className="data-text text-xs text-[var(--text-muted)]">{combos.length} {combos.length === 1 ? "chain" : "chains"}</span>
       </header>
-      <div className="flex flex-col">
-        {combos.map((combo) => (
-          <Link key={combo.id} href={`/dashboard/media-providers/combo/${combo.id}`} className="media-list-row">
-            <Icon name="layers" size={18} className="shrink-0 text-[var(--accent)]" />
-            <code className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)]">{combo.name}</code>
-            <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
-              {combo.models.slice(0, 6).map((entry, i) => {
-                const { provider: p, iconId, pid } = resolveComboEntryIcon(entry, connections);
-                const fallbackText = p?.textIcon || (pid ? pid.slice(0, 2).toUpperCase() : "?");
-                return (
-                  <span key={`${entry}-${i}`} title={p?.name || entry} className="media-icon-tile media-icon-tile--sm">
-                    <ProviderIcon
-                      src={iconId ? `/providers/${iconId}.png` : null}
-                      alt={p?.name || pid || "Provider"}
-                      size={18}
-                      className="max-h-[18px] max-w-[18px] object-contain"
-                      fallbackText={fallbackText}
-                    />
-                  </span>
-                );
-              })}
-              {combo.models.length > 6 && (
-                <span className="ms-1 text-micro text-[var(--text-muted)]">+{combo.models.length - 6}</span>
-              )}
-            </div>
-            <span className="sr-only">{combo.models.length} routes</span>
-            <span className="data-text shrink-0 text-[11px] text-[var(--text-muted)]" aria-hidden="true">{combo.models.length}</span>
-            <Icon name="chevron_right" size={16} className="shrink-0 text-[var(--text-muted)]" />
-          </Link>
+      <ol className="m-0 flex list-none flex-col p-0">
+        {combos.map((combo, index) => (
+          <li key={combo.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
+            <Link
+              href={`/dashboard/media-providers/combo/${combo.id}`}
+              className="media-list-row media-lane group grid min-h-14 grid-cols-[1.5rem_minmax(0,1fr)_auto_auto_1rem] items-center gap-3 no-underline"
+            >
+              <span className="data-text text-center text-xs font-semibold text-[var(--accent)]" aria-hidden="true">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <code className="min-w-0 truncate text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent)]">{combo.name}</code>
+              <span className="hidden min-w-0 items-center gap-1 sm:flex">
+                {(combo.models || []).slice(0, 6).map((entry, i) => {
+                  const { provider: p, iconId, pid } = resolveComboEntryIcon(entry, connections);
+                  const fallbackText = p?.textIcon || (pid ? pid.slice(0, 2).toUpperCase() : "?");
+                  return (
+                    <span key={`${entry}-${i}`} title={p?.name || entry} className="media-icon-tile media-icon-tile--sm">
+                      <ProviderIcon
+                        src={iconId ? `/providers/${iconId}.png` : null}
+                        alt={p?.name || pid || "Provider"}
+                        size={18}
+                        className="max-h-[18px] max-w-[18px] object-contain"
+                        fallbackText={fallbackText}
+                      />
+                    </span>
+                  );
+                })}
+                {(combo.models || []).length > 6 && (
+                  <span className="ms-1 text-micro text-[var(--text-muted)]">+{(combo.models || []).length - 6}</span>
+                )}
+              </span>
+              <span className="rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-micro font-medium text-[var(--text-muted)]">
+                Route chain
+              </span>
+              <span className="sr-only">{(combo.models || []).length} routes</span>
+              <span className="data-text shrink-0 text-[11px] text-[var(--text-muted)]" aria-hidden="true">{(combo.models || []).length}</span>
+              <Icon name="chevron_right" size={16} className="shrink-0 text-[var(--text-muted)]" />
+            </Link>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   );
 }
@@ -230,6 +254,7 @@ export default function MediaProviderKindPage() {
   const visibleCombos = kindCombos.filter(
     (c) => matchesQuery(c.name) || (c.models || []).some((entry) => matchesQuery(entry))
   );
+  const connectedProviders = providers.filter((p) => providerCounts(p.id, connections).connected > 0).length;
 
   const handleToggleProvider = async (providerId, newActive) => {
     const providerConns = connections.filter((c) => c.provider === providerId);
@@ -268,24 +293,41 @@ export default function MediaProviderKindPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="media-page-head border-b border-[var(--border)] pb-3">
-        <div className="media-page-head__main">
+    <div className="flex flex-col gap-5">
+      <header className="media-page-head flex flex-col gap-4 border-b border-[var(--border)] pb-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="media-page-head__main min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Media kind</p>
           <h1 className="page-title text-title font-semibold tracking-[-0.02em]">{kindConfig.label}</h1>
           <p className="media-page-head__desc">Providers and route chains for {kindConfig.label}.</p>
         </div>
-        {(isEmbedding || supportsCombo) && (
-          <div className="media-page-head__actions w-full sm:w-auto">
-            {supportsCombo && (
-              <Button size="sm" icon="add" onClick={handleCreateCombo}>Create Combo</Button>
-            )}
-            {isEmbedding && (
-              <Button size="sm" icon="add" onClick={() => setShowAddCustomEmbedding(true)}>
-                Add Custom Embedding
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+          <dl className="m-0 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <dt className="text-micro text-[var(--text-muted)]">Providers</dt>
+              <dd className="data-text m-0 text-sm font-semibold text-[var(--text)]">{loading ? "N/A" : providers.length + customProviders.length}</dd>
+            </div>
+            <div className="flex min-w-0 items-baseline gap-2">
+              <dt className="text-micro text-[var(--text-muted)]">Connected</dt>
+              <dd className="data-text m-0 text-sm font-semibold text-[var(--text)]">{loading || loadError ? "N/A" : connectedProviders}</dd>
+            </div>
+            <div className="flex min-w-0 items-baseline gap-2">
+              <dt className="text-micro text-[var(--text-muted)]">Chains</dt>
+              <dd className="data-text m-0 text-sm font-semibold text-[var(--text)]">{loading || loadError ? "N/A" : kindCombos.length}</dd>
+            </div>
+          </dl>
+          {(isEmbedding || supportsCombo) && (
+            <div className="media-page-head__actions flex flex-wrap items-center gap-2">
+              {supportsCombo && (
+                <Button size="sm" icon="add" onClick={handleCreateCombo}>Create Combo</Button>
+              )}
+              {isEmbedding && (
+                <Button size="sm" icon="add" onClick={() => setShowAddCustomEmbedding(true)}>
+                  Add Custom Embedding
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="flex flex-col gap-2 sm:max-w-sm">
@@ -312,41 +354,52 @@ export default function MediaProviderKindPage() {
         <div role="status" aria-busy="true" className="media-panel p-6 text-sm text-[var(--text-muted)]">
           Loading {kindConfig.label} providers...
         </div>
-      ) : <>
-      {supportsCombo && visibleCombos.length > 0 && (
-        <ComboList combos={visibleCombos} connections={connections} />
-      )}
-
-      {(visibleProviders.length + visibleCustomProviders.length) === 0 ? (
-        <div className="media-empty">
-          {normalizedQuery
-            ? <>No providers match &ldquo;{query.trim()}&rdquo;.</>
-            : <>No providers support <strong className="text-[var(--text)]">{kindConfig.label}</strong> yet.</>}
-        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {visibleProviders.map((provider) => (
-            <MediaProviderCard
-              key={provider.id}
-              provider={provider}
-              kind={kind}
-              connections={connections}
-              onToggle={handleToggleProvider}
-            />
-          ))}
-          {visibleCustomProviders.map((provider) => (
-            <MediaProviderCard
-              key={provider.id}
-              provider={provider}
-              kind={kind}
-              connections={connections}
-              isCustom
-              onToggle={handleToggleProvider}
-            />
-          ))}
-        </div>
+        <>
+          {supportsCombo && visibleCombos.length > 0 && (
+            <ComboList combos={visibleCombos} connections={connections} />
+          )}
+
+          {(visibleProviders.length + visibleCustomProviders.length) === 0 ? (
+            <div className="media-empty">
+              {normalizedQuery
+                ? <>No providers match &ldquo;{query.trim()}&rdquo;.</>
+                : <>No providers support <strong className="text-[var(--text)]">{kindConfig.label}</strong> yet.</>}
+            </div>
+          ) : (
+            <section className="media-panel" aria-labelledby="media-kind-providers-title">
+              <header className="media-panel__header">
+                <div className="min-w-0">
+                  <h2 id="media-kind-providers-title" className="media-panel__title">Providers</h2>
+                  <p className="m-0 text-xs text-[var(--text-muted)]">Select a provider to open its connections, models, and example request.</p>
+                </div>
+                <span className="data-text text-xs text-[var(--text-muted)]">
+                  {visibleProviders.length + visibleCustomProviders.length} shown
+                </span>
+              </header>
+              {visibleProviders.map((provider) => (
+                <MediaProviderRow
+                  key={provider.id}
+                  provider={provider}
+                  kind={kind}
+                  connections={connections}
+                  onToggle={handleToggleProvider}
+                />
+              ))}
+              {visibleCustomProviders.map((provider) => (
+                <MediaProviderRow
+                  key={provider.id}
+                  provider={provider}
+                  kind={kind}
+                  connections={connections}
+                  isCustom
+                  onToggle={handleToggleProvider}
+                />
+              ))}
+            </section>
+          )}
+        </>
       )}
-      </>}
 
       {isEmbedding && (
         <AddCustomEmbeddingModal

@@ -19,20 +19,21 @@ export default function LandingPage() {
         <HowItWorks />
         <GetStarted />
         <section
+          id="open-dashboard"
           aria-labelledby="closing-cta-title"
-          className="border-b border-[var(--border)] bg-[var(--surface-muted)]"
+          className="landing-closing-band border-b border-[var(--border)] bg-[var(--surface-muted)]"
         >
           <div className="landing-frame landing-band landing-closing">
-            <div className="min-w-0 max-w-[var(--layout-reading-max)]">
+            <div className="landing-closing__copy min-w-0">
               <p className="landing-eyebrow">Start here</p>
               <h2 id="closing-cta-title" className="landing-h2 mt-3">
                 Point your coding agents at one gateway.
               </h2>
-              <p className="mt-3 text-base leading-6 text-[var(--text-muted)]">
-                Run KRouter9 locally, add your providers, and keep each client configured with one base URL.
+              <p className="landing-closing__lead">
+                Run KRouter9 locally, add your provider connections, and set one base URL in every client.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="landing-closing__actions">
               <Link href="/dashboard" className="btn-primary inline-flex">
                 Open dashboard
               </Link>

@@ -23,16 +23,19 @@ export default function Navigation() {
       aria-label="Primary"
       className="landing-nav sticky top-0 z-[var(--z-sticky)] border-b border-[var(--border)] bg-[var(--surface)]"
     >
-      <div className="landing-frame flex min-h-16 items-center justify-between gap-3">
+      <div className="landing-frame landing-nav__inner">
         <Link
           href="/landing"
-          className="landing-nav-link inline-flex min-h-11 min-w-11 items-center gap-2 rounded-[var(--radius-compact)] px-1 text-base font-semibold text-[var(--text)] transition-colors hover:text-[var(--accent)]"
+          className="landing-nav__brand inline-flex min-h-11 min-w-11 items-center gap-2 rounded-[var(--radius-compact)] text-[var(--text)] transition-colors hover:text-[var(--accent)]"
         >
-          <img src="/krouter9.png" alt="" className="size-8 shrink-0 object-contain" />
-          <span>KRouter9</span>
+          <img src="/krouter9.png" alt="" className="landing-nav__mark" />
+          <span className="landing-nav__wordmark">
+            <span className="landing-nav__name">KRouter9</span>
+            <span className="landing-nav__tag">Gateway</span>
+          </span>
         </Link>
 
-        <div className="hidden items-center gap-1 md:flex">
+        <div className="landing-nav__links hidden items-center md:flex">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -54,13 +57,13 @@ export default function Navigation() {
           </a>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="landing-nav__actions">
           <Link href="/dashboard" className="landing-nav__cta btn-primary hidden md:inline-flex">
             Open dashboard
           </Link>
           <button
             type="button"
-            className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] md:hidden"
+            className="landing-nav__toggle inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] md:hidden"
             onClick={() => setMobileMenuOpen((open) => !open)}
             aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileMenuOpen}
@@ -72,8 +75,8 @@ export default function Navigation() {
       </div>
 
       {mobileMenuOpen && (
-        <div id={mobileMenuId} className="border-t border-[var(--border)] bg-[var(--surface)] md:hidden">
-          <div className="landing-frame flex flex-col gap-1 py-3">
+        <div id={mobileMenuId} className="landing-nav__panel md:hidden">
+          <div className="landing-frame landing-nav__panel-inner">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}

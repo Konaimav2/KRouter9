@@ -83,27 +83,62 @@ export default function MitmPageClient() {
 
   const mitmTools = Object.entries(MITM_TOOLS);
 
-  return (
-    <div className="mitm-page flex min-w-0 max-w-full flex-col gap-6 px-1 sm:px-0">
-      <header className="mitm-header border-b border-[var(--border)] pb-3">
-        <h1 className="page-title text-title font-semibold">MITM Proxy</h1>
-        <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-[var(--text-muted)]">
-          Local certificate interception for supported tools. Start the server, enable DNS per tool, then map models to KRouter9.
-        </p>
-      </header>
+  const dnsEnabledCount = Object.values(mitmStatus.dnsStatus || {}).filter(Boolean).length;
 
-      <section
-        className="mitm-warning-panel flex items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--warning)] bg-[var(--warning-wash)] p-4 sm:p-5"
-        aria-labelledby="mitm-traffic-warning-title"
-      >
-        <AlertTriangle size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
+  return (
+    <div className="mitm-page flex min-w-0 max-w-full flex-col gap-5 px-1 sm:px-0">
+      <header className="mitm-header flex flex-col gap-3 border-b border-[var(--border)] pb-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h2 id="mitm-traffic-warning-title" className="text-sm font-semibold text-[var(--text)]">Traffic interception warning</h2>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
-            MITM intercepts HTTPS traffic from IDE tools through a local certificate authority and redirects requests to your providers. This may violate a tool provider&apos;s terms and can put the associated account at risk. Use only when you understand the impact.
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">System</p>
+          <h1 className="page-title text-title font-semibold">MITM Proxy</h1>
+          <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-[var(--text-muted)]">
+            Local certificate interception for supported tools. Start the server, enable DNS per tool, then map models to KRouter9.
           </p>
         </div>
-      </section>
+        {!loadError ? (
+          <dl className="mitm-status-strip m-0 grid grid-cols-3 gap-px overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--border-subtle)]">
+            <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
+              <dt className="text-micro text-[var(--text-muted)]">Server</dt>
+              <dd className="m-0 text-sm font-semibold text-[var(--text)]">{mitmStatus.running ? "Running" : "Stopped"}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
+              <dt className="text-micro text-[var(--text-muted)]">Certificate</dt>
+              <dd className="m-0 text-sm font-semibold text-[var(--text)]">{mitmStatus.certExists ? "Present" : "Not found"}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
+              <dt className="text-micro text-[var(--text-muted)]">DNS routes</dt>
+              <dd className="data-text m-0 text-sm font-semibold text-[var(--text)]">{dnsEnabledCount} / {mitmTools.length}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </header>
+
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+        <section
+          className="mitm-warning-panel flex items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--warning)] bg-[var(--warning-wash)] p-4 sm:p-5"
+          aria-labelledby="mitm-traffic-warning-title"
+        >
+          <AlertTriangle size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
+          <div className="min-w-0">
+            <h2 id="mitm-traffic-warning-title" className="m-0 text-sm font-semibold text-[var(--text)]">Traffic interception warning</h2>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
+              MITM intercepts HTTPS traffic from IDE tools through a local certificate authority and redirects requests to your providers. Every intercepted request passes through this gateway while the server runs.
+            </p>
+          </div>
+        </section>
+        <section
+          className="mitm-danger-panel flex items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--danger)] bg-[var(--danger-wash)] p-4 sm:p-5"
+          aria-labelledby="mitm-account-risk-title"
+        >
+          <AlertTriangle size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
+          <div className="min-w-0">
+            <h2 id="mitm-account-risk-title" className="m-0 text-sm font-semibold text-[var(--text)]">Account risk</h2>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
+              Interception may violate a tool provider&apos;s terms and can put the associated account at risk. Use only when you understand the impact.
+            </p>
+          </div>
+        </section>
+      </div>
 
       {loadError ? (
         <LoadFailedState
@@ -130,20 +165,20 @@ export default function MitmPageClient() {
             title="Setup steps"
             summary="Server first, then DNS per tool, then model mappings."
           >
-            <ol className="m-0 flex list-none flex-col p-0">
+            <ol className="mitm-steps m-0 flex list-none flex-col p-0">
               {SETUP_STEPS.map((step, index) => (
                 <li
                   key={step.title}
                   className={`flex min-w-0 items-start gap-3 px-4 py-3 sm:px-5${index > 0 ? " border-t border-[var(--border-subtle)]" : ""}`}
                 >
                   <span
-                    className="mitm-step-index inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-pill-bg)] font-mono text-xs font-semibold tabular-nums text-[var(--accent)]"
+                    className="mitm-step-index data-text inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--accent)] bg-[var(--accent-pill-bg)] text-xs font-semibold text-[var(--accent)]"
                     aria-hidden="true"
                   >
                     {index + 1}
                   </span>
                   <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-[var(--text)]">{step.title}</h3>
+                    <h3 className="m-0 text-sm font-semibold text-[var(--text)]">{step.title}</h3>
                     <p className="mt-0.5 text-sm leading-relaxed text-[var(--text-muted)]">{step.body}</p>
                   </div>
                 </li>

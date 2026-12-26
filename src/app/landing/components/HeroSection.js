@@ -1,18 +1,23 @@
 import Link from "next/link";
 
+const CLIENTS = ["Claude Code", "Codex CLI", "Cursor", "Cline", "OpenCode"];
+
 export default function HeroSection() {
   return (
     <section aria-labelledby="landing-hero-title" className="border-b border-[var(--border)]">
       <div className="landing-frame landing-band landing-hero">
-        <div className="min-w-0">
-          <p className="landing-eyebrow">Self-hosted gateway</p>
-          <h1 id="landing-hero-title" className="hero-title mt-3">
-            One endpoint for all AI providers
-          </h1>
-          <p className="mt-5 max-w-[var(--layout-reading-max)] text-base leading-6 text-[var(--text-muted)] sm:text-lg sm:leading-[26px]">
-            KRouter9 is a self-hosted gateway. Point Claude Code, Codex CLI, Cursor, Cline, or OpenCode at one /v1 endpoint.
+        <div className="landing-hero__copy min-w-0">
+          <p className="landing-hero__eyebrow">
+            <span aria-hidden="true" className="landing-hero__dot" />
+            <span className="landing-eyebrow">Self-hosted gateway</span>
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <h1 id="landing-hero-title" className="hero-title text-display mt-4">
+            One endpoint, any provider
+          </h1>
+          <p className="landing-hero__lead">
+            KRouter9 is a self-hosted gateway. Point your coding agents at one /v1 endpoint.
+          </p>
+          <div className="landing-hero__actions">
             <Link href="/dashboard" className="btn-primary inline-flex">
               Open dashboard
             </Link>
@@ -20,19 +25,30 @@ export default function HeroSection() {
               Read docs
             </Link>
           </div>
+          <div className="landing-hero__clients">
+            <p className="landing-eyebrow">Clients</p>
+            <ul className="landing-hero__client-list">
+              {CLIENTS.map((client) => (
+                <li key={client}>{client}</li>
+              ))}
+            </ul>
+          </div>
         </div>
 
-        <div className="min-w-0">
-          <figure className="landing-hero__frame">
-            <img
-              src="/landing/route-console.png"
-              width={1600}
-              height={1000}
-              fetchPriority="high"
-              alt="KRouter9 Warm Relay dashboard showing provider routing and health"
-            />
-            <figcaption className="mt-3 px-1 text-xs leading-4 text-[var(--text-muted)]">
-              Endpoint route console in the KRouter9 dashboard.
+        <div className="landing-hero__visual min-w-0">
+          <figure className="landing-hero__figure">
+            <div className="landing-hero__frame">
+              <img
+                src="/landing/route-console.png"
+                width={1600}
+                height={1000}
+                fetchPriority="high"
+                alt="KRouter9 Warm Relay dashboard showing the endpoint route console"
+              />
+            </div>
+            <figcaption className="landing-hero__caption">
+              <span className="landing-hero__caption-index">Fig. 01</span>
+              <span>Endpoint route console from the running dashboard.</span>
             </figcaption>
           </figure>
         </div>

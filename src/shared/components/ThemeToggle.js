@@ -26,7 +26,9 @@ export default function ThemeToggle({ className, variant = "default" }) {
         className
       )}
       aria-label={label}
+      aria-pressed={isDark}
       title={label}
+      data-theme-state={isDark ? "dark" : "light"}
     >
       <Icon name={isDark ? "sun" : "moon"} size={20} />
     </button>

@@ -28,7 +28,7 @@ export default function Disclosure({
   return (
     <div
       className={cn(
-        "disclosure overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)]",
+        "disclosure wr-disclosure overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)]",
         className
       )}
       {...props}

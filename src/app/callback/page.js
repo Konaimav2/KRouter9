@@ -1,18 +1,24 @@
 "use client";
 
-import Icon from "@/shared/components/Icon";
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Icon from "@/shared/components/Icon";
+import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
-function CallbackStatusCard({ headingId, tone, icon, title, spin = false, children }) {
+function CallbackStatusCard({ headingId, tone, label, icon, title, spin = false, actions, children }) {
   return (
     <main className="auth-shell">
-      <section className="auth-card auth-card--status w-full max-w-[480px]" aria-labelledby={headingId}>
-        <div className={`auth-status-icon auth-status-icon--${tone}`} aria-hidden="true">
-          <Icon name={icon} size={28} className={spin ? "auth-status-spin" : undefined} />
-        </div>
+      <section className={`status-panel status-panel--${tone}`} aria-labelledby={headingId}>
+        <header className="status-panel__head">
+          <span className={`status-panel__icon status-panel__icon--${tone}`} aria-hidden="true">
+            <Icon name={icon} size={28} className={spin ? "status-panel__spin" : undefined} />
+          </span>
+          <p className="status-panel__eyebrow data-text">{label}</p>
+        </header>
         <h1 id={headingId} className="page-title text-title font-semibold tracking-[-0.02em]">{title}</h1>
         {children}
+        {actions ? <div className="status-panel__actions">{actions}</div> : null}
       </section>
     </main>
   );
@@ -24,6 +30,8 @@ function CallbackStatusCard({ headingId, tone, icon, title, spin = false, childr
 function CallbackContent() {
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("processing");
+  const [callbackUrl, setCallbackUrl] = useState("");
+  const { copied, copy } = useCopyToClipboard(1600);
 
   useEffect(() => {
     const code = searchParams.get("code");
@@ -41,8 +49,6 @@ function CallbackContent() {
       fullUrl: window.location.href,
     };
 
-    let relayed = false;
-
     // Trusted origins that may receive this callback. The OAuth code/state
     // must only be relayed to the dashboard window we expect to be the opener
     // (same origin) or the Codex helper that listens on a fixed loopback port.
@@ -53,18 +59,15 @@ function CallbackContent() {
       "http://localhost:1455", // Codex specific port
     ];
 
-    // Method 1: postMessage to opener (popup mode)
-    // Send once per expected origin. The browser delivers the message only
-    // when the opener's origin matches the targetOrigin we pass. Using "*"
-    // here would leak the code/state to any opener (e.g. an attacker page
-    // that opened this URL in a popup), so iterate over the allowlist.
+    // Method 1: postMessage to opener (popup mode).
+    // Send once per expected origin; the browser delivers the message only
+    // when the opener's origin matches the targetOrigin we pass.
     if (window.opener) {
       for (const origin of expectedOrigins) {
         try {
           window.opener.postMessage({ type: "oauth_callback", data: callbackData }, origin);
-          relayed = true;
-        } catch (e) {
-          console.log("postMessage failed:", e);
+        } catch {
+          /* opener refused the message */
         }
       }
     }
@@ -74,37 +77,50 @@ function CallbackContent() {
       const channel = new BroadcastChannel("oauth_callback");
       channel.postMessage(callbackData);
       channel.close();
-      relayed = true;
-    } catch (e) {
-      console.log("BroadcastChannel failed:", e);
+    } catch {
+      /* BroadcastChannel unavailable */
     }
 
     // Method 3: localStorage event (fallback)
     try {
       localStorage.setItem("oauth_callback", JSON.stringify({ ...callbackData, timestamp: Date.now() }));
-      relayed = true;
-    } catch (e) {
-      console.log("localStorage failed:", e);
+    } catch {
+      /* localStorage unavailable */
     }
 
     if (!(code || token || error)) {
-      setTimeout(() => setStatus("manual"), 0);
-      return;
+      const manualTimer = setTimeout(() => {
+        setCallbackUrl(window.location.href);
+        setStatus("manual");
+      }, 0);
+      return () => clearTimeout(manualTimer);
     }
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setStatus("success");
-    setTimeout(() => {
+    const successTimer = setTimeout(() => setStatus("success"), 0);
+    const closeTimer = setTimeout(() => {
       window.close();
       setTimeout(() => setStatus("done"), 500);
     }, 1500);
+    return () => {
+      clearTimeout(successTimer);
+      clearTimeout(closeTimer);
+    };
   }, [searchParams]);
+
+  const copiedUrl = copied === "callback-url";
 
   if (status === "processing") {
     return (
-      <CallbackStatusCard headingId="callback-title" tone="progress" icon="progress_activity" title="Processing..." spin>
-        <p className="auth-status-message" role="status" aria-live="polite">
-          Please wait while we complete the authorization.
+      <CallbackStatusCard
+        headingId="callback-title"
+        tone="progress"
+        label="OAuth callback"
+        icon="progress_activity"
+        title="Processing authorization"
+        spin
+      >
+        <p className="status-panel__message" role="status" aria-live="polite">
+          Please wait while the authorization completes. Keep this window open.
         </p>
       </CallbackStatusCard>
     );
@@ -112,21 +128,55 @@ function CallbackContent() {
 
   if (status === "success" || status === "done") {
     return (
-      <CallbackStatusCard headingId="callback-title" tone="success" icon="check_circle" title="Authorization Successful!">
-        <p className="auth-status-message" role="status" aria-live="polite">
-          {status === "success" ? "This window will close automatically..." : "You can close this tab now."}
+      <CallbackStatusCard
+        headingId="callback-title"
+        tone="success"
+        label="OAuth callback"
+        icon="check_circle"
+        title="Authorization complete"
+        actions={
+          <Link href="/dashboard" className="status-panel__link">Open dashboard</Link>
+        }
+      >
+        <p className="status-panel__message" role="status" aria-live="polite">
+          {status === "success" ? "This window will close automatically." : "You can close this tab now."}
         </p>
       </CallbackStatusCard>
     );
   }
 
   return (
-    <CallbackStatusCard headingId="callback-title" tone="manual" icon="info" title="Copy This URL">
-      <p className="auth-status-message">
-        Please copy the URL from the address bar and paste it in the application.
+    <CallbackStatusCard
+      headingId="callback-title"
+      tone="manual"
+      label="Manual handoff"
+      icon="info"
+      title="Copy this URL"
+      actions={
+        <>
+          <button
+            type="button"
+            onClick={() => { copy(callbackUrl, "callback-url").catch(() => {}); }}
+            aria-label={copiedUrl ? "Copied callback URL" : "Copy callback URL"}
+            className="status-panel__copy"
+            disabled={!callbackUrl}
+          >
+            <Icon name={copiedUrl ? "check" : "copy"} size={16} />
+            <span className="grid text-center">
+              <span className={copiedUrl ? "invisible col-start-1 row-start-1" : "visible col-start-1 row-start-1"}>Copy URL</span>
+              <span aria-hidden="true" className={copiedUrl ? "visible col-start-1 row-start-1" : "invisible col-start-1 row-start-1"}>Copied</span>
+            </span>
+          </button>
+          <Link href="/dashboard" className="status-panel__link">Open dashboard</Link>
+          <span className="sr-only" aria-live="polite">{copiedUrl ? "Copied to clipboard" : ""}</span>
+        </>
+      }
+    >
+      <p className="status-panel__message">
+        Copy the URL from the address bar and paste it into the application.
       </p>
-      <div className="code-surface auth-status-url">
-        <code>{typeof window !== "undefined" ? window.location.href : ""}</code>
+      <div className="code-surface status-panel__url">
+        <code>{callbackUrl || "Reading the current address..."}</code>
       </div>
     </CallbackStatusCard>
   );
@@ -139,9 +189,16 @@ function CallbackContent() {
 export default function CallbackPage() {
   return (
     <Suspense fallback={
-      <CallbackStatusCard headingId="callback-loading-title" tone="progress" icon="progress_activity" title="Processing..." spin>
-        <p className="auth-status-message" role="status" aria-live="polite">
-          Please wait while we complete the authorization.
+      <CallbackStatusCard
+        headingId="callback-loading-title"
+        tone="progress"
+        label="OAuth callback"
+        icon="progress_activity"
+        title="Processing authorization"
+        spin
+      >
+        <p className="status-panel__message" role="status" aria-live="polite">
+          Please wait while the authorization completes. Keep this window open.
         </p>
       </CallbackStatusCard>
     }>

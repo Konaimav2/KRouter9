@@ -325,36 +325,44 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
   }, [nodes.length]);
 
   return (
-    <div ref={containerRef} className="h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] sm:h-[480px]">
-      {providers.length === 0 ? (
-        <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">
-          No providers connected
-        </div>
-      ) : (
-        <ReactFlow
-          key={providersKey}
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          fitView
-          fitViewOptions={fitOpts}
-          minZoom={0.1}
-          maxZoom={2}
-          onInit={onInit}
-          proOptions={{ hideAttribution: true }}
-          panOnDrag
-          zoomOnScroll
-          zoomOnPinch
-          zoomOnDoubleClick
-          preventScrolling={false}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          elementsSelectable={false}
-        >
-          <Controls showInteractive={false} className="react-flow-controls-custom" />
-        </ReactFlow>
-      )}
+    <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-2 text-xs text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-[var(--radius-pill)] bg-[var(--accent)]" />Active route</span>
+        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-[var(--radius-pill)] bg-[var(--success)]" />Last provider</span>
+        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-[var(--radius-pill)] bg-[var(--danger)]" />Error provider</span>
+        <span className="ms-auto font-mono tabular-nums">{providers.length} connected</span>
+      </div>
+      <div ref={containerRef} className="h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] sm:h-[480px]">
+        {providers.length === 0 ? (
+          <div className="flex h-full items-center justify-center px-4 text-center text-sm text-[var(--text-muted)]">
+            No providers connected
+          </div>
+        ) : (
+          <ReactFlow
+            key={providersKey}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            fitView
+            fitViewOptions={fitOpts}
+            minZoom={0.1}
+            maxZoom={2}
+            onInit={onInit}
+            proOptions={{ hideAttribution: true }}
+            panOnDrag
+            zoomOnScroll
+            zoomOnPinch
+            zoomOnDoubleClick
+            preventScrolling={false}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable={false}
+          >
+            <Controls showInteractive={false} className="react-flow-controls-custom" />
+          </ReactFlow>
+        )}
+      </div>
     </div>
   );
 }

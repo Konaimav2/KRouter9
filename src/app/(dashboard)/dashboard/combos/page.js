@@ -291,99 +291,99 @@ export default function CombosPage() {
       />
 
       <div className="combo-sections flex min-w-0 flex-col gap-5">
-      <section className="combo-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="combo-track-title">
-        <header className="combo-panel__header flex min-h-14 flex-col gap-2 border-b border-[var(--border-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h2 id="combo-track-title" className="text-lg font-semibold text-[var(--text)]">Routes</h2>
-            <p className="text-xs text-[var(--text-muted)]">{combos.length} ordered route{combos.length === 1 ? "" : "s"}</p>
-          </div>
-        </header>
-
-        {actionError && (
-          <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] bg-[var(--danger-wash)] p-4 sm:flex-row sm:items-center sm:justify-between" role="alert">
-            <span className="flex items-center gap-2 text-sm text-[var(--danger)]"><Icon name="error" />{actionError}</span>
-            <Button size="sm" variant="secondary" onClick={() => setActionError("")}>Dismiss</Button>
-          </div>
-        )}
-        {fetchError ? (
-          <div className="p-4">
-            <LoadFailedState title="Routing data could not be loaded" message={fetchError} onRetry={fetchData} />
-          </div>
-        ) : combos.length === 0 ? (
-          <div className="combo-empty flex flex-col items-center gap-3 px-4 py-12 text-center">
-            <span className="combo-empty__mark grid size-11 place-items-center rounded-[var(--radius-pill)] border border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--accent)]">
-              <Icon name="route" size={22} />
-            </span>
-            <p className="font-semibold text-[var(--text)]">No combos yet</p>
-            <p className="mx-auto max-w-lg text-sm text-[var(--text-muted)]">Create an ordered route. Fallback begins at position 01 and advances only when a model cannot serve the request.</p>
-            <Button icon="add" onClick={() => setShowCreateModal(true)}>Create combo</Button>
-          </div>
-        ) : (
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {combos.map((combo, routeIndex) => (
-              <ComboCard
-                key={combo.id}
-                routeIndex={routeIndex}
-                combo={combo}
-                getCaps={getCaps}
-                activeProviders={activeProviders}
-                copied={copied}
-                onCopy={copy}
-                onDelete={() => handleDelete(combo.id, combo.name)}
-                onChangeModels={(models) => handleUpdate(combo.id, { name: combo.name, models }, combo.name)}
-                onRename={(newName, models) => handleRename(combo.id, combo.name, newName, models)}
-                strategy={comboStrategies[combo.name] || {}}
-                onSetStrategy={(patch) => handleSetComboStrategy(combo.name, patch)}
-                expanded={openComboId === combo.id}
-                onToggleExpanded={(nextOpen) => setOpenComboId(nextOpen ? combo.id : null)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <Disclosure
-        id="routing-model"
-        className="shadow-[var(--shadow-panel)]"
-        summary={(
-          <span className="flex flex-wrap items-center gap-2">
-            <span id="route-mode-title" className="text-lg font-semibold text-[var(--text)]">Routing model</span>
-            <span className="text-xs font-normal text-[var(--text-muted)]">One alias, three ways to route a request.</span>
-          </span>
-        )}
-      >
-        <div className="grid gap-px overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--border-subtle)] md:grid-cols-3">
-          {[
-            ["01", "Fallback", "Try each model in order until one succeeds.", "One successful call"],
-            ["02", "Round robin", "Rotate the starting model across requests.", "One successful call"],
-            ["03", "Fusion", "Run the panel in parallel, then ask a judge to synthesize.", "Panel calls + judge call"],
-          ].map(([step, title, copyText, cost]) => (
-            <div key={title} className="relative bg-[var(--surface)] p-4">
-              <div className="mb-3 flex items-center gap-3">
-                <span className="font-mono text-xs tabular-nums text-[var(--accent)]">{step}</span>
-                <span className="h-px flex-1 bg-[var(--border-strong)]" />
-                <Icon name={title === "Fusion" ? "gavel" : "route"} size={17} className="text-[var(--text-muted)]" />
-              </div>
-              <p className="font-semibold text-[var(--text)]">{title}</p>
-              <p className="mt-1 text-sm text-[var(--text-muted)]">{copyText}</p>
-              <p className="mt-3 font-mono text-xs text-[var(--text-muted)]">Cost: {cost}</p>
+        <section className="combo-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="combo-track-title">
+          <header className="combo-panel__header flex min-h-14 flex-col gap-2 border-b border-[var(--border-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h2 id="combo-track-title" className="text-lg font-semibold text-[var(--text)]">Routes</h2>
+              <p className="text-xs text-[var(--text-muted)]">{combos.length} ordered route{combos.length === 1 ? "" : "s"} in evaluation order.</p>
             </div>
-          ))}
-        </div>
-      </Disclosure>
+            <p className="text-xs text-[var(--text-muted)]">Position 01 is tried first.</p>
+          </header>
 
-      <section className="combo-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="capacity-route-title">
-        <header className="combo-panel__header border-b border-[var(--border-subtle)] px-4 py-3">
-          <h2 id="capacity-route-title" className="text-lg font-semibold text-[var(--text)]">Capacity adapters</h2>
-          <p className="text-xs text-[var(--text-muted)]">Capability-specific fallback pools remain independent from combos.</p>
-        </header>
-        <CapacityAdapterSection
-          capacityAdapter={capacityAdapter}
-          onChange={handleSetCapacityAdapter}
-          activeProviders={activeProviders}
-          getCaps={getCaps}
-        />
-      </section>
+          {actionError && (
+            <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] bg-[var(--danger-wash)] p-4 sm:flex-row sm:items-center sm:justify-between" role="alert">
+              <span className="flex items-center gap-2 text-sm text-[var(--danger)]"><Icon name="error" />{actionError}</span>
+              <Button size="sm" variant="secondary" onClick={() => setActionError("")}>Dismiss</Button>
+            </div>
+          )}
+          {fetchError ? (
+            <div className="p-4">
+              <LoadFailedState title="Routing data could not be loaded" message={fetchError} onRetry={fetchData} />
+            </div>
+          ) : combos.length === 0 ? (
+            <div className="combo-empty flex flex-col items-center gap-3 px-4 py-12 text-center">
+              <span className="combo-empty__mark grid size-11 place-items-center rounded-[var(--radius-pill)] border border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--accent)]">
+                <Icon name="route" size={22} />
+              </span>
+              <p className="font-semibold text-[var(--text)]">No combos yet</p>
+              <p className="mx-auto max-w-lg text-sm text-[var(--text-muted)]">Create an ordered route. Fallback begins at position 01 and advances only when a model cannot serve the request.</p>
+              <Button icon="add" onClick={() => setShowCreateModal(true)}>Create combo</Button>
+            </div>
+          ) : (
+            <ol className="combo-route-list m-0 flex list-none flex-col divide-y divide-[var(--border-subtle)] p-0">
+              {combos.map((combo, routeIndex) => (
+                <li key={combo.id} className="min-w-0">
+                  <ComboCard
+                    routeIndex={routeIndex}
+                    combo={combo}
+                    getCaps={getCaps}
+                    activeProviders={activeProviders}
+                    copied={copied}
+                    onCopy={copy}
+                    onDelete={() => handleDelete(combo.id, combo.name)}
+                    onChangeModels={(models) => handleUpdate(combo.id, { name: combo.name, models }, combo.name)}
+                    onRename={(newName, models) => handleRename(combo.id, combo.name, newName, models)}
+                    strategy={comboStrategies[combo.name] || {}}
+                    onSetStrategy={(patch) => handleSetComboStrategy(combo.name, patch)}
+                    expanded={openComboId === combo.id}
+                    onToggleExpanded={(nextOpen) => setOpenComboId(nextOpen ? combo.id : null)}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <Disclosure
+          id="routing-model"
+          className="shadow-[var(--shadow-panel)]"
+          summary={(
+            <span className="flex flex-wrap items-center gap-2">
+              <span id="route-mode-title" className="text-lg font-semibold text-[var(--text)]">Routing model</span>
+              <span className="text-xs font-normal text-[var(--text-muted)]">One alias, three ways to route a request.</span>
+            </span>
+          )}
+        >
+          <ol className="m-0 flex list-none flex-col gap-0 p-0">
+            {[
+              ["01", "Fallback", "Try each model in order until one succeeds.", "One successful call", "route"],
+              ["02", "Round robin", "Rotate the starting model across requests.", "One successful call", "sync_alt"],
+              ["03", "Fusion", "Run the panel in parallel, then ask a judge to synthesize.", "Panel calls + judge call", "gavel"],
+            ].map(([step, title, copyText, cost, icon]) => (
+              <li key={title} className="grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 border-t border-[var(--border-subtle)] py-3 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto] sm:items-start">
+                <span className="font-mono text-xs leading-5 tabular-nums text-[var(--accent)]">{step}</span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 font-semibold text-[var(--text)]"><Icon name={icon} size={16} className="shrink-0 text-[var(--text-muted)]" />{title}</p>
+                  <p className="mt-1 text-sm text-[var(--text-muted)]">{copyText}</p>
+                </div>
+                <p className="col-start-2 mt-1 font-mono text-xs text-[var(--text-muted)] sm:col-start-3 sm:mt-0 sm:text-end">Cost: {cost}</p>
+              </li>
+            ))}
+          </ol>
+        </Disclosure>
+
+        <section className="combo-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="capacity-route-title">
+          <header className="combo-panel__header min-h-14 border-b border-[var(--border-subtle)] px-4 py-3">
+            <h2 id="capacity-route-title" className="text-lg font-semibold text-[var(--text)]">Capacity adapters</h2>
+            <p className="text-xs text-[var(--text-muted)]">Capability-specific fallback pools remain independent from combos.</p>
+          </header>
+          <CapacityAdapterSection
+            capacityAdapter={capacityAdapter}
+            onChange={handleSetCapacityAdapter}
+            activeProviders={activeProviders}
+            getCaps={getCaps}
+          />
+        </section>
       </div>
 
       {showCreateModal && (
@@ -622,30 +622,36 @@ function ComboCard({ routeIndex = 0, combo, getCaps, activeProviders = [], copie
 
   return (
     <article className="combo-route">
-      <div className="combo-route__row grid min-h-[var(--row-h-comfortable)] gap-3 px-4 py-3 lg:grid-cols-[minmax(220px,1fr)_minmax(0,1.45fr)_auto] lg:items-center">
-        <div className="flex min-w-0 items-center gap-3 text-start">
+      <div className="combo-route__row grid min-h-[var(--row-h-comfortable)] gap-3 px-4 py-4 lg:grid-cols-[minmax(220px,1fr)_minmax(0,1.45fr)_auto] lg:items-start">
+        <div className="flex min-w-0 items-start gap-3 text-start">
           <span className="combo-route__position flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border-strong)] bg-[var(--surface-muted)] font-mono text-xs tabular-nums text-[var(--accent)]"><span className="sr-only">Route position </span>{positionLabel}</span>
-          <span className="min-w-0">
-            <code className="block truncate font-mono text-sm font-semibold text-[var(--text)]" title={combo.name}>{combo.name}</code>
-            <span className="mt-1 flex flex-wrap items-center gap-2">
+          <div className="min-w-0">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <code className="block min-w-0 max-w-full truncate font-mono text-sm font-semibold text-[var(--text)]" title={combo.name}>{combo.name}</code>
               <Badge variant={strategyVariant} size="sm" dot>{strategyOption.shortLabel}</Badge>
-              <span className="text-xs text-[var(--text-muted)]">{combo.models.length} member{combo.models.length === 1 ? "" : "s"}</span>
             </span>
-          </span>
-        </div>
-        <div className="combo-route__chain flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Ordered route preview">
-          {combo.models.length === 0 ? (
-            <span className="text-xs text-[var(--text-muted)]">No members yet</span>
-          ) : combo.models.slice(0, 4).map((model, index) => (
-            <span key={`${model}-${index}`} className="flex min-w-0 max-w-full items-center gap-2">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border-strong)] bg-[var(--surface)] font-mono text-micro text-[var(--accent)]">{String(index + 1).padStart(2, "0")}</span>
-              <code className="min-w-0 max-w-full break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--text)]" title={model}>{model}</code>
-              {index < Math.min(combo.models.length, 4) - 1 ? <Icon name="arrow_forward" size={14} className="combo-mirror-x shrink-0 text-[var(--text-muted)]" /> : null}
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+              <span>{combo.models.length} member{combo.models.length === 1 ? "" : "s"}</span>
+              {isFusion && <span>Judge: <code className="font-mono text-[var(--text)]">{judge || "auto"}</code></span>}
             </span>
-          ))}
-          {combo.models.length > 4 ? <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">+{combo.models.length - 4} more</span> : null}
+          </div>
         </div>
-        <div className="combo-route__actions flex items-center justify-end gap-2">
+        <div className="combo-route__chain flex min-w-0 flex-col gap-1.5">
+          <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Model chain</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Ordered route preview">
+            {combo.models.length === 0 ? (
+              <span className="text-xs text-[var(--text-muted)]">No members yet</span>
+            ) : combo.models.slice(0, 4).map((model, index) => (
+              <span key={`${model}-${index}`} className="flex min-w-0 max-w-full items-center gap-2">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border-strong)] bg-[var(--surface)] font-mono text-micro text-[var(--accent)]">{String(index + 1).padStart(2, "0")}</span>
+                <code className="min-w-0 max-w-full break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--text)]" title={model}>{model}</code>
+                {index < Math.min(combo.models.length, 4) - 1 ? <Icon name="arrow_forward" size={14} className="combo-mirror-x shrink-0 text-[var(--text-muted)]" /> : null}
+              </span>
+            ))}
+            {combo.models.length > 4 ? <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">+{combo.models.length - 4} more</span> : null}
+          </div>
+        </div>
+        <div className="combo-route__actions flex items-center justify-end gap-2 lg:self-center">
           <ActionButton icon={copied === `combo-${combo.id}` ? "check" : "copy"} label="Copy" onClick={() => onCopy(combo.name, `combo-${combo.id}`)} />
           <ActionButton icon={testing ? "progress_activity" : "play_arrow"} label={testing ? "Testing" : "Test"} onClick={testCombo} disabled={testing || combo.models.length === 0} spin={testing} />
           <div ref={commandRef} className="relative">
@@ -664,20 +670,34 @@ function ComboCard({ routeIndex = 0, combo, getCaps, activeProviders = [], copie
       )}
 
       {expanded && (
-        <div className="combo-route__editor border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 sm:p-4">
-          <div className="space-y-2">
-            <div>
-              <label htmlFor={`rename-${combo.id}`} className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Combo name</label>
-              <Input
-                id={`rename-${combo.id}`}
-                aria-label="Rename combo"
-                value={draftName}
-                onChange={handleDraftNameChange}
-                placeholder={combo.name}
-                error={nameError}
-              />
+        <section className="combo-route__editor border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 sm:p-4" aria-label={`Edit ${combo.name} route`}>
+          <div className="flex flex-col gap-4">
+            <header className="flex min-w-0 flex-col gap-1">
+              <h3 className="text-sm font-semibold text-[var(--text)]">Edit route</h3>
+              <p className="text-xs text-[var(--text-muted)]">Rename the alias, choose a strategy, then reorder members. Position 01 runs first.</p>
+            </header>
+            <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+              <div className="min-w-0">
+                <label htmlFor={`rename-${combo.id}`} className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Combo name</label>
+                <Input
+                  id={`rename-${combo.id}`}
+                  aria-label="Rename combo"
+                  value={draftName}
+                  onChange={handleDraftNameChange}
+                  placeholder={combo.name}
+                  error={nameError}
+                />
+              </div>
+              <div className="min-w-0">
+                <span id={`strategy-${combo.id}`} className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Routing strategy</span>
+                <div className="grid grid-cols-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)]" role="group" aria-label="Routing strategy" aria-labelledby={`strategy-${combo.id}`}>{STRATEGY_OPTIONS.map((option) => <button key={option.value} type="button" aria-pressed={current === option.value} onClick={() => { if (current === option.value) return; onSetStrategy({ fallbackStrategy: option.value }); }} className={`min-h-11 px-3 text-xs font-medium ${current === option.value ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"}`}>{option.shortLabel}</button>)}</div>
+              </div>
             </div>
-            <div className="grid grid-cols-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)]" role="group" aria-label="Routing strategy">{STRATEGY_OPTIONS.map((option) => <button key={option.value} type="button" aria-pressed={current === option.value} onClick={() => { if (current === option.value) return; onSetStrategy({ fallbackStrategy: option.value }); }} className={`min-h-11 px-3 text-xs font-medium ${current === option.value ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"}`}>{option.shortLabel}</button>)}</div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Members</h4>
+                <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">{String(draftModels.length).padStart(2, "0")} slot{draftModels.length === 1 ? "" : "s"}</span>
+              </div>
             <p className="sr-only">Press Space or Enter on a reorder handle to pick up a member, use the arrow keys to move it, and press Escape to cancel.</p>
             {draftModels.map((model, index) => (
               <div
@@ -738,11 +758,18 @@ function ComboCard({ routeIndex = 0, combo, getCaps, activeProviders = [], copie
                 </div>
               </div>
             ))}
-            <button type="button" onClick={() => { if (!routeLocked) setShowAddModel(true); }} disabled={routeLocked} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] bg-[var(--surface)] font-medium text-[var(--accent)] hover:bg-[var(--accent-wash)] disabled:cursor-not-allowed disabled:opacity-40"><Icon name="add" size={17} />Add model</button>
+              <button type="button" onClick={() => { if (!routeLocked) setShowAddModel(true); }} disabled={routeLocked} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] bg-[var(--surface)] font-medium text-[var(--accent)] hover:bg-[var(--accent-wash)] disabled:cursor-not-allowed disabled:opacity-40"><Icon name="add" size={17} />Add model</button>
+            </div>
             {saveError && <p role="alert" className="text-xs text-[var(--danger)]">{saveError}</p>}
-            <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-[var(--text-muted)]">{dirty ? "Unsaved order changes" : "Route order saved"}</p><div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" onClick={cancelRoute} disabled={saving}>Cancel</Button><Button size="sm" onClick={saveMembers} loading={saving} disabled={!dirty || !!nameError || saving}>Save route</Button></div></div>
+            <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-[var(--text-muted)]">{dirty ? "Unsaved order changes" : "Route order saved"}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" onClick={cancelRoute} disabled={saving}>Cancel</Button>
+                <Button size="sm" onClick={saveMembers} loading={saving} disabled={!dirty || !!nameError || saving}>Save route</Button>
+              </div>
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
       {testResult && (

@@ -26,7 +26,7 @@ function ToastItem({ notification, onDismiss }) {
   }, [duration, id, onDismiss]);
 
   return (
-    <div className={`toast toast--${type}`} role="group" aria-label={title || message || "Notification"}>
+    <div className={`toast toast--${type}`} data-type={type} role="group" aria-label={title || message || "Notification"}>
       <Icon name={icon} size={18} className="toast__icon" aria-hidden="true" />
       <div className="toast__body">
         {title ? <p className="toast__title">{title}</p> : null}

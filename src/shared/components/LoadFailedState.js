@@ -35,7 +35,7 @@ export default function LoadFailedState({ title, message, onRetry, retrying = fa
           onClick={() => onRetry()}
           disabled={retrying}
           aria-busy={retrying}
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="wr-btn wr-btn--secondary inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Icon name="refresh" className={cn("size-[18px]", retrying && "wr-spinner")} />
           Retry

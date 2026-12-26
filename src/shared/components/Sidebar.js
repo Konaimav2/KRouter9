@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import Image from "next/image";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import { ConfirmModal } from "./Modal";
 import Icon from "./Icon";
 
 const RAIL_COLLAPSED_STORAGE_KEY = "krouter9.railCollapsed";
+const RAIL_NAV_ID = "app-rail-nav";
 
 // Rail groups and destinations (DESIGN.md 6.1). Docs lives in the top bar.
 const ZONES = [
@@ -82,6 +83,11 @@ function readInitialCollapsed() {
   return false;
 }
 
+function readDirection() {
+  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") return "ltr";
+  return window.getComputedStyle(document.documentElement).direction === "rtl" ? "rtl" : "ltr";
+}
+
 export default function Sidebar({ onCollapsedChange }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -121,7 +127,7 @@ export default function Sidebar({ onCollapsedChange }) {
     };
   }, []);
 
-  const toggleCollapsed = () => {
+  const toggleCollapsed = useCallback(() => {
     const next = !collapsed;
     setTooltip(null);
     setCollapsed(next);
@@ -130,7 +136,7 @@ export default function Sidebar({ onCollapsedChange }) {
     } catch {
       // Ignore storage failures; the rail still toggles for this session.
     }
-  };
+  }, [collapsed]);
 
   // A collapsed-only tooltip must not linger after expanding or route changes.
   useEffect(() => {
@@ -138,22 +144,22 @@ export default function Sidebar({ onCollapsedChange }) {
     setTooltip(null);
   }, [collapsed, pathname]);
 
-  const hideTooltip = () => setTooltip(null);
-  const showTooltip = (event, label) => {
+  const hideTooltip = useCallback(() => setTooltip(null), []);
+  const showTooltip = useCallback((event, label) => {
     if (!collapsed) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const isRtl = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
-      && window.getComputedStyle(document.documentElement).direction === "rtl";
+    const isRtl = readDirection() === "rtl";
     setTooltip({
       label,
       pathname,
+      id: `rail-tooltip-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`,
       style: {
         top: rect.top + rect.height / 2,
         left: isRtl ? rect.left - 8 : rect.right + 8,
         transform: isRtl ? "translate(-100%, -50%)" : "translateY(-50%)",
       },
     });
-  };
+  }, [collapsed, pathname]);
   const tooltipHandlers = (label) => (collapsed ? {
     onMouseEnter: (event) => showTooltip(event, label),
     onMouseLeave: hideTooltip,
@@ -177,6 +183,7 @@ export default function Sidebar({ onCollapsedChange }) {
     ? "/dashboard/profile#updates"
     : "/dashboard/profile";
   const versionTitle = `Version v${APP_CONFIG.version}${updateInfo ? ", update available" : ""}`;
+  const collapseLabel = collapsed ? "Expand navigation" : "Collapse navigation";
 
   return (
     <>
@@ -189,7 +196,7 @@ export default function Sidebar({ onCollapsedChange }) {
           </span>
         </Link>
 
-        <nav className="app-rail__nav" aria-label="Dashboard destinations">
+        <nav id={RAIL_NAV_ID} className="app-rail__nav" aria-label="Dashboard destinations">
           {ZONES.map((zoneGroup) => {
             const items = zoneGroup.items.filter(([, , , gate]) => gate !== "translator" || enableTranslator);
             if (!items.length) return null;
@@ -258,9 +265,11 @@ export default function Sidebar({ onCollapsedChange }) {
             type="button"
             onClick={toggleCollapsed}
             className="app-rail__collapse"
-            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-            title={collapsed ? "Expand navigation" : "Collapse navigation"}
-            {...tooltipHandlers(collapsed ? "Expand navigation" : "Collapse navigation")}
+            aria-label={collapseLabel}
+            aria-expanded={!collapsed}
+            aria-controls={RAIL_NAV_ID}
+            title={collapseLabel}
+            {...tooltipHandlers(collapseLabel)}
           >
             <Icon name={collapsed ? "chevron_right" : "chevron_left"} size={18} aria-hidden="true" />
             <span className="app-rail__footer-label">{collapsed ? "Expand" : "Collapse"}</span>
@@ -281,7 +290,7 @@ export default function Sidebar({ onCollapsedChange }) {
       </aside>
 
       {collapsed && tooltip && tooltip.pathname === pathname ? (
-        <span className="rail-tooltip" role="tooltip" style={tooltip.style}>{tooltip.label}</span>
+        <span id={tooltip.id} className="rail-tooltip" role="tooltip" style={tooltip.style}>{tooltip.label}</span>
       ) : null}
 
       <ConfirmModal

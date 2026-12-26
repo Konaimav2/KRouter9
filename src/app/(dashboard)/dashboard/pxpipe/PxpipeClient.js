@@ -184,8 +184,9 @@ export default function PxpipeClient() {
 
   return (
     <div className="pxpipe-page flex min-w-0 max-w-full flex-col gap-5">
-      <header className="flex min-w-0 flex-col gap-3 border-b border-[var(--border)] pb-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="pxpipe-hero flex min-w-0 flex-col gap-3 border-b border-[var(--border)] pb-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Observe</p>
           <h1 className="page-title text-title font-semibold tracking-[-0.02em]">PXPIPE</h1>
           <p className="mt-1 max-w-[64ch] text-sm text-[var(--text-muted)]">Compression module state, measured token savings, and recent decisions.</p>
         </div>
@@ -203,10 +204,23 @@ export default function PxpipeClient() {
         <StatusSkeleton />
       ) : status ? (
         <>
-          <Panel title="Pipeline status" summary="Compression module state and current activity">
-            <div className="pxpipe-metrics grid gap-px bg-[var(--border-subtle)] sm:grid-cols-2 xl:grid-cols-3">
+          <section
+            aria-labelledby="pxpipe-status-title"
+            className="surface-panel min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
+          >
+            <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Pipeline</p>
+                <h2 id="pxpipe-status-title" className="m-0 text-lg font-semibold text-[var(--text)]">Pipeline status</h2>
+              </div>
+              <span className={`inline-flex shrink-0 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1 text-xs font-medium ${statusTone}`}>
+                <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+                {statusLabel}
+              </span>
+            </header>
+            <div className="grid gap-px bg-[var(--border-subtle)] sm:grid-cols-2 xl:grid-cols-3">
               <MetricCell
-                label="Status"
+                label="State"
                 value={statusLabel}
                 icon={health?.healthy ? CheckCircle2 : CircleDashed}
                 tone={statusTone}
@@ -224,17 +238,28 @@ export default function PxpipeClient() {
                 icon={Clock3}
                 sub="module loaded"
               />
-              <MetricCell label="Requests" value={num(w?.requests)} icon={Activity} />
-              <MetricCell label="Compressed" value={num(w?.compressed)} icon={Gauge} tone="text-[var(--success)]" />
-              <MetricCell label="Bypassed" value={num(w?.bypassed)} icon={CircleDashed} />
             </div>
-          </Panel>
+            <dl className="pxpipe-pipeline-counts m-0 grid grid-cols-3 gap-px border-t border-[var(--border-subtle)] bg-[var(--border-subtle)]">
+              <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-4 py-3">
+                <dt className="text-micro text-[var(--text-muted)]">Requests</dt>
+                <dd className="m-0 font-mono text-base font-semibold tabular-nums text-[var(--text)]">{num(w?.requests)}</dd>
+              </div>
+              <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-4 py-3">
+                <dt className="text-micro text-[var(--text-muted)]">Compressed</dt>
+                <dd className="m-0 font-mono text-base font-semibold tabular-nums text-[var(--success)]">{num(w?.compressed)}</dd>
+              </div>
+              <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-4 py-3">
+                <dt className="text-micro text-[var(--text-muted)]">Bypassed</dt>
+                <dd className="m-0 font-mono text-base font-semibold tabular-nums text-[var(--text)]">{num(w?.bypassed)}</dd>
+              </div>
+            </dl>
+          </section>
 
           {!installed ? (
             <section className="surface-panel flex min-w-0 items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
               <CircleDashed size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-[var(--text)]">PXPIPE is not installed</h2>
+                <h2 className="m-0 text-sm font-semibold text-[var(--text)]">PXPIPE is not installed</h2>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">Install and enable the compression module in Token Saver settings to collect savings data.</p>
               </div>
             </section>
@@ -248,8 +273,8 @@ export default function PxpipeClient() {
             <div className="grid gap-px bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-4">
               {savingsCells.map((cell) => (
                 <div key={cell.label} className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] p-4">
-                  <p className="text-xs text-[var(--text-muted)]">{cell.label}</p>
-                  <p className={`break-words font-mono text-xl font-semibold tabular-nums ${cell.good ? "text-[var(--success)]" : "text-[var(--text)]"}`}>{cell.value}</p>
+                  <p className="m-0 text-xs text-[var(--text-muted)]">{cell.label}</p>
+                  <p className={`m-0 break-words font-mono text-xl font-semibold tabular-nums ${cell.good ? "text-[var(--success)]" : "text-[var(--text)]"}`}>{cell.value}</p>
                 </div>
               ))}
             </div>
@@ -260,49 +285,74 @@ export default function PxpipeClient() {
             </div>
           </Panel>
 
-          <Panel title="Savings timeline" summary="Tokens saved over the last 30 days">
-            <div className="p-4 sm:p-5">
-              {stats === null ? (
-                <p className="flex min-h-32 items-center justify-center gap-2 text-center text-sm text-[var(--text-muted)]">
-                  <CircleDashed size={18} aria-hidden="true" /> Savings statistics are unavailable.
-                </p>
-              ) : hasTimelineSavings ? (
-                <div role="img" aria-label="Tokens saved over the last 30 days">
-                  <ResponsiveContainer width="100%" height={220}>
-                    <AreaChart data={timeline} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                      <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
-                      <XAxis
-                        dataKey="date"
-                        tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-                        tickFormatter={(d) => (typeof d === "string" ? d.slice(5) : "")}
-                        tickLine={false}
-                        axisLine={{ stroke: "var(--border)" }}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-                        tickFormatter={fmtTokens}
-                        width={48}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <Tooltip
-                        formatter={(value) => [fmtTokens(value), "Tokens saved"]}
-                        contentStyle={{ background: "var(--surface-raised)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius-control)", color: "var(--text)" }}
-                        labelStyle={{ color: "var(--text-muted)" }}
-                        itemStyle={{ color: "var(--text)" }}
-                        cursor={{ stroke: "var(--border-strong)" }}
-                      />
-                      <Area type="monotone" dataKey="tokensSavedEst" stroke="var(--chart-1)" fill="var(--accent-wash)" strokeWidth={2} />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <div className="flex min-h-32 items-center justify-center gap-2 text-center text-sm text-[var(--text-muted)]">
-                  <CircleDashed size={18} aria-hidden="true" /> No savings recorded yet. Enable PXPIPE and route a large Claude request.
-                </div>
-              )}
-            </div>
-          </Panel>
+          <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            <Panel title="Savings timeline" summary="Tokens saved over the last 30 days">
+              <div className="p-4 sm:p-5">
+                {stats === null ? (
+                  <p className="flex min-h-32 items-center justify-center gap-2 text-center text-sm text-[var(--text-muted)]">
+                    <CircleDashed size={18} aria-hidden="true" /> Savings statistics are unavailable.
+                  </p>
+                ) : hasTimelineSavings ? (
+                  <div role="img" aria-label="Tokens saved over the last 30 days">
+                    <ResponsiveContainer width="100%" height={220}>
+                      <AreaChart data={timeline} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
+                        <XAxis
+                          dataKey="date"
+                          tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+                          tickFormatter={(d) => (typeof d === "string" ? d.slice(5) : "")}
+                          tickLine={false}
+                          axisLine={{ stroke: "var(--border)" }}
+                        />
+                        <YAxis
+                          tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+                          tickFormatter={fmtTokens}
+                          width={48}
+                          tickLine={false}
+                          axisLine={false}
+                        />
+                        <Tooltip
+                          formatter={(value) => [fmtTokens(value), "Tokens saved"]}
+                          contentStyle={{ background: "var(--surface-raised)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius-control)", color: "var(--text)" }}
+                          labelStyle={{ color: "var(--text-muted)" }}
+                          itemStyle={{ color: "var(--text)" }}
+                          cursor={{ stroke: "var(--border-strong)" }}
+                        />
+                        <Area type="monotone" dataKey="tokensSavedEst" stroke="var(--chart-1)" fill="var(--accent-wash)" strokeWidth={2} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="flex min-h-32 items-center justify-center gap-2 text-center text-sm text-[var(--text-muted)]">
+                    <CircleDashed size={18} aria-hidden="true" /> No savings recorded yet. Enable PXPIPE and route a large Claude request.
+                  </div>
+                )}
+              </div>
+            </Panel>
+
+            <Panel id="logs" title="Install log" summary="PXPIPE setup output">
+              <div className="p-4 sm:p-5">
+                {logs === null ? (
+                  <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+                    <CircleDashed size={17} aria-hidden="true" /> Install log is unavailable.
+                  </p>
+                ) : logs.installLog ? (
+                  <pre
+                    tabIndex={0}
+                    role="group"
+                    aria-label="PXPIPE install log"
+                    className="code-surface pxpipe-log mt-0 max-h-64 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border border-[var(--border)] p-3 font-mono text-[13px] leading-[18px] tabular-nums"
+                  >
+                    {logs.installLog}
+                  </pre>
+                ) : (
+                  <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+                    <CircleDashed size={17} aria-hidden="true" /> No install log yet.
+                  </p>
+                )}
+              </div>
+            </Panel>
+          </div>
 
           <Panel title="History" summary="Latest 50 compression decisions">
             <div tabIndex={0} role="region" aria-label="Compression history table" className="max-w-full overflow-x-auto">
@@ -321,10 +371,10 @@ export default function PxpipeClient() {
                     const applied = Boolean(ev.applied);
                     const failed = ev.reason === "transform_error" || ev.reason === "timeout";
                     const pillTone = applied
-                      ? "border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] bg-[var(--success-pill-bg)] text-[var(--success)]"
+                      ? "border-[var(--success)] bg-[var(--success-pill-bg)] text-[var(--success)]"
                       : failed
-                        ? "border-[color-mix(in_srgb,var(--danger)_35%,var(--surface))] bg-[var(--danger-pill-bg)] text-[var(--danger)]"
-                        : "border-[color-mix(in_srgb,var(--warning)_35%,var(--surface))] bg-[var(--warning-pill-bg)] text-[var(--warning)]";
+                        ? "border-[var(--danger)] bg-[var(--danger-pill-bg)] text-[var(--danger)]"
+                        : "border-[var(--warning)] bg-[var(--warning-pill-bg)] text-[var(--warning)]";
                     const pillClass = `pxpipe-pill inline-flex min-h-6 max-w-full items-center gap-2 whitespace-normal break-words rounded-[var(--radius-pill)] border px-2.5 py-0.5 text-xs font-medium ${pillTone}`;
                     const pillLabel = applied ? "Compressed" : REASON_LABELS[ev.reason] || ev.reason || "N/A";
                     const recorded = ev.ts ? new Date(ev.ts).toLocaleString() : null;
@@ -355,29 +405,6 @@ export default function PxpipeClient() {
                   ) : null}
                 </tbody>
               </table>
-            </div>
-          </Panel>
-
-          <Panel id="logs" title="Install log" summary="PXPIPE setup output">
-            <div className="p-4 sm:p-5">
-              {logs === null ? (
-                <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                  <CircleDashed size={17} aria-hidden="true" /> Install log is unavailable.
-                </p>
-              ) : logs.installLog ? (
-                <pre
-                  tabIndex={0}
-                  role="group"
-                  aria-label="PXPIPE install log"
-                  className="code-surface pxpipe-log mt-0 max-h-64 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border border-[var(--border)] p-3 font-mono text-[13px] leading-[18px] tabular-nums"
-                >
-                  {logs.installLog}
-                </pre>
-              ) : (
-                <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                  <CircleDashed size={17} aria-hidden="true" /> No install log yet.
-                </p>
-              )}
             </div>
           </Panel>
         </>

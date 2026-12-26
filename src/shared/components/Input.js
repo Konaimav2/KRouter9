@@ -4,6 +4,9 @@ import { useId } from "react";
 import Icon from "./Icon";
 import { cn } from "@/shared/utils/cn";
 
+// Warm Relay text field (DESIGN.md section 7): label above, helper below,
+// error below in danger text. 44px touch height, 10px radius, strong border on
+// plain surfaces, accent border plus solid 2px focus outline on focus.
 export default function Input({
   label,
   type = "text",
@@ -38,7 +41,7 @@ export default function Input({
       )}
       <div className="relative">
         {icon && (
-          <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-[var(--text-muted)]">
+          <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-[var(--text-muted)]" aria-hidden="true">
             <Icon name={icon} className="text-[20px]" />
           </div>
         )}
@@ -50,6 +53,7 @@ export default function Input({
           onChange={onChange}
           disabled={disabled}
           aria-describedby={describedBy}
+          aria-errormessage={error ? errorId : undefined}
           aria-invalid={error ? "true" : undefined}
           aria-required={required || undefined}
           className={cn(
@@ -59,7 +63,7 @@ export default function Input({
             // iOS zoom fix
             "text-[16px] sm:text-sm",
             "focus:border-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
-            error ? "border-[var(--danger)]" : "border-[var(--border-strong)]",
+            error ? "wr-field--invalid border-[var(--danger)]" : "border-[var(--border-strong)]",
             icon && "ps-10",
             inputClassName
           )}
@@ -73,7 +77,7 @@ export default function Input({
           role="alert"
           className="flex items-center gap-1 text-xs text-[var(--danger)]"
         >
-          <Icon name="error" className="text-[14px]" />
+          <Icon name="error" className="text-[14px]" aria-hidden="true" />
           {error}
         </p>
       )}

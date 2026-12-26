@@ -56,6 +56,15 @@ function harness(file, { exportNames = [], mocks = {}, strict = false } = {}) {
 function all(node, predicate) {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap((child) => all(child, predicate));
+  // Resolve plain function components (e.g. Header's extracted Breadcrumb)
+  // so the tree walk can see their rendered output, not just JSX children.
+  if (typeof node.type === "function" && !predicate(node)) {
+    try {
+      return all(node.type(node.props || {}), predicate);
+    } catch {
+      return [];
+    }
+  }
   return [...(predicate(node) ? [node] : []), ...React.Children.toArray(node.props?.children).flatMap((child) => all(child, predicate))];
 }
 const find = (node, predicate) => all(node, predicate)[0];
@@ -310,35 +319,34 @@ describe("F10 media combo breadcrumb", () => {
 });
 
 // ---------------------------------------------------------------- F5
-describe("F5 basic-chat hydration", () => {
-  const STORE = {
-    "basicChat.sessions": JSON.stringify([{ id: "s1", title: "Saved", updatedAt: "2026-11-01T00:00:00Z", messages: [] }]),
-    "basicChat.activeSessionId": "s1",
-    "basicChat.activeProviderId": "openai",
-    "basicChat.draft": "hello",
-  };
+// Session history is server-synced (GET/POST/PUT/DELETE
+// /api/dashboard/playground/sessions[/id]), never localStorage-sourced. A
+// one-time migration imports any legacy browser-only sessions, then clears
+// them, so a stale local copy can never shadow the server's copy.
+describe("F5 basic-chat history: server-synced, legacy-migrated", () => {
+  const LEGACY_SESSIONS_KEY = "basic-chat.sessions";
+  const LEGACY_KEYS = ["basic-chat.sessions", "basic-chat.activeSessionId", "basic-chat.activeProviderId", "basic-chat.draft"];
   function chat() {
     return harness(`${dashboard}basic-chat/BasicChatPageClient.js`);
   }
-  function seedStorage() {
-    const store = {};
-    const source = readFileSync(new URL(`${dashboard}basic-chat/BasicChatPageClient.js`, root), "utf8");
-    const keys = Object.fromEntries([...source.matchAll(/(\w+):\s*"([^"]+)"/g)].filter(([, k]) => ["sessions", "activeSessionId", "activeProviderId", "draft"].includes(k)).map(([, k, v]) => [k, v]));
-    store[keys.sessions] = STORE["basicChat.sessions"];
-    store[keys.activeSessionId] = "s1";
-    store[keys.activeProviderId] = "openai";
-    store[keys.draft] = "hello";
-    const localStorage = { getItem: vi.fn((k) => (k in store ? store[k] : null)), setItem: vi.fn((k, v) => { store[k] = String(v); }), removeItem: vi.fn() };
-    return { store, localStorage, keys };
+  function seedLegacyStorage(sessions) {
+    const store = { [LEGACY_SESSIONS_KEY]: JSON.stringify(sessions) };
+    const localStorage = {
+      getItem: vi.fn((k) => (k in store ? store[k] : null)),
+      setItem: vi.fn((k, v) => { store[k] = String(v); }),
+      removeItem: vi.fn((k) => { delete store[k]; }),
+    };
+    return { store, localStorage };
   }
 
-  it("the first client render equals the SSR render even with storage seeded", () => {
+  it("the first client render equals the SSR render (no sync fetch before mount)", () => {
     // SSR: no window.
     const ssr = chat();
     ssr.render();
     const ssrState = ssr.states.slice(0, 12);
-    // Client: window + seeded storage.
-    const { localStorage } = seedStorage();
+    // Client: window + seeded legacy storage, but the migration/fetch only
+    // runs inside a useEffect, never during the render itself.
+    const { localStorage } = seedLegacyStorage([{ id: "s1", title: "Saved", updatedAt: "2026-11-01T00:00:00Z", messages: [{ id: "m1", role: "user", content: "hi" }] }]);
     vi.stubGlobal("window", { localStorage, matchMedia: () => ({ matches: false }), addEventListener: () => {}, removeEventListener: () => {} });
     vi.stubGlobal("localStorage", localStorage);
     const client = chat();
@@ -347,24 +355,41 @@ describe("F5 basic-chat hydration", () => {
     expect(localStorage.getItem).not.toHaveBeenCalled();
   });
 
-  it("sessions, active ids and draft load from storage after mount, without being overwritten", () => {
-    const { localStorage, store, keys } = seedStorage();
+  it("imports legacy local sessions once, clears them, then loads the server's copy", async () => {
+    const { localStorage, store } = seedLegacyStorage([{ id: "s1", title: "Legacy", updatedAt: "2026-11-01T00:00:00Z", messages: [{ id: "m1", role: "user", content: "hi" }] }]);
     vi.stubGlobal("window", { localStorage, matchMedia: () => ({ matches: false }), addEventListener: () => {}, removeEventListener: () => {} });
     vi.stubGlobal("localStorage", localStorage);
     vi.stubGlobal("document", { addEventListener: () => {}, removeEventListener: () => {} });
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      calls.push({ url: String(url), method: init?.method || "GET" });
+      if (url === "/api/dashboard/playground/sessions" && (!init || init.method === undefined)) {
+        return { ok: true, status: 200, json: async () => ({ sessions: [{ id: "s1", title: "Legacy", updatedAt: "2026-11-01T00:00:00Z", messages: [{ id: "m1", role: "user", content: "hi" }] }] }) };
+      }
+      if (url === "/api/dashboard/playground/sessions" && init?.method === "POST") {
+        return { ok: true, status: 200, json: async () => ({ sessions: [], count: 1 }) };
+      }
+      if (url === "/api/providers?mode=full") {
+        return { ok: true, status: 200, json: async () => ({ connections: [] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    }));
+
     const h = chat();
     h.render();
-    // Run only the first effect pass (mount), then re-render as React would.
     h.runEffects();
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
     h.render();
-    h.runEffects();
+
+    const importCall = calls.find((call) => call.url === "/api/dashboard/playground/sessions" && call.method === "POST");
+    expect(importCall).toBeTruthy();
+    const getCall = calls.find((call) => call.url === "/api/dashboard/playground/sessions" && call.method === "GET");
+    expect(getCall).toBeTruthy();
+    // Legacy keys are cleared once the migration has run.
+    for (const key of LEGACY_KEYS) expect(store[key]).toBeUndefined();
     const flat = JSON.stringify(h.states);
-    expect(flat).toContain("Saved");
-    expect(h.states).toContain("hello");
-    expect(h.states).toContain("s1");
-    expect(JSON.parse(store[keys.sessions])[0].title).toBe("Saved");
-    expect(store[keys.draft]).toBe("hello");
+    expect(flat).toContain("Legacy");
   });
 });
 

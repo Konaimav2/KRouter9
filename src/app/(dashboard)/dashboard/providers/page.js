@@ -551,7 +551,29 @@ export default function ProvidersPage() {
   const pinnedExpanded = pinnedOpen === null ? pinnedTotal <= 3 : pinnedOpen;
 
   if (loading) {
-    return <div className="providers-page space-y-3" role="status" aria-busy="true"><span className="sr-only">Loading providers</span>{Array.from({ length: 8 }, (_, index) => <CardSkeleton key={index} />)}</div>;
+    return (
+      <div className="providers-page flex min-w-0 flex-col gap-5" role="status" aria-busy="true">
+        <span className="sr-only">Loading providers</span>
+        <div aria-hidden="true" className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-2">
+            <div className="h-8 w-44 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+            <div className="h-4 w-72 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+          </div>
+          <div className="h-11 w-32 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+        </div>
+        <div aria-hidden="true" className="providers-summary">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="providers-summary__cell">
+              <div className="h-3 w-16 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+              <div className="h-6 w-10 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+            </div>
+          ))}
+        </div>
+        <div aria-hidden="true" className="flex flex-col gap-4">
+          {Array.from({ length: 3 }, (_, index) => <CardSkeleton key={index} />)}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -566,96 +588,111 @@ export default function ProvidersPage() {
           <Button size="sm" icon="add" id="add-endpoint-trigger" aria-haspopup="menu" aria-expanded={addMenuOpen} aria-controls="add-endpoint-menu" onClick={() => setAddMenuOpen((open) => !open)}>Add endpoint</Button>
           {addMenuOpen && (
             <div id="add-endpoint-menu" role="menu" aria-label="Add endpoint" className="add-endpoint-menu absolute end-0 top-full z-[var(--z-popover)] mt-2 w-56 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] py-1 shadow-[var(--shadow-menu)]">
-              <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setShowAddCompatibleModal(true); }} className="flex min-h-11 w-full items-center px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-hover)]">OpenAI compatible</button>
-              <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setShowAddAnthropicCompatibleModal(true); }} className="flex min-h-11 w-full items-center border-t border-[var(--border-subtle)] px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-hover)]">Anthropic compatible</button>
+              <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setShowAddCompatibleModal(true); }} className="flex min-h-11 w-full items-center px-3 text-start text-sm text-[var(--text)] hover:bg-[var(--surface-hover)]">OpenAI compatible</button>
+              <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setShowAddAnthropicCompatibleModal(true); }} className="flex min-h-11 w-full items-center border-t border-[var(--border-subtle)] px-3 text-start text-sm text-[var(--text)] hover:bg-[var(--surface-hover)]">Anthropic compatible</button>
             </div>
           )}
         </div>
       </header>
 
-      <section className="providers-summary" aria-label="Fleet summary">
-        <div className="providers-summary__cell">
-          <span className="providers-summary__label">Providers</span>
-          <span className="providers-summary__value">{fleetProviderCount}</span>
+      <section className="min-w-0" aria-labelledby="providers-summary-title">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="providers-summary-title" className="text-sm font-semibold text-[var(--text-muted)]">Fleet summary</h2>
+          <p className="text-xs text-[var(--text-muted)]">{healthCounts.disabled} disabled connection{healthCounts.disabled === 1 ? "" : "s"} included</p>
         </div>
-        <div className="providers-summary__cell">
-          <span className="providers-summary__label">Connections</span>
-          <span className="providers-summary__value">{connections.length}</span>
-        </div>
-        <div className="providers-summary__cell">
-          <span className="providers-summary__label">Ready</span>
-          <span className="providers-summary__value">{healthCounts.connected}</span>
-        </div>
-        <div className="providers-summary__cell">
-          <span className="providers-summary__label">Errors</span>
-          <span className={`providers-summary__value${healthCounts.errors > 0 ? " providers-summary__value--danger" : ""}`}>{healthCounts.errors}</span>
+        <div className="providers-summary">
+          <div className="providers-summary__cell">
+            <span className="providers-summary__label">Providers</span>
+            <span className="providers-summary__value">{fleetProviderCount}</span>
+            <span className="text-xs text-[var(--text-muted)]">Registered lanes</span>
+          </div>
+          <div className="providers-summary__cell">
+            <span className="providers-summary__label">Connections</span>
+            <span className="providers-summary__value">{connections.length}</span>
+            <span className="text-xs text-[var(--text-muted)]">Saved accounts</span>
+          </div>
+          <div className="providers-summary__cell">
+            <span className="providers-summary__label">Ready</span>
+            <span className="providers-summary__value">{healthCounts.connected}</span>
+            <span className="text-xs text-[var(--text-muted)]">Passing last test</span>
+          </div>
+          <div className="providers-summary__cell">
+            <span className="providers-summary__label">Errors</span>
+            <span className={`providers-summary__value${healthCounts.errors > 0 ? " providers-summary__value--danger" : ""}`}>{healthCounts.errors}</span>
+            <span className="text-xs text-[var(--text-muted)]">{healthCounts.errors > 0 ? "Needs attention" : "No active errors"}</span>
+          </div>
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3" role="group" aria-label="Provider filters">
-        <div className="relative min-w-0 flex-1 basis-full sm:basis-60">
-          <label htmlFor="providers-search" className="sr-only">Search providers</label>
-          <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-[var(--text-muted)]">
-            <Icon name="search" className="text-[18px]" />
+      <div className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-panel)] sm:p-4" role="group" aria-label="Provider filters">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 basis-full sm:basis-60">
+            <label htmlFor="providers-search" className="sr-only">Search providers</label>
+            <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-[var(--text-muted)]">
+              <Icon name="search" className="text-[18px]" />
+            </div>
+            <input
+              id="providers-search"
+              type="search"
+              value={searchQuery}
+              onChange={(event) => { if (typeof setSearchQuery === "function") setSearchQuery(event.target.value); }}
+              placeholder="Search providers"
+              autoComplete="off"
+              className="providers-search min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] ps-10 pe-3 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
+            />
           </div>
-          <input
-            id="providers-search"
-            type="search"
-            value={searchQuery}
-            onChange={(event) => { if (typeof setSearchQuery === "function") setSearchQuery(event.target.value); }}
-            placeholder="Search providers"
-            autoComplete="off"
-            className="providers-search min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] ps-10 pe-3 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
-          />
+          {searchQuery ? (
+            <button type="button" onClick={clearSearch} aria-label="Clear provider search" className="providers-search-clear inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]">
+              <Icon name="close" className="text-[18px]" />
+            </button>
+          ) : null}
+          <div className="ms-auto"><ModelAvailabilityBadge /></div>
         </div>
-        {searchQuery ? (
-          <button type="button" onClick={clearSearch} aria-label="Clear provider search" className="providers-search-clear inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]">
-            <Icon name="close" className="text-[18px]" />
-          </button>
-        ) : null}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Connection status filter">
-          {statusFilters.map((filter) => {
-            const active = filter.id === "all"
-              ? statusFilter === "all" && errorClassFilter === "all"
-              : statusFilter === filter.id;
-            return (
-              <button key={filter.id} type="button" aria-pressed={active} onClick={() => {
-                if (filter.id === "all") { setStatusFilter("all"); setErrorClassFilter("all"); return; }
-                setStatusFilter(active ? "all" : filter.id);
-                setErrorClassFilter("all");
-              }} className={`providers-filter-chip inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-compact)] border px-2.5 py-1 text-left transition-colors ${active ? "border-[var(--accent)] bg-[var(--accent-pill-bg)]" : "border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-                <StatusGlyph type={filter.glyph} />
-                {filter.count !== null ? (
-                  <>
-                    <span className={`self-end font-mono text-data leading-none tabular-nums ${active ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{filter.count}</span>
+        <div className="flex min-w-0 flex-col gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Connection status filter">
+            <span className="me-1 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Status</span>
+            {statusFilters.map((filter) => {
+              const active = filter.id === "all"
+                ? statusFilter === "all" && errorClassFilter === "all"
+                : statusFilter === filter.id;
+              return (
+                <button key={filter.id} type="button" aria-pressed={active} onClick={() => {
+                  if (filter.id === "all") { setStatusFilter("all"); setErrorClassFilter("all"); return; }
+                  setStatusFilter(active ? "all" : filter.id);
+                  setErrorClassFilter("all");
+                }} className={`providers-filter-chip inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-compact)] border px-2.5 py-1 text-start transition-colors ${active ? "border-[var(--accent)] bg-[var(--accent-pill-bg)]" : "border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+                  <StatusGlyph type={filter.glyph} />
+                  {filter.count !== null ? (
+                    <>
+                      <span className={`self-end font-mono text-data leading-none tabular-nums ${active ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{filter.count}</span>
+                      <span className={`min-w-0 truncate text-xs ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{filter.label}</span>
+                    </>
+                  ) : (
                     <span className={`min-w-0 truncate text-xs ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{filter.label}</span>
-                  </>
-                ) : (
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Error class filter">
+            <span className="me-1 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Errors</span>
+            {visibleErrorClassFilters.length > 0 ? visibleErrorClassFilters.map((filter) => {
+              const active = errorClassFilter === filter.id;
+              return (
+                <button key={filter.id} type="button" aria-pressed={active} onClick={() => {
+                  setErrorClassFilter(active ? "all" : filter.id);
+                  setStatusFilter("all");
+                }} className={`providers-filter-chip inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-compact)] border px-2.5 py-1 text-start transition-colors ${active ? "border-[var(--accent)] bg-[var(--accent-pill-bg)]" : "border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+                  <StatusGlyph type="error" />
+                  <span className={`self-end font-mono text-data leading-none tabular-nums ${active ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{filter.count}</span>
                   <span className={`min-w-0 truncate text-xs ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{filter.label}</span>
-                )}
-              </button>
-            );
-          })}
+                </button>
+              );
+            }) : (
+              <span className="text-xs text-[var(--text-muted)]">No errors</span>
+            )}
+          </div>
         </div>
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Error class filter">
-          <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Errors</span>
-          {visibleErrorClassFilters.length > 0 ? visibleErrorClassFilters.map((filter) => {
-            const active = errorClassFilter === filter.id;
-            return (
-              <button key={filter.id} type="button" aria-pressed={active} onClick={() => {
-                setErrorClassFilter(active ? "all" : filter.id);
-                setStatusFilter("all");
-              }} className={`providers-filter-chip inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-compact)] border px-2.5 py-1 text-left transition-colors ${active ? "border-[var(--accent)] bg-[var(--accent-pill-bg)]" : "border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-                <StatusGlyph type="error" />
-                <span className={`self-end font-mono text-data leading-none tabular-nums ${active ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{filter.count}</span>
-                <span className={`min-w-0 truncate text-xs ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{filter.label}</span>
-              </button>
-            );
-          }) : (
-            <span className="text-xs text-[var(--text-muted)]">No errors</span>
-          )}
-        </div>
-        <div className="ms-auto"><ModelAvailabilityBadge /></div>
       </div>
 
       {fetchError && (
@@ -673,11 +710,14 @@ export default function ProvidersPage() {
 
       <section className="flex min-w-0 flex-col gap-3" aria-labelledby="provider-lanes-title">
         <header className="flex flex-wrap items-end justify-between gap-2">
-          <h2 id="provider-lanes-title" className="text-lg font-semibold text-[var(--text)]">Provider lanes</h2>
-          <p className="text-sm text-[var(--text-muted)]">Connected-first matrix grouped by authentication.</p>
+          <div className="min-w-0">
+            <h2 id="provider-lanes-title" className="text-lg font-semibold text-[var(--text)]">Provider lanes</h2>
+            <p className="text-sm text-[var(--text-muted)]">Connected-first matrix grouped by authentication.</p>
+          </div>
+          <p className="font-mono text-micro tabular-nums text-[var(--text-muted)]">{registryGroups.reduce((sum, group) => sum + group.entries.length, 0)} lanes shown</p>
         </header>
         {!hasAnyResult ? (
-          <div className="flex flex-col items-center rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-10 text-center shadow-[var(--shadow-panel)]">
+          <div className="flex flex-col items-center overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] px-4 py-10 text-center shadow-[var(--shadow-panel)]">
             <Icon name="search_off" size={28} className="text-[var(--text-muted)]" />
             <p className="mt-3 font-semibold text-[var(--text)]">No providers match</p>
             <p className="mt-1 text-sm text-[var(--text-muted)]">Clear the active search or status filters to restore the registry.</p>
@@ -703,15 +743,23 @@ export default function ProvidersPage() {
 
       <section className="providers-custom-endpoints overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="pinned-route-lanes-title" data-component="Disclosure">
         <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-4 py-2">
-          <button type="button" onClick={() => setPinnedOpen(!pinnedExpanded)} aria-expanded={pinnedExpanded} aria-controls="pinned-route-lanes-list" className="providers-custom-summary inline-flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-[var(--text)]">
+          <button type="button" onClick={() => setPinnedOpen(!pinnedExpanded)} aria-expanded={pinnedExpanded} aria-controls="pinned-route-lanes-list" className="providers-custom-summary inline-flex min-h-11 items-center gap-2 text-start text-sm font-semibold text-[var(--text)]">
             <span aria-hidden="true" className={`providers-custom-chevron inline-flex ${pinnedExpanded ? "rotate-90" : ""}`}><Icon name="chevron_right" className="text-[20px] text-[var(--text-muted)]" /></span>
             <span id="pinned-route-lanes-title">Custom endpoints</span>
-            <span className="inline-flex min-h-5 items-center rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 font-mono text-data tabular-nums text-[var(--text-muted)]">{pinnedTotal}</span>
-            <span className={`inline-flex min-h-5 items-center rounded-[var(--radius-pill)] px-2 py-0.5 text-xs font-semibold ${pinnedSummary.errors > 0 ? "bg-[var(--danger-pill-bg)] text-[var(--danger)]" : "bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>{pinnedSummary.errors} {pinnedSummary.errors === 1 ? "error" : "errors"}</span>
-            <span className={`inline-flex min-h-5 items-center rounded-[var(--radius-pill)] px-2 py-0.5 text-xs font-semibold ${pinnedSummary.disabled > 0 ? "bg-[var(--warning-pill-bg)] text-[var(--warning)]" : "bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>{pinnedSummary.disabled} disabled</span>
           </button>
-          <p className="text-xs text-[var(--text-muted)]">OpenAI and Anthropic compatible endpoints.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-h-5 items-center rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 font-mono text-data tabular-nums text-[var(--text-muted)]">{pinnedTotal}</span>
+            <span className={`inline-flex min-h-5 items-center gap-1 rounded-[var(--radius-pill)] px-2 py-0.5 text-xs font-semibold ${pinnedSummary.errors > 0 ? "bg-[var(--danger-pill-bg)] text-[var(--danger)]" : "bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>
+              <StatusGlyph type={pinnedSummary.errors > 0 ? "error" : "unknown"} />
+              {pinnedSummary.errors} {pinnedSummary.errors === 1 ? "error" : "errors"}
+            </span>
+            <span className={`inline-flex min-h-5 items-center gap-1 rounded-[var(--radius-pill)] px-2 py-0.5 text-xs font-semibold ${pinnedSummary.disabled > 0 ? "bg-[var(--warning-pill-bg)] text-[var(--warning)]" : "bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>
+              <StatusGlyph type={pinnedSummary.disabled > 0 ? "warning" : "unknown"} />
+              {pinnedSummary.disabled} disabled
+            </span>
+          </div>
         </header>
+        <p className="border-t border-[var(--border-subtle)] px-4 py-2 text-xs text-[var(--text-muted)]">OpenAI and Anthropic compatible endpoints.</p>
         {pinnedExpanded && (
           <div id="pinned-route-lanes-list" className="border-t border-[var(--border-subtle)]">
             {pinnedTotal === 0 ? (
@@ -739,11 +787,11 @@ function ProviderGroup({ label, count, onTest, testing, children }) {
   const [open, setOpen] = useState(true);
   return (
     <section className="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
-      <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-2">
-        <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="inline-flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-[var(--text)]">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-2">
+        <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="inline-flex min-h-11 items-center gap-2 text-start text-sm font-semibold text-[var(--text)]">
           <Icon name={open ? "expand_more" : "chevron_right"} className="text-[20px] text-[var(--text-muted)]" />
           <span>{label}</span>
-          <span className="font-mono text-data tabular-nums text-[var(--text-muted)]">{count}</span>
+          <span className="inline-flex min-h-5 items-center rounded-[var(--radius-compact)] bg-[var(--surface)] px-1.5 font-mono text-data tabular-nums text-[var(--text-muted)]">{count}</span>
         </button>
         <Button size="sm" variant="ghost" icon="play_arrow" loading={testing} onClick={onTest}>Test</Button>
       </header>
@@ -816,13 +864,16 @@ function ProviderSignalRow({ position, providerId, provider, stats, authType, on
         : "bg-[var(--surface-muted)] text-[var(--text-muted)]";
 
   return (
-    <div className={`provider-row grid min-h-[var(--row-h-default)] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 sm:grid-cols-[2.5rem_minmax(180px,1.4fr)_minmax(220px,1fr)_auto] ${allDisabled ? "bg-[var(--surface-muted)]" : "hover:bg-[var(--surface-hover)]"}`}>
-      <span className="border-e border-[var(--border-subtle)] pe-3 text-center font-mono text-xs tabular-nums text-[var(--accent)]">{String(position).padStart(2, "0")}</span>
+    <div className={`provider-row grid min-h-[var(--row-h-default)] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[2.5rem_minmax(0,1fr)_minmax(190px,auto)_auto] ${allDisabled ? "bg-[var(--surface-muted)]" : "hover:bg-[var(--surface-hover)]"}`}>
+      <span className="row-span-2 self-stretch border-e border-[var(--border-subtle)] pe-3 text-center font-mono text-xs leading-[3.5rem] tabular-nums text-[var(--accent)] sm:row-span-1 sm:self-auto sm:leading-normal">{String(position).padStart(2, "0")}</span>
       <Link href={providerHref} className="hit-target flex min-w-0 items-center gap-3 rounded-[var(--radius-compact)]">
         <ProviderIcon src={iconPath} alt={provider.name} size={30} className="size-8 shrink-0 rounded-[var(--radius-compact)] object-contain" fallbackText={provider.textIcon || provider.id.slice(0, 2).toUpperCase()} fallbackColor={provider.color} />
-        <span className="min-w-0"><span className="block truncate text-sm font-semibold text-[var(--text)]" title={provider.name}>{provider.name}</span>{provider.displaySlug ? <span className="block break-all font-mono text-xs text-[var(--text-muted)]">{provider.displaySlug}</span> : <span className="block text-xs text-[var(--text-muted)]">{authLabel}</span>}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-[var(--text)]" title={provider.name}>{provider.name}</span>
+          {provider.displaySlug ? <span className="block break-all font-mono text-xs text-[var(--text-muted)]">{provider.displaySlug}</span> : <span className="block text-xs text-[var(--text-muted)]">{authLabel}</span>}
+        </span>
       </Link>
-      <Link href={providerHref} className="hit-target col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ps-[3.25rem] text-xs sm:col-span-1 sm:ps-0">
+      <Link href={providerHref} className="hit-target col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ps-[2.75rem] text-xs sm:col-start-3 sm:ps-0">
         <span className={`provider-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2 py-0.5 font-medium ${pillClass}`}>
           <StatusGlyph type={state} />
           <span>{stateLabel}</span>
@@ -837,7 +888,7 @@ function ProviderSignalRow({ position, providerId, provider, stats, authType, on
         {isCompatible && <span className="rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-micro text-[var(--text-muted)]">{provider.apiType === "responses" ? "Responses" : "Chat"}</span>}
         {isAnthropicCompatible && <span className="rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-micro text-[var(--text-muted)]">Messages</span>}
       </Link>
-      <div className="flex items-center justify-end gap-2">
+      <div className="col-start-3 row-start-1 flex items-center justify-end gap-2 sm:col-start-4 sm:row-start-auto">
         {total > 0 && <Toggle size="sm" checked={!allDisabled} onChange={(active) => onToggle(active)} title={allDisabled ? "Enable provider" : "Disable provider"} />}
         <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)]"><Icon name="chevron_right" /></span>
       </div>

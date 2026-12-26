@@ -16,16 +16,18 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
   const iconClass = testStatus === "ok" ? "text-[var(--success)]" : testStatus === "error" ? "text-[var(--danger)]" : undefined;
 
   return (
-    <div className={`group rounded-[var(--radius-control)] border px-3 py-2 hover:bg-[var(--surface-hover)] ${borderColor}`}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className={`group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] px-3 py-2 last:border-b-0 hover:bg-[var(--surface-hover)] ${borderColor}`}>
+      <span className="flex size-11 items-center justify-center rounded-[var(--radius-compact)]">
         <Icon name={testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"} size={16} className={iconClass} />
-        <div className="flex min-w-0 flex-col gap-1">
-          <code className="break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-muted)]">{fullModel}</code>
-          {model.name && <span className="ps-1 text-micro italic text-[var(--text-muted)]">{model.name}</span>}
-        </div>
+      </span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <code className="w-fit max-w-full break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-muted)]">{fullModel}</code>
+        {model.name && <span className="ps-1 text-micro italic text-[var(--text-muted)]">{model.name}</span>}
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-1">
         {onTest && (
           <div className="relative group/btn">
-            <button type="button" onClick={onTest} disabled={isTesting} aria-label={`Test ${fullModel}`} className={`-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] transition-opacity hover:bg-[var(--surface-muted)] hover:text-[var(--accent)] ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"}`}>
+            <button type="button" onClick={onTest} disabled={isTesting} aria-label={`Test ${fullModel}`} className={`inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] transition-opacity hover:bg-[var(--surface-muted)] hover:text-[var(--accent)] ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"}`}>
               <Icon name={isTesting ? "progress_activity" : "science"} size={14} className={isTesting ? "motion-safe:animate-spin" : ""} />
             </button>
             <span className="pointer-events-none absolute left-1/2 top-5 mt-1 -translate-x-1/2 whitespace-nowrap text-micro text-[var(--text-muted)] opacity-0 transition-opacity group-hover/btn:opacity-100">
@@ -34,7 +36,7 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
           </div>
         )}
         <div className="relative group/btn">
-          <button type="button" onClick={() => onCopy(fullModel, `model-${model.id}`)} aria-label={`Copy ${fullModel}`} className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--accent)]">
+          <button type="button" onClick={() => onCopy(fullModel, `model-${model.id}`)} aria-label={`Copy ${fullModel}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--accent)]">
             <Icon name={copied === `model-${model.id}` ? "check" : "content_copy"} size={14} />
           </button>
           <span className="pointer-events-none absolute left-1/2 top-5 mt-1 -translate-x-1/2 whitespace-nowrap text-micro text-[var(--text-muted)] opacity-0 transition-opacity group-hover/btn:opacity-100">
@@ -43,7 +45,7 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
         </div>
         {isFree && <span className="rounded-[var(--radius-compact)] bg-[var(--success-pill-bg)] px-1.5 py-0.5 text-micro font-semibold text-[var(--success)]">FREE</span>}
         {isCustom && (
-          <button type="button" onClick={onDeleteAlias} aria-label={`Remove ${fullModel}`} className="ms-auto -my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] opacity-100 transition-opacity hover:bg-[var(--danger-pill-bg)] hover:text-[var(--danger)] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" title="Remove custom model">
+          <button type="button" onClick={onDeleteAlias} aria-label={`Remove ${fullModel}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] opacity-100 transition-opacity hover:bg-[var(--danger-pill-bg)] hover:text-[var(--danger)] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" title="Remove custom model">
             <Icon name="close" size={14} />
           </button>
         )}
@@ -51,6 +53,7 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
     </div>
   );
 }
+
 
 ModelRow.propTypes = {
   model: PropTypes.shape({ id: PropTypes.string.isRequired }).isRequired,
@@ -213,13 +216,22 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
 
   return (
     <>
-      <Card className="p-4">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[var(--text)]">Models{kindFilter ? `: ${kindFilter.toUpperCase()}` : ""}</h2>
+      <Card className="overflow-hidden p-0">
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-[var(--text)]">Models{kindFilter ? `: ${kindFilter.toUpperCase()}` : ""}</h2>
+            <p className="text-xs text-[var(--text-muted)]">{displayModels.length + myCustomModels.length} model{displayModels.length + myCustomModels.length === 1 ? "" : "s"} available</p>
+          </div>
+          <button
+            onClick={() => setShowAddCustomModel(true)}
+            className="flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            <Icon name="add" size={14} />
+            Add Model
+          </button>
         </div>
-        {testError && <p role="alert" className="mb-3 break-words text-xs text-[var(--danger)]">{testError}</p>}
-
-        <div className="flex flex-wrap gap-3">
+        {testError && <p role="alert" className="break-words border-b border-[var(--border-subtle)] px-4 py-2 text-xs text-[var(--danger)]">{testError}</p>}
+        <div className="flex min-w-0 flex-col">
           {displayModels.map((model) => {
             const fullModel = `${providerAlias}/${model.id}`;
             const existingAlias = Object.entries(modelAliases).find(([, m]) => m === fullModel)?.[0];
@@ -256,14 +268,9 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
               isCustom
             />
           ))}
-
-          <button
-            onClick={() => setShowAddCustomModel(true)}
-            className="flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-          >
-            <Icon name="add" size={14} />
-            Add Model
-          </button>
+          {displayModels.length + myCustomModels.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">No models listed for this kind. Add a custom model ID to test it.</p>
+          )}
         </div>
       </Card>
 

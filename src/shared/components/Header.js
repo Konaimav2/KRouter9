@@ -14,6 +14,9 @@ import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { translate } from "@/i18n/runtime";
 
+// Gateway health polling contract (DESIGN.md 6.1): poll /api/health every 15s
+// while the tab is visible, guard stale responses by sequence, and treat a
+// previous success older than 30s (or a resumed tab after missed polls) as stale.
 export const GATEWAY_POLL_MS = 15000;
 export const GATEWAY_TIMEOUT_MS = 4000;
 export const GATEWAY_STALE_MS = 30000;
@@ -24,6 +27,24 @@ const MEDIA_COMBO_TITLE = "Media combo";
 // a display label instead of the raw segment.
 const MEDIA_HUB_LABEL = "Web";
 const mediaKindLabel = (kindId, kindConfig) => kindConfig?.label || (kindId === "web" ? MEDIA_HUB_LABEL : kindId);
+
+const STATIC_PAGE_INFO = [
+  { match: (pathname) => pathname.includes("/providers") && !pathname.includes("/media-providers"), info: { title: "Providers", description: "Manage your AI provider connections", icon: "dns", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/combos"), info: { title: "Combos", description: "Model combos with fallback", icon: "layers", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/usage"), info: { title: "Usage & Analytics", description: "Monitor your API usage, token consumption, and request logs", icon: "bar_chart", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/auth-files"), info: { title: "Auth Files", description: "Map provider credentials stored in the local database", icon: "vpn_key", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/quota"), info: { title: "Quota Tracker", description: "Track and manage your API quota limits", icon: "data_usage", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/mitm"), info: { title: "MITM Proxy", description: "Intercept CLI tool traffic and route through KRouter9", icon: "security", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/pxpipe"), info: { title: "PXPIPE", description: "Image compression module status, savings and history", icon: "image", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/token-saver"), info: { title: "Token Saver", description: "Compress prompts and outputs to save tokens", icon: "savings", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/cli-tools"), info: { title: "CLI Tools", description: "Configure CLI tools", icon: "terminal", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/proxy-pools"), info: { title: "Proxy Pools", description: "Manage your proxy pool configurations", icon: "lan", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/skills"), info: { title: "Agent Skills", description: "Copy a link and paste to your AI to use KRouter9. No install needed", icon: "extension", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/endpoint"), info: { title: "Endpoint", description: "API endpoint configuration", icon: "api", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/profile"), info: { title: "Settings", description: "Manage your preferences", icon: "settings", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/translator"), info: { title: "Translator", description: "Debug translation flow between formats", icon: "translate", breadcrumbs: [] } },
+  { match: (pathname) => pathname.includes("/console-log"), info: { title: "Console Log", description: "Live server console output", icon: "monitor", breadcrumbs: [] } },
+];
 
 const getPageInfo = (pathname) => {
   if (!pathname) return { title: "", description: "", breadcrumbs: [] };
@@ -80,136 +101,24 @@ const getPageInfo = (pathname) => {
   const providerMatch = pathname.match(/\/providers\/([^/]+)$/);
   if (providerMatch) {
     const providerId = providerMatch[1];
-    const providerInfo =
-      OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId];
+    const providerInfo = OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId];
     if (providerInfo) {
       return {
         title: providerInfo.name,
         description: "",
         breadcrumbs: [
           { label: "Providers", href: "/dashboard/providers" },
-          {
-            label: providerInfo.name,
-            image: getProviderIconSrc(providerInfo.id),
-          },
+          { label: providerInfo.name, image: getProviderIconSrc(providerInfo.id) },
         ],
       };
     }
   }
 
-  if (pathname.includes("/providers") && !pathname.includes("/media-providers"))
-    return {
-      title: "Providers",
-      description: "Manage your AI provider connections",
-      icon: "dns",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/combos"))
-    return {
-      title: "Combos",
-      description: "Model combos with fallback",
-      icon: "layers",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/usage"))
-    return {
-      title: "Usage & Analytics",
-      description:
-        "Monitor your API usage, token consumption, and request logs",
-      icon: "bar_chart",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/auth-files"))
-    return {
-      title: "Auth Files",
-      description: "Map provider credentials stored in the local database",
-      icon: "vpn_key",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/quota"))
-    return {
-      title: "Quota Tracker",
-      description: "Track and manage your API quota limits",
-      icon: "data_usage",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/mitm"))
-    return {
-      title: "MITM Proxy",
-      description: "Intercept CLI tool traffic and route through KRouter9",
-      icon: "security",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/pxpipe"))
-    return {
-      title: "PXPIPE",
-      description: "Image compression module status, savings and history",
-      icon: "image",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/token-saver"))
-    return {
-      title: "Token Saver",
-      description: "Compress prompts and outputs to save tokens",
-      icon: "savings",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/cli-tools"))
-    return {
-      title: "CLI Tools",
-      description: "Configure CLI tools",
-      icon: "terminal",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/proxy-pools"))
-    return {
-      title: "Proxy Pools",
-      description: "Manage your proxy pool configurations",
-      icon: "lan",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/skills"))
-    return {
-      title: "Agent Skills",
-      description: "Copy a link and paste to your AI to use KRouter9. No install needed",
-      icon: "extension",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/endpoint"))
-    return {
-      title: "Endpoint",
-      description: "API endpoint configuration",
-      icon: "api",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/profile"))
-    return {
-      title: "Settings",
-      description: "Manage your preferences",
-      icon: "settings",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/translator"))
-    return {
-      title: "Translator",
-      description: "Debug translation flow between formats",
-      icon: "translate",
-      breadcrumbs: [],
-    };
-  if (pathname.includes("/console-log"))
-    return {
-      title: "Console Log",
-      description: "Live server console output",
-      icon: "monitor",
-      breadcrumbs: [],
-    };
-  if (pathname === "/dashboard")
-    return {
-      title: "Endpoint",
-      description: "API endpoint configuration",
-      icon: "api",
-      breadcrumbs: [],
-    };
+  if (pathname === "/dashboard") return { title: "Endpoint", description: "API endpoint configuration", icon: "api", breadcrumbs: [] };
+
+  const staticMatch = STATIC_PAGE_INFO.find((entry) => entry.match(pathname));
+  if (staticMatch) return staticMatch.info;
+
   return { title: "", description: "", breadcrumbs: [] };
 };
 
@@ -325,6 +234,39 @@ export function useGatewayHealth(enabled = true) {
   return { state, browserOffline, retry, checkGateway };
 }
 
+function Breadcrumb({ breadcrumbs }) {
+  return (
+    <nav aria-label="Breadcrumb" className="topbar__breadcrumb">
+      {breadcrumbs.map((crumb, index) => {
+        const label = crumb.raw ? crumb.label : translate(crumb.label);
+        const isLast = index === breadcrumbs.length - 1;
+        return (
+          <div
+            key={`${crumb.href || "current"}-${index}`}
+            className={`topbar__crumb min-w-0 ${isLast ? "topbar__crumb--current" : "topbar__crumb--ancestor"}`}
+          >
+            {index > 0 ? <span aria-hidden="true" className="topbar__crumb-sep">/</span> : null}
+            {crumb.href ? (
+              <Link href={crumb.href} className="topbar__crumb-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link>
+            ) : (
+              <span
+                className="topbar__crumb-current min-w-0 truncate"
+                title={label}
+                aria-current={isLast ? "page" : undefined}
+              >
+                {label}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+// Top bar (DESIGN.md 6.1): three grid zones - truncated page context on the
+// inline start, the non-interactive gateway pill truly centered, and the
+// action cluster (Docs, Change Log, Theme, Language, Account) on the inline end.
 export default function Header({ gatewayState: controlledGatewayState, onOpenChangelog, onOpenNav }) {
   const pathname = usePathname();
   const [displayName, setDisplayName] = useState("");
@@ -333,7 +275,6 @@ export default function Header({ gatewayState: controlledGatewayState, onOpenCha
   const gatewayState = controlledGatewayState ?? health.state;
   const [changelogOpen, setChangelogOpen] = useState(false);
 
-  // Memoize page info to prevent unnecessary recalculations
   const pageInfo = useMemo(() => getPageInfo(pathname), [pathname]);
   const { title, description, comboId } = pageInfo;
   const [comboLabel, setComboLabel] = useState({ id: "", name: "" });
@@ -417,21 +358,7 @@ export default function Header({ gatewayState: controlledGatewayState, onOpenCha
           </button>
           <div className="topbar__context">
             {breadcrumbs.length > 0 ? (
-              <nav aria-label="Breadcrumb" className="topbar__breadcrumb">
-                {breadcrumbs.map((crumb, index) => {
-                  const label = crumb.raw ? crumb.label : translate(crumb.label);
-                  return (
-                    <div key={`${crumb.href || "current"}-${index}`} className={`topbar__crumb min-w-0 ${index < breadcrumbs.length - 1 ? "topbar__crumb--ancestor" : "topbar__crumb--current"}`}>
-                      {index > 0 ? <span aria-hidden="true" className="topbar__crumb-sep">/</span> : null}
-                      {crumb.href ? (
-                        <Link href={crumb.href} className="topbar__crumb-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link>
-                      ) : (
-                        <span className="topbar__crumb-current min-w-0 truncate" title={label}>{label}</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </nav>
+              <Breadcrumb breadcrumbs={breadcrumbs} />
             ) : title ? <span className="topbar__title" title={translate(title)}>{translate(title)}</span> : null}
             {description ? <span className="sr-only">{translate(description)}</span> : null}
             {identityLabel ? <span className="sr-only" data-auth-identity={identityLabel}>{identityLabel}</span> : null}

@@ -40,7 +40,7 @@ export default function Pagination({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-between gap-3 px-2 py-4 sm:flex-row",
+        "wr-pagination flex flex-col items-center justify-between gap-3 px-2 py-4 sm:flex-row",
         className
       )}
     >

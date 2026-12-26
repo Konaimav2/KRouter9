@@ -227,11 +227,12 @@ export default function TranslatorPage() {
     const content = contents[step.id] || "";
     const copyKey = `translator-step-${step.id}`;
     const panelId = `translator-step-${step.id}-panel`;
+    const langLabel = step.lang === "text" ? "plaintext" : "json";
 
     return (
-      <section key={step.id} className="min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 hover:bg-[var(--surface-hover)]">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">
+      <section key={step.id} className={`translator-step min-w-0 ${isExpanded ? "translator-step--open" : ""}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 transition-colors hover:bg-[var(--surface-hover)]">
+          <span className="data-text inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--accent)]" aria-hidden="true">
             {String(step.id).padStart(2, "0")}
           </span>
           <button
@@ -244,9 +245,12 @@ export default function TranslatorPage() {
             <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">
               {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
             </span>
-            <span className="min-w-0">
+            <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-[var(--text)]">{step.label}</span>
-              <span className="block truncate font-mono text-xs text-[var(--text-muted)]">{step.file} · {step.desc}</span>
+              <span className="block truncate font-mono text-xs text-[var(--text-muted)]">{step.file}</span>
+            </span>
+            <span className="hidden shrink-0 rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-micro text-[var(--text-muted)] md:inline-flex">
+              {langLabel}
             </span>
             {content && (
               <span className="hidden shrink-0 items-center gap-1 text-xs text-[var(--success)] sm:inline-flex">
@@ -272,8 +276,8 @@ export default function TranslatorPage() {
           <div id={panelId} className="min-w-0 border-t border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 sm:p-4">
             <div className="code-surface min-w-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)]">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
-                <span className="min-w-0 break-words font-mono text-xs text-[var(--code-muted)]">{step.file}</span>
-                <span className="shrink-0 font-mono text-xs text-[var(--code-muted)]">{step.lang === "text" ? "plaintext" : "json"}</span>
+                <span className="min-w-0 break-words font-mono text-xs text-[var(--code-muted)]">{step.file} · {step.desc}</span>
+                <span className="shrink-0 rounded-[var(--radius-compact)] border border-[var(--border)] px-1.5 py-0.5 font-mono text-micro text-[var(--code-muted)]">{langLabel}</span>
               </div>
               <div className="min-w-0 overflow-hidden">
                 <Editor
@@ -285,7 +289,10 @@ export default function TranslatorPage() {
                   options={EDITOR_OPTIONS}
                 />
               </div>
-              <div className="flex flex-wrap gap-2 border-t border-[var(--border)] p-3">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] p-3">
+                <p className="me-auto hidden min-w-0 flex-1 items-center gap-1.5 text-xs text-[var(--code-muted)] sm:flex">
+                  {content ? "Payload loaded. Edit or run the next stage." : "Load the recorded file or paste a payload to begin."}
+                </p>
                 <Button size="sm" variant="secondary" className="min-h-11" loading={loading[`load-${step.id}`]} onClick={() => handleLoad(step.id)}>
                   <FileInput size={15} aria-hidden="true" />Load
                 </Button>
@@ -304,44 +311,68 @@ export default function TranslatorPage() {
     );
   };
 
+  const loadedStepCount = Object.values(contents).filter(Boolean).length;
+
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-6 px-1 sm:px-0">
-      <header className="flex min-w-0 flex-col gap-3">
+    <div className="translator-page flex min-w-0 max-w-full flex-col gap-5 px-1 sm:px-0">
+      <header className="translator-hero flex min-w-0 flex-col gap-3 border-b border-[var(--border)] pb-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Observe</p>
           <h1 className="page-title text-title font-semibold tracking-[-0.02em] text-[var(--text)]">Translation route</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">Replay the seven-stage request and response ledger.</p>
+          <p className="mt-1 max-w-[var(--layout-reading-max)] text-sm text-[var(--text-muted)]">Replay the seven-stage request and response ledger in a two-pane console.</p>
         </div>
-        {meta && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Detected translation route">
-            <MetaBadge label="src" value={meta.sourceFormat} />
-            <ArrowRight size={14} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-            <MetaBadge label="dst" value={meta.targetFormat} />
-            <MetaBadge label="provider" value={meta.provider} />
-            <MetaBadge label="model" value={meta.model} />
-          </div>
-        )}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="data-text inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--text-muted)]">
+            {loadedStepCount} / {STEPS.length} stages loaded
+          </span>
+          {meta && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Detected translation route">
+              <MetaBadge label="src" value={meta.sourceFormat} />
+              <ArrowRight size={14} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <MetaBadge label="dst" value={meta.targetFormat} />
+              <MetaBadge label="provider" value={meta.provider} />
+              <MetaBadge label="model" value={meta.model} />
+            </div>
+          )}
+        </div>
       </header>
+
       <section
         aria-label="Request and response console"
-        className="surface-panel translator-console min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
+        className="translator-console min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-muted)]"
       >
-        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-2">
-          <div className="translator-pane min-w-0" data-testid="translator-request-pane">
-            <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
-              <h2 className="text-lg font-semibold text-[var(--text)]">Request</h2>
-              <span className="font-mono text-xs text-[var(--text-muted)]">Stages 01 to 04</span>
-            </div>
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {REQUEST_STEPS.map(renderStep)}
-            </div>
+        <div className="translator-console__frame min-w-0 bg-[var(--surface)]">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-2">
+            <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-[var(--text-muted)]">
+              <span aria-hidden="true" className="size-2 rounded-full bg-[var(--accent)]" />
+              Request / response console
+            </span>
+            <span className="data-text shrink-0 text-xs text-[var(--text-muted)]">Stages 01 to 07</span>
           </div>
-          <div className="translator-pane min-w-0" data-testid="translator-response-pane">
-            <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
-              <h2 className="text-lg font-semibold text-[var(--text)]">Response</h2>
-              <span className="font-mono text-xs text-[var(--text-muted)]">Stages 05 to 07</span>
+          <div className="grid min-w-0 grid-cols-1 divide-y divide-[var(--border)] lg:grid-cols-2 lg:divide-x">
+            <div className="translator-pane min-w-0" data-testid="translator-request-pane">
+              <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Pane 01</p>
+                  <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Request</h2>
+                </div>
+                <span className="font-mono text-xs text-[var(--text-muted)]">Stages 01 to 04</span>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {REQUEST_STEPS.map(renderStep)}
+              </div>
             </div>
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {RESPONSE_STEPS.map(renderStep)}
+            <div className="translator-pane min-w-0" data-testid="translator-response-pane">
+              <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Pane 02</p>
+                  <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Response</h2>
+                </div>
+                <span className="font-mono text-xs text-[var(--text-muted)]">Stages 05 to 07</span>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {RESPONSE_STEPS.map(renderStep)}
+              </div>
             </div>
           </div>
         </div>

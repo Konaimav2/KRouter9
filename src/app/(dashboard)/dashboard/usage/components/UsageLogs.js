@@ -78,9 +78,12 @@ export default function UsageLogs() {
     && `${row.time} ${row.model} ${row.provider} ${row.status}`.toLowerCase().includes(query.toLowerCase()),
   );
 
-  return <section className="usage-panel">
+  return <section className="usage-panel flex min-w-0 flex-col">
     <header className="flex min-w-0 flex-wrap items-center gap-[var(--space-3)] border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] p-[var(--space-4)]">
-      <h2 className="usage-panel__title">Request logs</h2>
+      <div className="min-w-0">
+        <h2 className="usage-panel__title">Request logs</h2>
+        <p className="mt-0.5 text-xs text-[var(--text-muted)]">Latest {visible.length} of {rows.length} recorded calls.</p>
+      </div>
       <label className="sr-only" htmlFor="request-search">Search requests</label>
       <input id="request-search" type="search" placeholder="Search requests" value={query} onChange={(event) => setQuery(event.target.value)} className="h-[var(--touch-min)] min-w-0 flex-1 basis-48 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm" />
       <label className="sr-only" htmlFor="status-filter">Status</label>

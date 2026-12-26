@@ -663,8 +663,9 @@ export default function ProxyPoolsPage() {
   if (loading) {
     return (
       <div className="proxy-pools mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-5 sm:gap-6">
-        <header className="flex flex-col gap-4 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-start lg:justify-between">
+        <header className="proxy-pools-hero flex flex-col gap-4 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
+            <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Outbound routing</p>
             <h1 className="page-title text-title font-semibold">Proxy Pools</h1>
             <p className="m-0 mt-1 max-w-[64ch] text-sm text-[var(--text-muted)]">
               Manage outbound proxy routes, health checks, and strict binding for connections and free-provider lanes.
@@ -680,10 +681,20 @@ export default function ProxyPoolsPage() {
     );
   }
 
+  const healthCells = [
+    { label: "Total pools", value: poolSummary.total, dotClass: "" },
+    { label: "Active", value: poolSummary.active, dotClass: "bg-[var(--accent)]" },
+    { label: "Healthy", value: poolSummary.healthy, dotClass: "bg-[var(--success)]" },
+    { label: "Failed", value: poolSummary.failed, dotClass: "bg-[var(--danger)]" },
+    { label: "Untested", value: poolSummary.untested, dotClass: "bg-[var(--text-subtle)]" },
+    { label: "Bound connections", value: poolSummary.bound, dotClass: "" },
+  ];
+
   return (
     <div className="proxy-pools mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-5 sm:gap-6">
-      <header className="flex flex-col gap-4 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-start lg:justify-between">
+      <header className="proxy-pools-hero flex flex-col gap-4 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Outbound routing</p>
           <h1 className="page-title text-title font-semibold">Proxy Pools</h1>
           <p className="m-0 mt-1 max-w-[64ch] text-sm text-[var(--text-muted)]">
             Manage outbound proxy routes, health checks, and strict binding for connections and free-provider lanes.
@@ -762,10 +773,10 @@ export default function ProxyPoolsPage() {
 
       {!loadError && (
         <>
-          <section className="surface-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
-            <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5">
+          <section className="surface-panel min-w-0" aria-labelledby="proxy-health-heading">
+            <header className="surface-panel__header">
               <div className="min-w-0">
-                <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Pool health</h2>
+                <h2 id="proxy-health-heading" className="m-0 text-lg font-semibold text-[var(--text)]">Pool health</h2>
                 <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">
                   Recorded results from each pool&apos;s last test. Run Health Check to refresh them.
                 </p>
@@ -774,14 +785,11 @@ export default function ProxyPoolsPage() {
                 <Icon name="health_and_safety" size={16} />
                 {poolSummary.healthy} of {poolSummary.total} healthy
               </span>
-            </div>
+            </header>
             <dl className="proxy-health-strip m-0 grid grid-cols-2 gap-px overflow-hidden bg-[var(--border-subtle)] sm:grid-cols-3 lg:grid-cols-6">
-              <SummaryMetric label="Total pools" value={poolSummary.total} />
-              <SummaryMetric label="Active" value={poolSummary.active} dotClass="bg-[var(--accent)]" />
-              <SummaryMetric label="Healthy" value={poolSummary.healthy} dotClass="bg-[var(--success)]" />
-              <SummaryMetric label="Failed" value={poolSummary.failed} dotClass="bg-[var(--danger)]" />
-              <SummaryMetric label="Untested" value={poolSummary.untested} dotClass="bg-[var(--text-subtle)]" />
-              <SummaryMetric label="Bound connections" value={poolSummary.bound} />
+              {healthCells.map((cell) => (
+                <SummaryMetric key={cell.label} label={cell.label} value={cell.value} dotClass={cell.dotClass} />
+              ))}
             </dl>
           </section>
 
@@ -792,7 +800,7 @@ export default function ProxyPoolsPage() {
                 <span>Strict pool binding</span>
               </span>
               <span className="flex items-center gap-2 text-xs font-normal text-[var(--text-muted)]">
-                How bound pools and direct fallback behave
+                {poolSummary.strict > 0 ? `${poolSummary.strict} ${poolSummary.strict === 1 ? "pool enforces" : "pools enforce"} strict egress` : "How bound pools and direct fallback behave"}
                 <Icon name="expand_more" size={18} className="proxy-binding-chevron shrink-0 transition-transform" />
               </span>
             </summary>
@@ -924,10 +932,11 @@ export default function ProxyPoolsPage() {
         ) : proxyPools.map((pool, index) => {
           const health = getHealthState(pool.testStatus);
           const freeLaneProviders = freeLaneBindings.pools[pool.id] || [];
+          const boundCount = Number.isFinite(Number(pool.boundConnectionCount)) ? Number(pool.boundConnectionCount) : 0;
           return (
-            <div
+            <article
               key={pool.id}
-              className="proxy-pool-row grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] px-3 py-3 last:border-b-0 hover:bg-[var(--surface-hover)] sm:px-4 md:grid-cols-[auto_2rem_minmax(0,1fr)_auto] md:px-5"
+              className="proxy-pool-row grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] px-3 py-3 last:border-b-0 hover:bg-[var(--surface-hover)] sm:px-4 md:grid-cols-[auto_2rem_minmax(0,1fr)_auto] md:px-5"
             >
               <label className="flex size-11 min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)]">
                 <input
@@ -943,20 +952,20 @@ export default function ProxyPoolsPage() {
               </span>
               <div className="min-w-0 py-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <p className="m-0 min-w-0 break-words text-sm font-semibold text-[var(--text)]">{pool.name}</p>
-                  <span className={`proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2 py-0.5 text-micro font-medium ${health.pill}`}>
+                  <h3 className="m-0 min-w-0 break-words text-sm font-semibold text-[var(--text)]">{pool.name}</h3>
+                  <span className={`proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border px-2 py-0.5 text-micro font-medium ${health.pill}`}>
                     <span aria-hidden="true" className={`proxy-status-dot size-1.5 rounded-full ${health.dot}`} />
                     {health.label}
                   </span>
                   <span className={pool.isActive
-                    ? "proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--success-pill-bg)] px-2 py-0.5 text-micro font-medium text-[var(--success)]"
-                    : "proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--surface-muted)] px-2 py-0.5 text-micro font-medium text-[var(--text-muted)]"}
+                    ? "proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--success)] bg-[var(--success-pill-bg)] px-2 py-0.5 text-micro font-medium text-[var(--success)]"
+                    : "proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-micro font-medium text-[var(--text-muted)]"}
                   >
                     <span aria-hidden="true" className={`proxy-status-dot size-1.5 rounded-full ${pool.isActive ? "bg-[var(--success)]" : "bg-[var(--text-subtle)]"}`} />
                     {pool.isActive ? "Active" : "Inactive"}
                   </span>
                   {pool.strictProxy === true && (
-                    <span className="proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--info-pill-bg)] px-2 py-0.5 text-micro font-medium text-[var(--info)]">
+                    <span className="proxy-status-pill inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--info)] bg-[var(--info-pill-bg)] px-2 py-0.5 text-micro font-medium text-[var(--info)]">
                       <Icon name="lock" size={12} />
                       Strict
                     </span>
@@ -972,13 +981,32 @@ export default function ProxyPoolsPage() {
                   />
                 </div>
 
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
-                  <span>{pool.noProxy ? "No proxy: configured" : "No proxy: none"}</span>
-                  {pool.type && <span>{pool.type} relay</span>}
-                  <span>{pool.boundConnectionCount || 0} bound</span>
-                  {freeLaneProviders.length ? <span className="text-[var(--accent)]">Free lane: {freeLaneProviders.join(", ")}</span> : null}
-                  <span>Last tested: {formatDateTime(pool.lastTestedAt)}</span>
-                </div>
+                <dl className="m-0 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
+                  <div className="flex items-center gap-1">
+                    <dt className="m-0">Bound</dt>
+                    <dd className="data-text m-0 text-[var(--text)]">{boundCount}</dd>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <dt className="m-0">Last tested</dt>
+                    <dd className="m-0 text-[var(--text)]">{formatDateTime(pool.lastTestedAt)}</dd>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <dt className="m-0">No proxy</dt>
+                    <dd className="m-0 text-[var(--text)]">{pool.noProxy ? "configured" : "none"}</dd>
+                  </div>
+                  {pool.type && (
+                    <div className="flex items-center gap-1">
+                      <dt className="m-0">Relay</dt>
+                      <dd className="m-0 text-[var(--text)]">{pool.type}</dd>
+                    </div>
+                  )}
+                  {freeLaneProviders.length ? (
+                    <div className="flex items-center gap-1">
+                      <dt className="m-0">Free lane</dt>
+                      <dd className="m-0 text-[var(--accent)]">{freeLaneProviders.join(", ")}</dd>
+                    </div>
+                  ) : null}
+                </dl>
 
                 {pool.lastError && (
                   <p className="m-0 mt-2 flex items-start gap-1.5 break-words rounded-[var(--radius-compact)] bg-[var(--danger-wash)] px-2 py-1.5 text-xs text-[var(--danger)]">
@@ -999,7 +1027,7 @@ export default function ProxyPoolsPage() {
                 <button
                   type="button"
                   onClick={() => handleTest(pool.id)}
-                  className="proxy-icon-button inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="proxy-icon-button inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={`Test ${pool.name}`}
                   title="Test proxy"
                   disabled={testingId === pool.id}
@@ -1009,7 +1037,7 @@ export default function ProxyPoolsPage() {
                 <button
                   type="button"
                   onClick={() => openEditModal(pool)}
-                  className="proxy-icon-button inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
+                  className="proxy-icon-button inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
                   aria-label={`Edit ${pool.name}`}
                   title="Edit"
                 >
@@ -1018,14 +1046,14 @@ export default function ProxyPoolsPage() {
                 <button
                   type="button"
                   onClick={() => handleDelete(pool)}
-                  className="proxy-icon-button inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)]"
+                  className="proxy-icon-button inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)]"
                   aria-label={`Delete ${pool.name}`}
                   title="Delete"
                 >
                   <Icon name="delete" size={18} />
                 </button>
               </div>
-            </div>
+            </article>
           );
         })}
       </section>

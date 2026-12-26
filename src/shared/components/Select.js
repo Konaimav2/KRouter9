@@ -4,6 +4,9 @@ import { useId } from "react";
 import Icon from "./Icon";
 import { cn } from "@/shared/utils/cn";
 
+// Warm Relay select (DESIGN.md section 7): same field geometry as Input, with
+// the chevron anchored on the logical end. Native options follow color-scheme
+// and the raised surface token.
 export default function Select({
   label,
   options = [],
@@ -41,6 +44,7 @@ export default function Select({
           onChange={onChange}
           disabled={disabled}
           aria-describedby={describedBy}
+          aria-errormessage={error ? errorId : undefined}
           aria-invalid={error ? "true" : undefined}
           aria-required={required || undefined}
           className={cn(
@@ -48,7 +52,7 @@ export default function Select({
             "border transition-colors duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50",
             "text-[16px] sm:text-sm",
             "focus:border-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
-            error ? "border-[var(--danger)]" : "border-[var(--border-strong)]",
+            error ? "wr-field--invalid border-[var(--danger)]" : "border-[var(--border-strong)]",
             selectClassName
           )}
           {...props}
@@ -62,7 +66,7 @@ export default function Select({
             </option>
           ))}
         </select>
-        <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--text-muted)]">
+        <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--text-muted)]" aria-hidden="true">
           <Icon name="expand_more" className="text-[20px]" />
         </div>
       </div>
@@ -72,7 +76,7 @@ export default function Select({
           role="alert"
           className="flex items-center gap-1 text-xs text-[var(--danger)]"
         >
-          <Icon name="error" className="text-[14px]" />
+          <Icon name="error" className="text-[14px]" aria-hidden="true" />
           {error}
         </p>
       )}

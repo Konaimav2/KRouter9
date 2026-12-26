@@ -412,9 +412,10 @@ export default function PricingSettingsPage() {
   const showUnavailable = !loading && !loadError && !currentPricing;
 
   return (
-    <div className="mx-auto w-full max-w-[var(--layout-content-max)] space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <div className="pricing-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-5">
+      <header className="pricing-hero flex flex-col gap-4 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Pricing</p>
           <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Pricing Settings</h1>
           <p className="mt-1 max-w-[60ch] text-sm text-[var(--text-muted)]">
             Configure pricing rates for cost tracking and calculations.
@@ -493,19 +494,23 @@ export default function PricingSettingsPage() {
             </span>
           ) : loadError || !currentPricing ? (
             <span className="pricing-metric__value">
-              <span className="pricing-status inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--danger-pill-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--danger)]">
+              <span className="pricing-status inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--danger)] bg-[var(--danger-pill-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--danger)]">
                 <span className="inline-block size-2 rounded-full bg-current" aria-hidden="true" />
                 Unavailable
               </span>
             </span>
           ) : (
             <span className="pricing-metric__value">
-              <span className="pricing-status inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--success-pill-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--success)]">
+              <span className="pricing-status inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--success)] bg-[var(--success-pill-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--success)]">
                 <span className="inline-block size-2 rounded-full bg-current" aria-hidden="true" />
                 Active
               </span>
             </span>
           )}
+        </div>
+        <div className="pricing-metric">
+          <span className="pricing-metric__label">Rates unit</span>
+          <span className="pricing-metric__value pricing-metric__value--unit">$/1M tokens</span>
         </div>
       </section>
 
@@ -513,39 +518,40 @@ export default function PricingSettingsPage() {
         className="pricing-panel flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
         aria-labelledby="pricing-overrides-heading"
       >
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-5 py-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 id="pricing-overrides-heading" className="text-lg font-semibold text-[var(--text)]">
-                Pricing overrides
-              </h2>
-              {!loading && !loadError && currentPricing ? (
-                <span className="inline-flex items-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 data-text text-xs text-[var(--text-muted)]">
-                  {totalModels}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-1 max-w-[70ch] text-sm text-[var(--text-muted)]">
+        <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-5 py-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 id="pricing-overrides-heading" className="m-0 text-lg font-semibold text-[var(--text)]">
+              Pricing overrides
+            </h2>
+            {!loading && !loadError && currentPricing ? (
+              <span className="inline-flex items-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 data-text text-xs text-[var(--text-muted)]">
+                {totalModels}
+              </span>
+            ) : null}
+            <span className="ms-auto text-xs text-[var(--text-muted)]">Dollars per million tokens</span>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <p className="m-0 max-w-[70ch] text-sm text-[var(--text-muted)]">
               Current rates in dollars per million tokens. Edit a row or add a custom model to save an override.
             </p>
-          </div>
-          <div className="flex w-full flex-col gap-1 sm:w-64">
-            <label
-              htmlFor="pricing-filter"
-              className="text-xs font-medium text-[var(--text-muted)]"
-            >
-              Filter pricing
-            </label>
-            <input
-              id="pricing-filter"
-              type="search"
-              className={`${INPUT_CLASS} w-full`}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Provider or model"
-              autoComplete="off"
-              spellCheck="false"
-            />
+            <div className="flex w-full flex-col gap-1 sm:w-64">
+              <label
+                htmlFor="pricing-filter"
+                className="text-xs font-medium text-[var(--text-muted)]"
+              >
+                Filter pricing
+              </label>
+              <input
+                id="pricing-filter"
+                type="search"
+                className={`${INPUT_CLASS} w-full`}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Provider or model"
+                autoComplete="off"
+                spellCheck="false"
+              />
+            </div>
           </div>
         </div>
 
@@ -720,12 +726,13 @@ export default function PricingSettingsPage() {
       </section>
 
       <section
-        className="pricing-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
+        className="pricing-panel min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
         aria-labelledby="cost-guide-heading"
       >
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-5 py-3">
           <div className="min-w-0">
-            <h2 id="cost-guide-heading" className="text-lg font-semibold text-[var(--text)]">
+            <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Reference</p>
+            <h2 id="cost-guide-heading" className="m-0 text-lg font-semibold text-[var(--text)]">
               Cost guide
             </h2>
             <p className="mt-0.5 text-sm text-[var(--text-muted)]">
@@ -733,21 +740,21 @@ export default function PricingSettingsPage() {
             </p>
           </div>
         </div>
-        <div className="grid gap-6 p-5 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-6 p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
           <div className="min-w-0 space-y-5">
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[var(--text)]">Cost formula</h3>
-              <code className="code-surface block overflow-x-auto rounded-[var(--radius-control)] px-3 py-2.5 text-[13px]">
+              <h3 className="m-0 text-sm font-semibold text-[var(--text)]">Cost formula</h3>
+              <code className="code-surface block overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2.5 font-mono text-[13px] text-[var(--code-fg)]">
                 (input_tokens × input_rate) + (output_tokens × output_rate) + (cached_tokens × cached_rate)
               </code>
-              <p className="text-sm leading-6 text-[var(--text-muted)]">
+              <p className="m-0 text-sm leading-6 text-[var(--text-muted)]">
                 Costs are calculated from token usage and the pricing rates. Each request uses its
                 input and output tokens plus cached tokens at the configured cached rate.
               </p>
             </div>
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[var(--text)]">Pricing format</h3>
-              <p className="text-sm leading-6 text-[var(--text-muted)]">
+              <h3 className="m-0 text-sm font-semibold text-[var(--text)]">Pricing format</h3>
+              <p className="m-0 text-sm leading-6 text-[var(--text-muted)]">
                 All rates are in{" "}
                 <strong className="font-semibold text-[var(--text)]">
                   dollars per million tokens
@@ -756,15 +763,15 @@ export default function PricingSettingsPage() {
               </p>
             </div>
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[var(--text)]">Custom pricing</h3>
-              <p className="text-sm leading-6 text-[var(--text-muted)]">
+              <h3 className="m-0 text-sm font-semibold text-[var(--text)]">Custom pricing</h3>
+              <p className="m-0 text-sm leading-6 text-[var(--text-muted)]">
                 Override default pricing for specific models. Reset to defaults at any time to restore
                 standard catalog rates.
               </p>
             </div>
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-[var(--text)]">Token types</h3>
+            <h3 className="m-0 text-sm font-semibold text-[var(--text)]">Token types</h3>
             <dl className="mt-2 divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
               {TOKEN_TYPE_ROWS.map((row) => (
                 <div
@@ -772,7 +779,7 @@ export default function PricingSettingsPage() {
                   className="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4"
                 >
                   <dt className="text-xs font-medium text-[var(--text-muted)]">{row.name}</dt>
-                  <dd className="text-sm leading-5 text-[var(--text)]">{row.detail}</dd>
+                  <dd className="m-0 text-sm leading-5 text-[var(--text)]">{row.detail}</dd>
                 </div>
               ))}
             </dl>
