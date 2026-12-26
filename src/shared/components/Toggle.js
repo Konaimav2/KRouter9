@@ -14,9 +14,9 @@ export default function Toggle({
   title,
 }) {
   const sizes = {
-    sm: { track: "w-8 h-4", thumb: "size-3", translate: "translate-x-4" },
-    md: { track: "w-11 h-6", thumb: "size-5", translate: "translate-x-5" },
-    lg: { track: "w-14 h-7", thumb: "size-6", translate: "translate-x-7" },
+    sm: { track: "w-8 h-4", thumb: "size-3", translate: "translate-x-4 rtl:-translate-x-4" },
+    md: { track: "w-11 h-6", thumb: "size-5", translate: "translate-x-5 rtl:-translate-x-5" },
+    lg: { track: "w-14 h-7", thumb: "size-6", translate: "translate-x-7 rtl:-translate-x-7" },
   };
 
   const handleClick = () => {
@@ -41,27 +41,28 @@ export default function Toggle({
         disabled={disabled}
         onClick={handleClick}
         className={cn(
-          "group/toggle relative -my-2.5 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full",
+          "wr-toggle__button group/toggle relative -my-2.5 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
           disabled && "cursor-not-allowed"
         )}
       >
         <span
           aria-hidden="true"
           className={cn(
-            "relative inline-flex shrink-0 rounded-full border border-[var(--color-border-strong)]",
-            "transition-colors duration-200 ease-in-out",
-            "group-focus-visible/toggle:shadow-[var(--focus-ring)]",
-            checked ? "bg-[var(--color-primary)]" : "bg-[var(--color-surface-strong)]",
+            "wr-toggle__track relative inline-flex shrink-0 rounded-full border",
+            "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+            checked
+              ? "border-[var(--accent)] bg-[var(--accent)]"
+              : "border-[var(--border-strong)] bg-[var(--surface-muted)]",
             sizes[size].track
           )}
         >
           <span
             className={cn(
-              "pointer-events-none inline-block rounded-full bg-white shadow-sm",
-              "transform transition duration-200 ease-in-out",
-              checked ? sizes[size].translate : "translate-x-0.5",
-              sizes[size].thumb,
-              "mt-0.5"
+              "wr-toggle__thumb pointer-events-none inline-block mt-0.5 rounded-full",
+              "transform transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+              checked ? "bg-[var(--on-accent)]" : "bg-[var(--text-muted)]",
+              checked ? sizes[size].translate : "translate-x-0.5 rtl:-translate-x-0.5",
+              sizes[size].thumb
             )}
           />
         </span>
@@ -69,10 +70,10 @@ export default function Toggle({
       {(label || description) && (
         <div className="flex flex-col">
           {label && (
-            <span className="text-sm font-medium text-text-main">{label}</span>
+            <span className="text-sm font-medium text-[var(--text)]">{label}</span>
           )}
           {description && (
-            <span className="text-xs text-text-muted">{description}</span>
+            <span className="text-xs text-[var(--text-muted)]">{description}</span>
           )}
         </div>
       )}

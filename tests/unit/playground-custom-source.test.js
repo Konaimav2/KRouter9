@@ -24,8 +24,8 @@ describe("isComboShadowed (F04)", () => {
   it("flags bare combo ids", () => {
     expect(isComboShadowed("gpt-5.6-sol", names)).toBe(true);
   });
-  it("flags prefixed combo tails", () => {
-    expect(isComboShadowed("grip/gpt-5.6-sol", names)).toBe(true);
+  it("does not flag provider-prefixed ids (explicit provider routes)", () => {
+    expect(isComboShadowed("grip/gpt-5.6-sol", names)).toBe(false);
   });
   it("passes legit ids", () => {
     expect(isComboShadowed("grip/deepseek-v4-pro", names)).toBe(false);

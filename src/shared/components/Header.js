@@ -8,11 +8,15 @@ import HeaderMenu from "@/shared/components/HeaderMenu";
 import HeaderLanguage from "@/shared/components/HeaderLanguage";
 import ThemeToggle from "@/shared/components/ThemeToggle";
 import ChangelogModal from "@/shared/components/ChangelogModal";
-import { useHeaderSearchStore } from "@/store/headerSearchStore";
+import GatewayStatusPill from "./GatewayStatusPill";
 import { APP_CONFIG, OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { translate } from "@/i18n/runtime";
+
+export const GATEWAY_POLL_MS = 15000;
+export const GATEWAY_TIMEOUT_MS = 4000;
+export const GATEWAY_STALE_MS = 30000;
 
 const MEDIA_HUB_HREF = "/dashboard/media-providers/web";
 const MEDIA_COMBO_TITLE = "Media combo";
@@ -209,12 +213,124 @@ const getPageInfo = (pathname) => {
   return { title: "", description: "", breadcrumbs: [] };
 };
 
-export default function Header() {
+// Polls /api/health for the gateway pill and service banner (DESIGN.md 6.1/6.3).
+// States: checking, healthy, stale, degraded, unreachable.
+export function useGatewayHealth(enabled = true) {
+  const [state, setState] = useState("checking");
+  const [browserOffline, setBrowserOffline] = useState(false);
+  const checkRef = useRef({ seq: 0, mounted: true, lastSuccessAt: 0, controller: null });
+
+  const checkGateway = useCallback(async ({ trigger = "manual" } = {}) => {
+    if (!enabled) return;
+    const check = checkRef.current;
+    const seq = ++check.seq;
+    let timer;
+    let controller;
+    let nextState = "unreachable";
+    let successAt = 0;
+    try {
+      check.controller?.abort?.();
+      controller = new AbortController();
+      check.controller = controller;
+      timer = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
+      const response = await fetch("/api/health", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (response.ok) {
+        nextState = "healthy";
+        successAt = Date.now();
+      } else {
+        nextState = "degraded";
+      }
+    } catch {
+      if (trigger === "interval" && check.lastSuccessAt) {
+        nextState = "stale";
+      } else if (check.lastSuccessAt && Date.now() - check.lastSuccessAt > GATEWAY_STALE_MS) {
+        nextState = "stale";
+      } else {
+        nextState = "unreachable";
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (check.controller === controller) check.controller = null;
+    }
+    if (!check.mounted || seq !== check.seq) return;
+    if (nextState === "healthy") check.lastSuccessAt = successAt;
+    setState(nextState);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const check = checkRef.current;
+    check.mounted = true;
+    check.seq += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBrowserOffline(typeof navigator !== "undefined" && navigator.onLine === false);
+    checkGateway({ trigger: "initial" });
+
+    const poll = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      checkGateway({ trigger: "interval" });
+    }, GATEWAY_POLL_MS);
+
+    const staleTick = setInterval(() => {
+      if (!check.mounted) return;
+      if (check.lastSuccessAt && Date.now() - check.lastSuccessAt > GATEWAY_STALE_MS) {
+        setState((current) => (current === "healthy" ? "stale" : current));
+      }
+    }, 5000);
+
+    const handleVisibility = () => {
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
+      if (check.lastSuccessAt && Date.now() - check.lastSuccessAt > GATEWAY_STALE_MS) {
+        setState((current) => (current === "healthy" ? "stale" : current));
+      }
+      checkGateway({ trigger: "resume" });
+    };
+    const handleOnline = () => {
+      setBrowserOffline(false);
+      checkGateway({ trigger: "resume" });
+    };
+    const handleOffline = () => {
+      setBrowserOffline(true);
+    };
+
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", handleVisibility);
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", handleOnline);
+      window.addEventListener("offline", handleOffline);
+    }
+
+    return () => {
+      check.mounted = false;
+      check.seq += 1;
+      check.controller?.abort?.();
+      check.controller = null;
+      clearInterval(poll);
+      clearInterval(staleTick);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", handleVisibility);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", handleOnline);
+        window.removeEventListener("offline", handleOffline);
+      }
+    };
+  }, [enabled, checkGateway]);
+
+  const retry = useCallback(() => {
+    if (typeof navigator !== "undefined") setBrowserOffline(navigator.onLine === false);
+    checkGateway({ trigger: "manual" });
+  }, [checkGateway]);
+
+  return { state, browserOffline, retry, checkGateway };
+}
+
+export default function Header({ gatewayState: controlledGatewayState, onOpenChangelog, onOpenNav }) {
   const pathname = usePathname();
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
-  const [gatewayState, setGatewayState] = useState("checking");
-  const [lastChecked, setLastChecked] = useState(null);
+  const health = useGatewayHealth(controlledGatewayState == null);
+  const gatewayState = controlledGatewayState ?? health.state;
   const [changelogOpen, setChangelogOpen] = useState(false);
 
   // Memoize page info to prevent unnecessary recalculations
@@ -277,126 +393,75 @@ export default function Header() {
     }
   };
 
-  const gatewayCheckRef = useRef({ seq: 0, mounted: true });
+  const openChangelog = () => {
+    if (onOpenChangelog) onOpenChangelog();
+    else setChangelogOpen(true);
+  };
 
-  const checkGateway = useCallback(async ({ showChecking = false } = {}) => {
-    const check = gatewayCheckRef.current;
-    const seq = ++check.seq;
-    if (showChecking) setGatewayState("checking");
-    let nextState = "offline";
-    let timer;
-    try {
-      const controller = new AbortController();
-      timer = setTimeout(() => controller.abort(), 4000);
-      const response = await fetch("/api/health", {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      nextState = response.ok ? "connected" : "degraded";
-    } catch {
-      nextState = "offline";
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    if (!check.mounted || seq !== check.seq) return;
-    setGatewayState(nextState);
-    setLastChecked(new Date());
-  }, []);
-
-  useEffect(() => {
-    const check = gatewayCheckRef.current;
-    check.mounted = true;
-    // Initial read is async and only writes state after the request settles.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    checkGateway();
-    return () => {
-      check.mounted = false;
-      check.seq += 1;
-    };
-  }, [checkGateway]);
-
-  const gatewayLabel = gatewayState === "checking"
-    ? "Checking gateway"
-    : gatewayState === "connected"
-      ? "Gateway healthy"
-      : gatewayState === "degraded"
-        ? "Degraded"
-        : "Offline";
+  const identityLabel = displayName
+    ? `${displayName}${loginMethod ? ` (${loginMethod})` : ""}`
+    : "";
 
   return (
     <>
-      <header className="route-ribbon" aria-label="Route context">
-        <div className="route-ribbon__context">
-          {breadcrumbs.length > 0 ? (
-            <nav aria-label="Breadcrumb" className="route-breadcrumb">
-              {breadcrumbs.map((crumb, index) => {
-                const label = crumb.raw ? crumb.label : translate(crumb.label);
-                return (
-                  <div key={`${crumb.href || "current"}-${index}`} className={`items-center gap-1.5 sm:gap-2 min-w-0 ${index < breadcrumbs.length - 1 ? "hidden sm:flex shrink-0" : "flex flex-1"}`}>
-                    {index > 0 ? <span aria-hidden="true" className="hidden text-[var(--color-text-subtle)] sm:inline">/</span> : null}
-                    {crumb.href ? <Link href={crumb.href} className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link> : <span className="min-w-0 truncate" title={label}>{label}</span>}
-                  </div>
-                );
-              })}
-            </nav>
-          ) : title ? <div className="route-ribbon__title">{translate(title)}</div> : null}
-          {description ? <span className="sr-only">{translate(description)}</span> : null}
+      <header className="topbar" aria-label="Route context">
+        <div className="topbar__zone topbar__zone--start">
+          <button
+            type="button"
+            className="topbar__menu"
+            aria-label="Open navigation"
+            title="Open navigation"
+            onClick={(event) => onOpenNav?.(event.currentTarget)}
+          >
+            <Icon name="menu" size={20} aria-hidden="true" />
+          </button>
+          <div className="topbar__context">
+            {breadcrumbs.length > 0 ? (
+              <nav aria-label="Breadcrumb" className="topbar__breadcrumb">
+                {breadcrumbs.map((crumb, index) => {
+                  const label = crumb.raw ? crumb.label : translate(crumb.label);
+                  return (
+                    <div key={`${crumb.href || "current"}-${index}`} className={`topbar__crumb min-w-0 ${index < breadcrumbs.length - 1 ? "topbar__crumb--ancestor" : "topbar__crumb--current"}`}>
+                      {index > 0 ? <span aria-hidden="true" className="topbar__crumb-sep">/</span> : null}
+                      {crumb.href ? (
+                        <Link href={crumb.href} className="topbar__crumb-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap">{label}</Link>
+                      ) : (
+                        <span className="topbar__crumb-current min-w-0 truncate" title={label}>{label}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </nav>
+            ) : title ? <span className="topbar__title" title={translate(title)}>{translate(title)}</span> : null}
+            {description ? <span className="sr-only">{translate(description)}</span> : null}
+            {identityLabel ? <span className="sr-only" data-auth-identity={identityLabel}>{identityLabel}</span> : null}
+          </div>
         </div>
 
-        <div className={`gateway-state gateway-state--${gatewayState}`} role="status" aria-live="polite">
-          <span className="gateway-state__mark" aria-hidden="true" />
-          <span>{gatewayLabel}</span>
-          <span className="gateway-state__version">v{APP_CONFIG.version}</span>
-          {lastChecked ? <span className="gateway-state__checked" title={lastChecked.toLocaleString()}>Last checked {lastChecked.toLocaleTimeString()}</span> : null}
-          {gatewayState === "offline" || gatewayState === "degraded" ? <button type="button" onClick={() => checkGateway({ showChecking: true })}>Retry</button> : null}
+        <div className="topbar__center">
+          <GatewayStatusPill state={gatewayState} version={APP_CONFIG.version} />
         </div>
 
-        <div className="route-ribbon__actions" role="group" aria-label="Page and application actions">
-          <HeaderSearch />
-          <Link href="/docs" className="ribbon-action"><Icon name="menu_book" className="text-[18px]" aria-hidden="true" /><span>Docs</span></Link>
-          <button type="button" onClick={() => setChangelogOpen(true)} className="ribbon-action"><Icon name="history" className="text-[18px]" aria-hidden="true" /><span>Change Log</span></button>
-          {displayName && (loginMethod === "OIDC" || loginMethod === "SAML") ? <div className="data-text hidden max-w-44 truncate border border-[var(--color-border)] px-2 py-1 text-[11px] text-[var(--color-text-muted)] md:block" title={displayName}>{displayName} · {loginMethod}</div> : null}
-          <ThemeToggle className="ribbon-icon-action" />
-          <HeaderLanguage />
-          <HeaderMenu onLogout={handleLogout} />
+        <div className="topbar__zone topbar__zone--end">
+          <div className="topbar__actions" role="group" aria-label="Application actions">
+            <Link href="/docs" className="topbar__action" aria-label="Docs" title="Docs">
+              <Icon name="menu_book" size={18} aria-hidden="true" />
+              <span className="topbar__action-label">Docs</span>
+            </Link>
+            <button type="button" onClick={openChangelog} className="topbar__action" aria-label="Change Log" title="Change Log">
+              <Icon name="history" size={18} aria-hidden="true" />
+              <span className="topbar__action-label">Change Log</span>
+            </button>
+            <ThemeToggle className="topbar__icon-action" />
+            <HeaderLanguage />
+            <HeaderMenu onLogout={handleLogout} />
+          </div>
+          <span className="topbar__spacer" aria-hidden="true" />
         </div>
       </header>
-      <ChangelogModal isOpen={changelogOpen} onClose={() => setChangelogOpen(false)} />
-    </>
-  );
-
-}
-
-function HeaderSearch() {
-  const visible = useHeaderSearchStore((s) => s.visible);
-  const query = useHeaderSearchStore((s) => s.query);
-  const placeholder = useHeaderSearchStore((s) => s.placeholder);
-  const setQuery = useHeaderSearchStore((s) => s.setQuery);
-
-  if (!visible) return null;
-
-  return (
-    <div className="header-search relative hidden sm:block">
-      <Icon name="search" className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none" />
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
-        placeholder={placeholder}
-        aria-label={placeholder || "Search this page"}
-        className={`h-11 w-full rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 text-sm focus:border-[var(--input-border-focus)] focus:outline-none ${query ? "pr-8" : "pr-2"}`}
-      />
-      {query && (
-        <button
-          type="button"
-          onClick={() => setQuery("")}
-          className="hit-target absolute right-1 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main p-0.5 rounded"
-          aria-label="Clear search"
-        >
-          <Icon name="close" className="text-[16px]" />
-        </button>
+      {onOpenChangelog ? null : (
+        <ChangelogModal isOpen={changelogOpen} onClose={() => setChangelogOpen(false)} />
       )}
-    </div>
+    </>
   );
 }

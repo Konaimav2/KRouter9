@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -11,6 +11,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
  * Handles manual callback URL flow for social login
  */
 export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onClose }) {
+  const fieldId = useId();
   const [step, setStep] = useState("loading"); // loading | input | success | error
   const [authUrl, setAuthUrl] = useState("");
   const [authData, setAuthData] = useState(null);
@@ -113,12 +114,16 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
       <div className="flex flex-col gap-4">
         {/* Loading */}
         {step === "loading" && (
-          <div className="text-center py-6">
-            <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-              <Icon name="progress_activity" className="text-3xl text-primary animate-spin" />
+          <div role="status" className="py-6 text-center">
+            <div className="wr-auth-icon-well mx-auto mb-4 grid size-16 place-items-center rounded-full bg-[var(--accent-pill-bg)]">
+              <Icon
+                name="progress_activity"
+                size={28}
+                className="text-[var(--accent)] motion-safe:animate-spin motion-reduce:animate-none"
+              />
             </div>
-            <h3 className="text-lg font-semibold mb-2">Initializing...</h3>
-            <p className="text-sm text-text-muted">
+            <h3 className="mb-2 text-lg font-semibold text-[var(--text)]">Initializing...</h3>
+            <p className="text-sm text-[var(--text-muted)]">
               Setting up {providerName} authentication
             </p>
           </div>
@@ -129,13 +134,25 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
           <>
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium mb-2">Step 1: Open this URL in your browser</p>
-                <div className="flex gap-2">
-                  <Input value={authUrl} readOnly className="flex-1 font-mono text-xs" />
-                  <Button 
-                    variant="secondary" 
-                    icon={copied === "auth_url" ? "check" : "content_copy"} 
+                <label
+                  htmlFor={`${fieldId}-auth-url`}
+                  className="mb-2 block text-sm font-medium text-[var(--text)]"
+                >
+                  Step 1: Open this URL in your browser
+                </label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`${fieldId}-auth-url`}
+                    value={authUrl}
+                    readOnly
+                    className="min-w-0 flex-1"
+                    inputClassName="font-mono"
+                  />
+                  <Button
+                    variant="secondary"
+                    icon={copied === "auth_url" ? "check" : "content_copy"}
                     onClick={() => copy(authUrl, "auth_url")}
+                    className="shrink-0"
                   >
                     Copy
                   </Button>
@@ -143,15 +160,21 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
               </div>
 
               <div>
-                <p className="text-sm font-medium mb-2">Step 2: Paste the callback URL here</p>
-                <p className="text-xs text-text-muted mb-2">
+                <label
+                  htmlFor={`${fieldId}-callback-url`}
+                  className="mb-2 block text-sm font-medium text-[var(--text)]"
+                >
+                  Step 2: Paste the callback URL here
+                </label>
+                <p className="mb-2 text-xs text-[var(--text-muted)]">
                   After authorization, copy the full URL from your browser address bar.
                 </p>
                 <Input
+                  id={`${fieldId}-callback-url`}
                   value={callbackUrl}
                   onChange={(e) => setCallbackUrl(e.target.value)}
                   placeholder="kiro://kiro.kiroAgent/authenticate-success?code=..."
-                  className="font-mono text-xs"
+                  inputClassName="font-mono"
                 />
               </div>
             </div>
@@ -169,12 +192,12 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
 
         {/* Success */}
         {step === "success" && (
-          <div className="text-center py-6">
-            <div className="size-16 mx-auto mb-4 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-              <Icon name="check_circle" className="text-3xl text-green-600" />
+          <div role="status" className="py-6 text-center">
+            <div className="wr-auth-icon-well mx-auto mb-4 grid size-16 place-items-center rounded-full bg-[var(--success-wash)]">
+              <Icon name="check_circle" size={28} className="text-[var(--success)]" />
             </div>
-            <h3 className="text-lg font-semibold mb-2">Connected Successfully!</h3>
-            <p className="text-sm text-text-muted mb-4">
+            <h3 className="mb-2 text-lg font-semibold text-[var(--text)]">Connected Successfully!</h3>
+            <p className="mb-4 text-sm text-[var(--text-muted)]">
               Your Kiro account via {providerName} has been connected.
             </p>
             <Button onClick={onClose} fullWidth>
@@ -185,12 +208,12 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
 
         {/* Error */}
         {step === "error" && (
-          <div className="text-center py-6">
-            <div className="size-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
-              <Icon name="error" className="text-3xl text-red-600" />
+          <div role="alert" className="py-6 text-center">
+            <div className="wr-auth-icon-well mx-auto mb-4 grid size-16 place-items-center rounded-full bg-[var(--danger-wash)]">
+              <Icon name="error" size={28} className="text-[var(--danger)]" />
             </div>
-            <h3 className="text-lg font-semibold mb-2">Connection Failed</h3>
-            <p className="text-sm text-red-600 mb-4">{error}</p>
+            <h3 className="mb-2 text-lg font-semibold text-[var(--text)]">Connection Failed</h3>
+            <p className="mb-4 text-sm break-words text-[var(--danger)]">{error}</p>
             <div className="flex gap-2">
               <Button onClick={() => setStep("input")} variant="secondary" fullWidth>
                 Try Again

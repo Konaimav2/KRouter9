@@ -9,13 +9,21 @@ import SetupWizardCard from "./components/SetupWizardCard";
 
 const ALL_STATUSES_URL = "/api/cli-tools/all-statuses";
 
-function RowSkeleton({ number }) {
+function RowSkeleton() {
   return (
-    <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-3 sm:grid-cols-[2.5rem_minmax(12rem,1fr)_minmax(12rem,1fr)_auto] sm:items-center">
-      <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">{String(number).padStart(2, "0")}</span>
-      <span className="h-8 animate-pulse bg-[var(--color-surface-raised)]" />
-      <span className="h-5 animate-pulse bg-[var(--color-surface-raised)]" />
-      <span className="h-10 w-24 animate-pulse bg-[var(--color-surface-raised)]" />
+    <div
+      aria-hidden="true"
+      className="grid gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_8rem_7rem] sm:items-center"
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="size-8 shrink-0 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+        <span className="flex min-w-0 flex-col gap-1.5">
+          <span className="h-4 w-32 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+          <span className="h-3 w-48 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+        </span>
+      </span>
+      <span className="h-6 w-24 rounded-[var(--radius-pill)] bg-[var(--surface-muted)]" />
+      <span className="h-10 w-24 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
     </div>
   );
 }
@@ -63,54 +71,75 @@ export default function CLIToolsPageClient({ machineId }) {
   }));
 
   return (
-    <div className="mx-auto flex w-full max-w-[72rem] flex-col gap-6 px-1 sm:px-0">
+    <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-6 px-1 sm:px-0">
+      <header className="flex flex-col gap-1">
+        <h1 className="page-title text-title font-semibold text-[var(--text)]">Client setup</h1>
+        <p className="max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--text-muted)]">
+          Detect installed clients first, then pick a registered client for its setup snippet and guide.
+        </p>
+      </header>
+
       {statusError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border border-[var(--color-border)] bg-[var(--color-danger-wash)] px-4 py-3 text-sm text-[var(--color-danger)]">
-          <span>{statusError}</span>
-          <button type="button" onClick={() => { setLoading(true); setStatusError(""); setReloadKey((key) => key + 1); }} className="min-h-11 px-3 font-medium underline">Retry</button>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-sm text-[var(--danger)]"
+        >
+          <span className="min-w-0 break-words">{statusError}</span>
+          <button
+            type="button"
+            onClick={() => { setLoading(true); setStatusError(""); setReloadKey((key) => key + 1); }}
+            className="btn-secondary min-h-11 px-3 text-sm"
+          >
+            Retry
+          </button>
         </div>
       )}
-      <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-          <h1 className="text-title font-semibold">Client setup</h1>
+
+      <section className="surface-panel" aria-labelledby="cli-setup-wizard-heading">
+        <header className="surface-panel__header">
+          <div className="min-w-0">
+            <h2 id="cli-setup-wizard-heading" className="text-lg font-semibold text-[var(--text)]">Setup wizard</h2>
+            <p className="text-xs text-[var(--text-muted)]">Auto-detect local applications, then check status and copy the snippet.</p>
+          </div>
         </header>
         <SetupWizardCard tools={setupTools} />
       </section>
-      <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">02</span>
-          <h2 className="font-semibold">Registered clients</h2>
-          <span className="data-text ml-auto text-xs text-[var(--color-text-muted)]">
+
+      <section className="surface-panel" aria-labelledby="cli-registered-heading">
+        <header className="surface-panel__header">
+          <h2 id="cli-registered-heading" className="text-lg font-semibold text-[var(--text)]">Registered clients</h2>
+          <span className="data-text ml-auto text-xs text-[var(--text-muted)]">
             {regularTools.length} registered
           </span>
         </header>
-        {loading
-          ? regularTools
-              .slice(0, 6)
-              .map(([, tool], index) => (
-                <RowSkeleton key={tool.id} number={index + 1} />
-              ))
-          : regularTools.map(([toolId, tool], index) => (
-              <ToolSummaryCard
-                key={toolId}
-                rowNumber={index + 1}
-                toolId={toolId}
-                tool={tool}
-                status={toolStatuses[toolId]}
-              />
+        {loading ? (
+          <div role="status" aria-busy="true">
+            <span className="sr-only">Loading registered clients</span>
+            {regularTools.slice(0, 6).map(([toolId]) => (
+              <RowSkeleton key={toolId} />
             ))}
+          </div>
+        ) : (
+          regularTools.map(([toolId, tool]) => (
+            <ToolSummaryCard
+              key={toolId}
+              toolId={toolId}
+              tool={tool}
+              status={toolStatuses[toolId]}
+            />
+          ))
+        )}
       </section>
-      <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">03</span>
-          <h2 className="font-semibold">Interception tools</h2>
-          <span className="data-text ml-auto text-xs text-[var(--color-text-muted)]">
+
+      <section className="surface-panel" aria-labelledby="cli-interception-heading">
+        <header className="surface-panel__header">
+          <h2 id="cli-interception-heading" className="text-lg font-semibold text-[var(--text)]">Interception tools</h2>
+          <span className="data-text ml-auto text-xs text-[var(--text-muted)]">
             {mitmTools.length} registered
           </span>
         </header>
-        {mitmTools.map(([toolId, tool], index) => (
-          <MitmLinkCard key={toolId} rowNumber={index + 1} tool={tool} />
+        {mitmTools.map(([toolId, tool]) => (
+          <MitmLinkCard key={toolId} toolId={toolId} tool={tool} />
         ))}
       </section>
     </div>

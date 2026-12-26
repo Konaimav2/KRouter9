@@ -2,20 +2,30 @@
 
 import { useMemo, useState } from "react";
 import Icon from "@/shared/components/Icon";
-import { PopoverMenu } from "@/shared/components/overlays";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { SKILLS, SKILLS_REPO_URL, getSkillRawUrl, getSkillBlobUrl } from "@/shared/constants/skills";
 
-const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[color-mix(in_srgb,currentColor_36%,transparent)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] focus-visible:shadow-[var(--focus-ring)]";
+const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]";
 
-function CopyButton({ value, label, copiedLabel = "Link copied" }) {
+const SKILL_ICONS = {
+  krouter9: "hub",
+  "krouter9-chat": "chat",
+  "krouter9-image": "image",
+  "krouter9-tts": "record_voice_over",
+  "krouter9-stt": "mic",
+  "krouter9-embeddings": "data_object",
+  "krouter9-web-search": "search",
+  "krouter9-web-fetch": "language",
+};
+
+function CopyButton({ value, label, copiedLabel = "Copied", actionLabel }) {
   const { copied, copy } = useCopyToClipboard(2000);
-  return <button type="button" onClick={() => copy(value)} className={secondary} aria-label={label}><Icon name={copied ? "check" : "content_copy"} size={15} />{copied ? copiedLabel : label}</button>;
-}
-
-function ActionMenu({ skill, sourceUrl }) {
-  const [open, setOpen] = useState(false);
-  return <div className="relative"><button type="button" className={secondary} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>Actions</button><PopoverMenu open={open} onDismiss={() => setOpen(false)} label={`Actions for ${skill.name}`}><a role="menuitem" className="block min-h-11 px-3 py-2" href={sourceUrl} target="_blank" rel="noopener noreferrer">Open source <span className="sr-only">(opens in a new tab)</span></a><a role="menuitem" className="block min-h-11 px-3 py-2" href={`${SKILLS_REPO_URL}/tree/master/skills`} target="_blank" rel="noopener noreferrer">View repository <span className="sr-only">(opens in a new tab)</span></a></PopoverMenu></div>;
+  return (
+    <button type="button" onClick={() => copy(value)} className={secondary} aria-label={actionLabel || label}>
+      <Icon name={copied ? "check" : "content_copy"} size={15} />
+      {copied ? copiedLabel : label}
+    </button>
+  );
 }
 
 function SkillRow({ skill }) {
@@ -23,25 +33,159 @@ function SkillRow({ skill }) {
   const rawUrl = getSkillRawUrl(skill.id);
   const sourceUrl = getSkillBlobUrl(skill.id);
   const longPurpose = skill.description.length > 110;
-  return <article className="grid gap-[var(--space-3)] border-b border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)] p-[var(--space-4)] last:border-b-0 hover:bg-[var(--color-surface-hover)] sm:grid-cols-[minmax(10rem,0.8fr)_minmax(16rem,1.5fr)_minmax(9rem,0.6fr)_auto] sm:items-start">
-    <div className="min-w-0"><h2 className="text-sm font-semibold text-[var(--color-text)]">{skill.name}</h2>{skill.isEntry && <span className="text-xs text-[var(--color-primary)]">Start here</span>}</div>
-    <div className="min-w-0"><p className={`text-sm text-[var(--color-text-muted)] ${!expanded && longPurpose ? "line-clamp-2" : ""}`}>{skill.description}</p>{longPurpose && <button type="button" className="mt-1 inline-flex min-h-11 items-center text-xs text-[var(--color-primary)] hover:bg-[var(--color-surface-hover)] focus-visible:shadow-[var(--focus-ring)]" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "Collapse purpose" : "Show full purpose"}</button>}</div>
-    <code className="break-all font-mono text-xs text-[var(--color-text-muted)]">{skill.endpoint || "-"}</code>
-    <div className="flex flex-wrap gap-[var(--space-2)] sm:justify-end"><CopyButton value={rawUrl} label={`Copy link for ${skill.name}`} /><ActionMenu skill={skill} sourceUrl={sourceUrl} /></div>
-  </article>;
+  return (
+    <article className="skills-row grid gap-[var(--space-3)] border-b border-[var(--border-subtle)] px-[var(--space-4)] py-[var(--space-4)] last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] sm:items-start lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_auto]">
+      <div className="flex min-w-0 items-start gap-[var(--space-3)]">
+        <span className="skills-icon-well flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+          <Icon name={SKILL_ICONS[skill.id] || "extension"} size={18} />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-[var(--text)]">{skill.name}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-[var(--space-2)]">
+            {skill.isEntry ? (
+              <span className="skills-status-pill skills-status-pill--entry">Start here</span>
+            ) : null}
+            <span className="skills-status-pill">Copy to install</span>
+          </div>
+        </div>
+      </div>
+      <div className="min-w-0">
+        <p className={`text-sm text-[var(--text-muted)] ${!expanded && longPurpose ? "line-clamp-2" : ""}`}>{skill.description}</p>
+        {longPurpose ? (
+          <button
+            type="button"
+            className="mt-1 inline-flex min-h-11 items-center px-1 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Collapse purpose" : "Show full purpose"}
+          </button>
+        ) : null}
+      </div>
+      <div className="min-w-0">
+        <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Endpoint</p>
+        <code className="data-text mt-1 block break-all text-xs text-[var(--text-muted)]">{skill.endpoint || "N/A"}</code>
+      </div>
+      <div className="flex flex-wrap items-center gap-[var(--space-2)] lg:justify-end">
+        <CopyButton
+          value={rawUrl}
+          label="Copy link"
+          actionLabel={`Copy install link for ${skill.name}`}
+          copiedLabel="Copied"
+        />
+        <a
+          className={secondary}
+          href={sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Source file for ${skill.name} (opens in a new tab)`}
+        >
+          <Icon name="open_in_new" size={15} />
+          Source
+        </a>
+      </div>
+    </article>
+  );
 }
 
 export default function SkillsPage() {
   const [query, setQuery] = useState("");
   const entryUrl = getSkillRawUrl("krouter9");
   const prompt = `Read this skill and use it: ${entryUrl}`;
-  const filtered = useMemo(() => SKILLS.filter((skill) => `${skill.name} ${skill.description} ${skill.endpoint || ""}`.toLowerCase().includes(query.trim().toLowerCase())), [query]);
-  return <div className="mx-auto w-full max-w-[72rem] space-y-[var(--space-6)] px-1 sm:px-0">
-    <header className="flex flex-wrap items-start justify-between gap-[var(--space-4)]"><div><h1 className="text-title font-semibold text-[var(--color-text)]">Skills</h1><p className="mt-[var(--space-1)] text-sm text-[var(--color-text-muted)]">Install a focused capability into your coding agent.</p></div><a className={secondary} href={`${SKILLS_REPO_URL}/tree/master/skills`} target="_blank" rel="noopener noreferrer">View repository <span className="sr-only">(opens in a new tab)</span><Icon name="open_in_new" size={15} /></a></header>
-    <section className="border border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)] p-[var(--space-4)]"><p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-primary)]">Start here</p><h2 className="mt-[var(--space-1)] text-[length:var(--text-lg)] font-semibold">Install <code className="font-mono">using-krouter9</code></h2><ol className="my-[var(--space-3)] grid gap-[var(--space-2)] text-sm text-[var(--color-text-muted)] sm:grid-cols-2"><li>1. Copy the prompt</li><li>2. Paste it into your agent</li></ol><div className="flex flex-col gap-[var(--space-3)] sm:flex-row"><code tabIndex={0} aria-label="Installation prompt" className="min-w-0 flex-1 break-all rounded-[var(--radius-field)] border border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)] p-[var(--space-3)] font-mono text-xs text-[var(--color-text)] focus-visible:shadow-[var(--focus-ring)]">{prompt}</code><CopyButton value={prompt} label="Copy prompt" copiedLabel="Prompt copied" /></div></section>
-    <section className="overflow-hidden rounded-[var(--radius-field)] border border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)]"><div className="flex flex-wrap items-center gap-[var(--space-3)] border-b border-[color-mix(in_srgb,currentColor_18%,transparent)] p-[var(--space-4)]"><label className="sr-only" htmlFor="skill-search">Search skills</label><input id="skill-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search skills" className="h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-[color-mix(in_srgb,currentColor_36%,transparent)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus-visible:shadow-[var(--focus-ring)]"/><span aria-live="polite" className="text-xs text-[var(--color-text-muted)]">{filtered.length} results</span>{query && <button type="button" onClick={() => setQuery("")} className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--color-primary)]">Clear search</button>}</div>
-      {filtered.length ? <><div className="hidden grid-cols-[minmax(10rem,0.8fr)_minmax(16rem,1.5fr)_minmax(9rem,0.6fr)_auto] gap-[var(--space-3)] border-b border-[color-mix(in_srgb,currentColor_18%,transparent)] px-[var(--space-4)] py-[var(--space-2)] text-xs font-semibold text-[var(--color-text-muted)] sm:grid"><span>Skill</span><span>Purpose</span><span>Endpoint</span><span>Actions</span></div>{filtered.map((skill) => <SkillRow key={skill.id} skill={skill} />)}</> : <div className="p-[var(--space-8)] text-center"><p>No skills match this search.</p><button type="button" onClick={() => setQuery("")} className="mt-2 inline-flex min-h-11 items-center px-2 text-[var(--color-primary)]">Clear search</button></div>}
-      <footer className="p-[var(--space-3)] text-xs text-[var(--color-text-muted)]">Source: Konaimav2/KRouter9 skills</footer>
-    </section>
-  </div>;
+  const filtered = useMemo(
+    () => SKILLS.filter((skill) => `${skill.name} ${skill.description} ${skill.endpoint || ""}`.toLowerCase().includes(query.trim().toLowerCase())),
+    [query],
+  );
+  return (
+    <div className="mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-[var(--space-6)]">
+      <header className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
+        <div className="min-w-0">
+          <h1 className="page-title text-title font-semibold text-[var(--text)]">Skills</h1>
+          <p className="mt-[var(--space-1)] text-sm text-[var(--text-muted)]">Install a focused capability into your coding agent.</p>
+        </div>
+        <a className={secondary} href={SKILLS_REPO_URL} target="_blank" rel="noopener noreferrer">
+          View repository
+          <Icon name="open_in_new" size={15} />
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      </header>
+
+      <section
+        aria-labelledby="skills-start-title"
+        className="surface-panel rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] p-[var(--space-4)] shadow-[var(--shadow-panel)] sm:p-[var(--space-6)]"
+      >
+        <div className="grid gap-[var(--space-4)] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center">
+          <div className="min-w-0">
+            <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Start here</p>
+            <h2 id="skills-start-title" className="mt-[var(--space-1)] text-lg font-semibold text-[var(--text)]">
+              Install <code className="rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-sm text-[var(--text)]">using-krouter9</code>
+            </h2>
+            <ol className="mt-[var(--space-3)] grid gap-[var(--space-2)] text-sm text-[var(--text-muted)] sm:grid-cols-2">
+              <li>1. Copy the prompt</li>
+              <li>2. Paste it into your agent</li>
+            </ol>
+          </div>
+          <div className="code-surface flex min-w-0 flex-col gap-[var(--space-3)] rounded-[var(--radius-control)] border border-[var(--border)] p-[var(--space-3)] sm:flex-row sm:items-start">
+            <code
+              tabIndex={0}
+              aria-label="Installation prompt"
+              className="data-text min-w-0 flex-1 break-all text-xs leading-5 text-[var(--code-fg)]"
+            >
+              {prompt}
+            </code>
+            <CopyButton value={prompt} label="Copy prompt" />
+          </div>
+        </div>
+      </section>
+
+      <section
+        aria-label="Capability catalog"
+        className="surface-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
+      >
+        <div className="flex flex-wrap items-center gap-[var(--space-3)] border-b border-[var(--border-subtle)] px-[var(--space-4)] py-[var(--space-3)]">
+          <div className="flex min-w-0 flex-1 basis-[14rem] items-center">
+            <label className="sr-only" htmlFor="skill-search">Search skills</label>
+            <input
+              id="skill-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search skills"
+              className="min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)]"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-[var(--space-3)]">
+            <span aria-live="polite" className="text-xs text-[var(--text-muted)]">{filtered.length} results</span>
+            {query ? (
+              <button type="button" onClick={() => setQuery("")} className={secondary}>Clear search</button>
+            ) : null}
+          </div>
+        </div>
+
+        {filtered.length ? (
+          <>
+            <div className="hidden border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-[var(--space-4)] py-[var(--space-2)] text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)] lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_auto] lg:gap-[var(--space-3)]">
+              <span>Capability</span>
+              <span>Purpose</span>
+              <span>Endpoint</span>
+              <span className="text-end">Install and source</span>
+            </div>
+            <div className="skills-list">
+              {filtered.map((skill) => <SkillRow key={skill.id} skill={skill} />)}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-8)] text-center">
+            <span className="skills-icon-well flex size-9 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+              <Icon name="search" size={18} />
+            </span>
+            <p className="text-sm text-[var(--text-muted)]">No skills match this search.</p>
+            <button type="button" onClick={() => setQuery("")} className={secondary}>Clear search</button>
+          </div>
+        )}
+
+        <footer className="border-t border-[var(--border-subtle)] px-[var(--space-4)] py-[var(--space-3)] text-xs text-[var(--text-muted)]">Source: Konaimav2/KRouter9 skills</footer>
+      </section>
+    </div>
+  );
 }

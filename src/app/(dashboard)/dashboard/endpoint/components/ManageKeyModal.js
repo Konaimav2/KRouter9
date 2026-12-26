@@ -4,7 +4,8 @@ import Icon from "@/shared/components/Icon";
 import { useState } from "react";
 import PropTypes from "prop-types";
 import { Button, Input, Select, Toggle } from "@/shared/components";
-import { ConfirmDialog, Dialog } from "@/shared/components/overlays";
+import Drawer from "@/shared/components/Drawer";
+import { ConfirmDialog } from "@/shared/components/overlays";
 
 const POLICY_OPTIONS = [
   { value: "off", label: "Off: all models allowed" },
@@ -94,13 +95,13 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
   };
 
   const renderModelListEditor = (which, list, setList) => (
-    <div className="rounded-md border border-border bg-surface-2 p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-text">
+    <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-[var(--text)]">
           {which === "blocked" ? "Blocked models" : "Allowed models"}
-          <span className="ml-1 text-xs font-normal text-text-muted">({list.length})</span>
+          <span className="ms-1 text-xs font-normal text-[var(--text-muted)]">({list.length})</span>
         </p>
-        <Button variant="secondary" onClick={() => openPicker(which)}>
+        <Button variant="secondary" size="sm" onClick={() => openPicker(which)}>
           Pick from catalog
         </Button>
       </div>
@@ -112,22 +113,24 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
               type="button"
               onClick={() => setList((prev) => prev.filter((v) => v !== value))}
               title="Click to remove"
-              className="rounded-xl border border-primary bg-primary px-2 py-1 text-xs font-medium text-[var(--color-on-primary)] transition-all hover:bg-primary-hover"
+              aria-label={`Remove ${value}`}
+              className="manage-key-chip inline-flex items-center gap-1 rounded-[var(--radius-compact)] border border-[var(--accent)] bg-[var(--accent-pill-bg)] px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-wash)]"
             >
-              <span className="flex items-center gap-1">
-                <Icon name="check" size={10} className="leading-none" />
-                {value}
-              </span>
+              <Icon name="check" size={10} className="leading-none" />
+              {value}
             </button>
           ))}
         </div>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <Input
+          label="Model ID"
           value={manualEntry}
           onChange={(e) => setManualEntry(e.target.value)}
-          placeholder="provider/model-id: type, then Add"
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addManualEntry(which); } }}
+          placeholder="provider/model-id"
           hint={which === "blocked" ? "These models are rejected with 403." : "Empty = allow all. Matches trailing segment too."}
+          className="min-w-0 flex-1"
         />
         <Button variant="secondary" onClick={() => addManualEntry(which)} disabled={!manualEntry.trim()}>
           Add
@@ -200,27 +203,90 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
 
   return (
     <>
-      <Dialog open={!!apiKey} title={apiKey ? `Manage key “${apiKey.name}”` : "Manage key"} description="Configuration only. Usage analytics remain on the Usage page." onDismiss={requestClose} width="wide" dismissOnScrim={true} footer={pickerFor ? <div className="flex w-full justify-between"><Button variant="secondary" onClick={() => setPickerFor(null)}>Back to key</Button><span className="self-center text-xs text-text-muted">{pickerList.length} selected</span></div> : <div className="flex w-full flex-wrap justify-between gap-2"><Button onClick={handleRotate} variant="secondary" disabled={rotating}>{rotating ? "Rotating..." : "Rotate key"}</Button><div className="flex gap-2"><Button onClick={requestClose} variant="ghost">Cancel</Button><Button onClick={handleSave} disabled={!name.trim() || saving}>{saving ? "Saving..." : "Save changes"}</Button></div></div>}>
+      <Drawer
+        isOpen={!!apiKey}
+        title={apiKey ? `Manage key “${apiKey.name}”` : "Manage key"}
+        onClose={requestClose}
+        width="lg"
+      >
+        <p className="-mt-2 mb-4 text-sm text-[var(--text-muted)]">Configuration only. Usage analytics remain on the Usage page.</p>
         {pickerFor ? (
           <div className="space-y-4">
-            <div><h3 className="font-semibold">{pickerFor === "blocked" ? "Block models for this key" : "Allow models for this key"}</h3><p className="mt-1 text-sm text-text-muted">The picker replaces this dialog body so your draft stays in one shell.</p></div>
-            <div className="flex gap-2"><Input value={manualEntry} onChange={(event) => setManualEntry(event.target.value)} placeholder="provider/model-id" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualEntry(pickerFor); } }} /><Button variant="secondary" onClick={() => addManualEntry(pickerFor)} disabled={!manualEntry.trim()}>Add</Button></div>
-            <div className="max-h-[22rem] overflow-y-auto rounded-[var(--radius-field)] border border-border">
-              {[...new Set([...catalogModels, ...pickerList])].length ? [...new Set([...catalogModels, ...pickerList])].map((model) => <label key={model} className="flex min-h-11 items-center gap-3 border-b border-border px-3 last:border-b-0 hover:bg-surface-hover"><input type="checkbox" checked={pickerList.includes(model)} onChange={(event) => togglePickerModel(model, !event.target.checked)} /><code className="break-anywhere font-[var(--font-data)] text-xs">{model}</code></label>) : <p className="p-6 text-center text-sm text-text-muted">No catalog models reported. Add a model ID manually.</p>}
+            <div>
+              <h3 className="text-base font-semibold text-[var(--text)]">{pickerFor === "blocked" ? "Block models for this key" : "Allow models for this key"}</h3>
+              <p className="mt-1 text-sm text-[var(--text-muted)]">The picker replaces this dialog body so your draft stays in one shell.</p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <Input
+                label="Model ID"
+                value={manualEntry}
+                onChange={(event) => setManualEntry(event.target.value)}
+                placeholder="provider/model-id"
+                className="min-w-0 flex-1"
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualEntry(pickerFor); } }}
+              />
+              <Button variant="secondary" onClick={() => addManualEntry(pickerFor)} disabled={!manualEntry.trim()}>Add</Button>
+            </div>
+            <div className="max-h-[22rem] overflow-y-auto rounded-[var(--radius-control)] border border-[var(--border)]">
+              {[...new Set([...catalogModels, ...pickerList])].length ? [...new Set([...catalogModels, ...pickerList])].map((model) => (
+                <label key={model} className="flex min-h-11 items-center gap-3 border-b border-[var(--border-subtle)] px-3 last:border-b-0 hover:bg-[var(--surface-hover)]">
+                  <input type="checkbox" checked={pickerList.includes(model)} onChange={(event) => togglePickerModel(model, !event.target.checked)} />
+                  <code className="break-anywhere font-[var(--font-data)] text-xs text-[var(--text)]">{model}</code>
+                </label>
+              )) : <p className="p-6 text-center text-sm text-[var(--text-muted)]">No catalog models reported. Add a model ID manually.</p>}
             </div>
           </div>
         ) : (
           <div className="space-y-5">
             <Input label="Key name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Production Key" />
-            <div className="flex items-center justify-between gap-4 border-y border-border py-3"><div><p className="text-sm font-medium">Active</p><p className="text-xs text-text-muted">Paused keys are rejected immediately.</p></div><Toggle checked={isActive} onChange={setIsActive} size="sm" /></div>
-            <div><h3 className="mb-3 font-semibold">Rate limits</h3><div className="grid gap-3 sm:grid-cols-2"><Input label="RPM limit" type="number" min="0" value={rpmLimit} onChange={(event) => setRpmLimit(event.target.value)} placeholder="0 = unlimited" hint="Requests per minute."/><Input label="TPM limit" type="number" min="0" value={tpmLimit} onChange={(event) => setTpmLimit(event.target.value)} placeholder="0 = unlimited" hint="Tokens per minute (estimated)."/></div></div>
-            <div><h3 className="mb-3 font-semibold">Lifetime limits</h3><div className="grid gap-3 sm:grid-cols-2"><Input label="Credit limit" type="number" min="0" step="0.000001" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} placeholder="0 = unlimited" hint="Maximum cost in USD."/><Input label="Token quota" type="number" min="0" value={quotaLimit} onChange={(event) => setQuotaLimit(event.target.value)} placeholder="0 = unlimited" hint="Maximum lifetime tokens."/></div></div>
-            <div><h3 className="mb-3 font-semibold">Model policy</h3><Select label="Policy" options={POLICY_OPTIONS} value={modelPolicy} onChange={(event) => setModelPolicy(event.target.value)} />{modelPolicy === "whitelist" && renderModelListEditor("allowed", allowedList, setAllowedList)}{modelPolicy === "blacklist" && renderModelListEditor("blocked", blockedList, setBlockedList)}</div>
-            {error && <p className="rounded-[var(--radius-control)] bg-danger-wash p-3 text-sm text-danger" role="alert">{error}</p>}
-            <p className="border-t border-border pt-3 text-xs text-text-muted">Rotate issues a fresh key string. The old string stops working immediately.</p>
+            <div className="flex items-center justify-between gap-4 border-y border-[var(--border)] py-3">
+              <div>
+                <p className="text-sm font-medium text-[var(--text)]">Active</p>
+                <p className="text-xs text-[var(--text-muted)]">Paused keys are rejected immediately.</p>
+              </div>
+              <Toggle checked={isActive} onChange={setIsActive} size="sm" ariaLabel="Key active" />
+            </div>
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Rate limits</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="RPM limit" type="number" min="0" value={rpmLimit} onChange={(event) => setRpmLimit(event.target.value)} placeholder="0 = unlimited" hint="Requests per minute." />
+                <Input label="TPM limit" type="number" min="0" value={tpmLimit} onChange={(event) => setTpmLimit(event.target.value)} placeholder="0 = unlimited" hint="Tokens per minute (estimated)." />
+              </div>
+            </div>
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Lifetime limits</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Credit limit" type="number" min="0" step="0.000001" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} placeholder="0 = unlimited" hint="Maximum cost in USD." />
+                <Input label="Token quota" type="number" min="0" value={quotaLimit} onChange={(event) => setQuotaLimit(event.target.value)} placeholder="0 = unlimited" hint="Maximum lifetime tokens." />
+              </div>
+            </div>
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Model policy</h3>
+              <Select label="Policy" options={POLICY_OPTIONS} value={modelPolicy} onChange={(event) => setModelPolicy(event.target.value)} />
+              {modelPolicy === "whitelist" && renderModelListEditor("allowed", allowedList, setAllowedList)}
+              {modelPolicy === "blacklist" && renderModelListEditor("blocked", blockedList, setBlockedList)}
+            </div>
+            {error && <p className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] p-3 text-sm text-[var(--danger)]" role="alert">{error}</p>}
+            <p className="border-t border-[var(--border)] pt-3 text-xs text-[var(--text-muted)]">Rotate issues a fresh key string. The old string stops working immediately.</p>
           </div>
         )}
-      </Dialog>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
+          {pickerFor ? (
+            <>
+              <Button variant="secondary" onClick={() => setPickerFor(null)}>Back to key</Button>
+              <span className="text-xs text-[var(--text-muted)]">{pickerList.length} selected</span>
+            </>
+          ) : (
+            <>
+              <Button onClick={handleRotate} variant="secondary" disabled={rotating}>{rotating ? "Rotating..." : "Rotate key"}</Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={requestClose} variant="ghost">Cancel</Button>
+                <Button onClick={handleSave} disabled={!name.trim() || saving}>{saving ? "Saving..." : "Save changes"}</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Drawer>
       <ConfirmDialog open={discardOpen} onCancel={() => setDiscardOpen(false)} onConfirm={onClose} title="Discard unsaved key changes?" description="Your edits will be lost." actionLabel="Discard changes" cancelLabel="Keep editing" destructive />
     </>
   );

@@ -304,7 +304,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
     const comboSpecificStrategy = comboStrategies[modelStr]?.fallbackStrategy;
     const comboStrategy = comboSpecificStrategy || settings.comboStrategy || "fallback";
     const adapterCombos = await getAdapterCombosData(settings);
-    const augmentedModels = augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings, adapterCombos);
+    const augmentedModels = await augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings, adapterCombos);
     // Pre-filter: drop members that resolve straight back to this combo.
     // Resolution-aware (not tail-match alone): provider-qualified members whose
     // model shares the combo's bare name resolve to their provider and are kept.
@@ -365,7 +365,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
   // Single model request — may still switch to a capacity-adapter model if the
   // target lacks a capability the request needs (e.g. no vision, request has an image).
   const adapterCombos = await getAdapterCombosData(settings);
-  const soloAugmented = augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings, adapterCombos);
+  const soloAugmented = await augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings, adapterCombos);
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
     log.info("CHAT", `Capacity adapter for [${[...requiredCapabilities].join(",")}] on "${modelStr}" → trying ${soloAugmented.join(", ")}`);
@@ -463,7 +463,7 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
       const comboStrategy = comboSpecificStrategy || chatSettings.comboStrategy || "fallback";
       const requiredCapabilities = detectRequiredCapabilities(body);
       const adapterCombos = await getAdapterCombosData(chatSettings);
-      const augmentedModels = augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings, adapterCombos);
+      const augmentedModels = await augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings, adapterCombos);
       // Same pre-filter as top-level, but against the full ancestor chain.
       // Resolution-aware: only members that actually resolve back into the chain
       // are dropped; provider-qualified same-name members are kept.

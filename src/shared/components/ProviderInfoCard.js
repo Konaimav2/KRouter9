@@ -36,45 +36,45 @@ export default function ProviderInfoCard({ config, provider, title = "Provider I
   const noticeText = provider?.notice?.text;
 
   return (
-    <Card>
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-lg font-semibold">{title}</h2>
+    <Card className="wr-provider-info">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-[var(--text)]">{title}</h2>
         {signupUrl && (
           <a
             href={signupUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-primary hover:underline inline-flex min-h-11 items-center gap-1"
+            className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
           >
-            <Icon name="open_in_new" className="text-sm" />
+            <Icon name="open_in_new" size={14} />
             Get API Key
           </a>
         )}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         {rows.map((r) => (
-          <div key={r.key} className="flex items-center gap-3 min-w-0">
-            <span className="text-xs text-text-muted w-28 shrink-0">{r.label}</span>
+          <div key={r.key} className="flex min-w-0 items-center gap-3">
+            <span className="w-28 shrink-0 text-xs text-[var(--text-muted)]">{r.label}</span>
             {r.isLink ? (
               <a
                 href={r.raw}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex min-h-11 items-center text-sm text-primary hover:underline truncate ${r.mono ? "font-mono" : ""}`}
+                className={`inline-flex min-h-11 min-w-0 items-center truncate text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${r.mono ? "font-mono" : ""}`}
               >
                 {r.value}
               </a>
             ) : (
-              <span className={`text-sm text-text-main truncate ${r.mono ? "font-mono" : ""}`}>
+              <span className={`min-w-0 truncate text-sm text-[var(--text)] ${r.mono ? "font-mono" : ""}`}>
                 {r.value}
               </span>
             )}
           </div>
         ))}
         {noticeText && (
-          <div className="flex items-start gap-3 min-w-0 sm:col-span-2">
-            <span className="text-xs text-text-muted w-28 shrink-0 mt-0.5">Notice</span>
-            <span className="text-sm text-text-main leading-relaxed">{noticeText}</span>
+          <div className="flex min-w-0 items-start gap-3 sm:col-span-2">
+            <span className="mt-0.5 w-28 shrink-0 text-xs text-[var(--text-muted)]">Notice</span>
+            <span className="text-sm leading-relaxed text-[var(--text)]">{noticeText}</span>
           </div>
         )}
       </div>

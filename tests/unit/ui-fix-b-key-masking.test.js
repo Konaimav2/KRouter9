@@ -332,9 +332,9 @@ describe("Wave B F13: Run buttons on bg-primary use the on-primary token", () =>
     it(`${name}: no text-white on bg-primary`, async () => {
       const { tree } = await mountTarget(name);
       const run = buttonByText(tree, "Run");
-      expect(run.props.className).toContain("bg-primary");
+      expect(run.props.className).toContain("bg-[var(--accent)]");
       expect(run.props.className).not.toMatch(/\btext-white\b/);
-      expect(run.props.className).toContain("text-[var(--color-on-primary)]");
+      expect(run.props.className).toContain("text-[var(--on-accent)]");
     });
   }
 });

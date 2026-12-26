@@ -4,6 +4,20 @@ import Icon from "@/shared/components/Icon";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+function CallbackStatusCard({ headingId, tone, icon, title, spin = false, children }) {
+  return (
+    <main className="auth-shell">
+      <section className="auth-card auth-card--status w-full max-w-[480px]" aria-labelledby={headingId}>
+        <div className={`auth-status-icon auth-status-icon--${tone}`} aria-hidden="true">
+          <Icon name={icon} size={28} className={spin ? "auth-status-spin" : undefined} />
+        </div>
+        <h1 id={headingId} className="page-title text-title font-semibold tracking-[-0.02em]">{title}</h1>
+        {children}
+      </section>
+    </main>
+  );
+}
+
 /**
  * OAuth Callback Page Content
  */
@@ -86,47 +100,35 @@ function CallbackContent() {
     }, 1500);
   }, [searchParams]);
 
+  if (status === "processing") {
+    return (
+      <CallbackStatusCard headingId="callback-title" tone="progress" icon="progress_activity" title="Processing..." spin>
+        <p className="auth-status-message" role="status" aria-live="polite">
+          Please wait while we complete the authorization.
+        </p>
+      </CallbackStatusCard>
+    );
+  }
+
+  if (status === "success" || status === "done") {
+    return (
+      <CallbackStatusCard headingId="callback-title" tone="success" icon="check_circle" title="Authorization Successful!">
+        <p className="auth-status-message" role="status" aria-live="polite">
+          {status === "success" ? "This window will close automatically..." : "You can close this tab now."}
+        </p>
+      </CallbackStatusCard>
+    );
+  }
+
   return (
-    <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] p-[clamp(1rem,4vw,2rem)] text-[var(--color-text)]">
-      <div className="w-full max-w-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center sm:p-8">
-        {status === "processing" && (
-          <>
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-wash)]">
-              <Icon name="progress_activity" size={30} className="text-[var(--color-primary)]" />
-            </div>
-            <h1 className="mb-2 text-title font-semibold tracking-[-0.02em]">Processing...</h1>
-            <p className="text-[var(--color-text-muted)]">Please wait while we complete the authorization.</p>
-          </>
-        )}
-
-        {(status === "success" || status === "done") && (
-          <>
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-success-wash)]">
-              <Icon name="check_circle" size={30} className="text-[var(--color-success)]" />
-            </div>
-            <h1 className="mb-2 text-title font-semibold tracking-[-0.02em]">Authorization Successful!</h1>
-            <p className="text-[var(--color-text-muted)]">
-              {status === "success" ? "This window will close automatically..." : "You can close this tab now."}
-            </p>
-          </>
-        )}
-
-        {status === "manual" && (
-          <>
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-warning-wash)]">
-              <Icon name="info" size={30} className="text-[var(--color-warning)]" />
-            </div>
-            <h1 className="mb-2 text-title font-semibold tracking-[-0.02em]">Copy This URL</h1>
-            <p className="mb-4 text-[var(--color-text-muted)]">
-              Please copy the URL from the address bar and paste it in the application.
-            </p>
-            <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 text-left">
-              <code className="break-all text-xs">{typeof window !== "undefined" ? window.location.href : ""}</code>
-            </div>
-          </>
-        )}
+    <CallbackStatusCard headingId="callback-title" tone="manual" icon="info" title="Copy This URL">
+      <p className="auth-status-message">
+        Please copy the URL from the address bar and paste it in the application.
+      </p>
+      <div className="code-surface auth-status-url">
+        <code>{typeof window !== "undefined" ? window.location.href : ""}</code>
       </div>
-    </main>
+    </CallbackStatusCard>
   );
 }
 
@@ -137,14 +139,11 @@ function CallbackContent() {
 export default function CallbackPage() {
   return (
     <Suspense fallback={
-      <main className="min-h-dvh flex items-center justify-center bg-[var(--color-canvas)] p-[clamp(1rem,4vw,2rem)] text-[var(--color-text)]">
-        <div className="text-center">
-          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-wash)]">
-            <Icon name="progress_activity" size={30} className="text-[var(--color-primary)]" />
-          </div>
-          <p className="text-[var(--color-text-muted)]">Loading...</p>
-        </div>
-      </main>
+      <CallbackStatusCard headingId="callback-loading-title" tone="progress" icon="progress_activity" title="Processing..." spin>
+        <p className="auth-status-message" role="status" aria-live="polite">
+          Please wait while we complete the authorization.
+        </p>
+      </CallbackStatusCard>
     }>
       <CallbackContent />
     </Suspense>

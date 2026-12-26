@@ -105,6 +105,33 @@ describe("playground curated-store wiring", () => {
       .toContain("gripcla/curated-model");
   });
 
+  it("keeps provider-qualified curated models that share a combo name", async () => {
+    const groups = await runLoader(async (url) => {
+      if (url === "/api/providers?mode=full") {
+        return jsonResponse({
+          connections: [{
+            id: "connection-1",
+            provider: "openai-compatible-connection-1",
+            isActive: true,
+            providerSpecificData: { prefix: "miaw", nodeName: "MiawRouter" },
+          }],
+        });
+      }
+      if (url === "/api/models/custom") {
+        return jsonResponse({ models: [{ providerAlias: "miaw", id: "deepseek-v4.1-flash", type: "llm", name: "deepseek-v4.1-flash" }] });
+      }
+      if (url === "/api/models/alias") return jsonResponse({ aliases: {} });
+      if (url === "/api/models/disabled") return jsonResponse({ disabled: {} });
+      if (url === "/api/combos") {
+        return jsonResponse({ combos: [{ name: "deepseek-v4.1-flash", kind: "llm", models: ["cx/gpt-6-luna"] }] });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    expect(groups.flatMap((group) => group.models).map((model) => model.requestModel))
+      .toContain("miaw/deepseek-v4.1-flash");
+  });
+
   it("still builds static groups when curated-store reads fail", async () => {
     const groups = await runLoader(async (url) => {
       if (url === "/api/providers?mode=full") {

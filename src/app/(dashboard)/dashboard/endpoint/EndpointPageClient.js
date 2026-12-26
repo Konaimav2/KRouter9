@@ -3,9 +3,12 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
-import { Button, Input, CardSkeleton, Toggle } from "@/shared/components";
+import { Button, Input, CardSkeleton, Toggle, Badge } from "@/shared/components";
+import PageHeader from "@/shared/components/PageHeader";
+import CopyButton from "@/shared/components/CopyButton";
+import Drawer from "@/shared/components/Drawer";
 import { Dialog, ConfirmDialog } from "@/shared/components/overlays";
-import { AlertCircle, Check, CheckCircle2, CloudUpload, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Power, Search, Settings, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, CloudUpload, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Search, Settings, ShieldCheck, Trash2 } from "lucide-react";
 import { useNotificationStore } from "@/store/notificationStore";
 import useSettingsStore from "@/store/settingsStore";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -21,7 +24,6 @@ import { clientPingUrl, clientPingAny } from "./endpointPing";
 import EndpointRow from "./components/EndpointRow";
 import ManageKeyModal from "./components/ManageKeyModal";
 import StatusAlert from "./components/StatusAlert";
-import Tooltip from "./components/Tooltip";
 import SecurityWarning from "./components/SecurityWarning";
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
@@ -180,7 +182,7 @@ export default function APIPageClient({ machineId }) {
     try {
       const res = await fetch(`/api/keys/${keyId}/reveal?confirm=true`, { cache: "no-store" });
       if (!res.ok) {
-        setRevealError(res.status === 404 ? "Key not found." : "Reveal failed.");
+        setRevealError(res.status === 404 ? "Key not found." : res.status === 429 ? "Too many reveal requests. Try again shortly." : "Reveal failed.");
         notify.error("Could not reveal API key. Try again.");
         return;
       }
@@ -207,7 +209,7 @@ export default function APIPageClient({ machineId }) {
     try {
       const res = await fetch(`/api/keys/${keyId}/reveal?confirm=true`, { cache: "no-store" });
       if (!res.ok) {
-        setRevealError(res.status === 404 ? "Key not found." : "Copy failed.");
+        setRevealError(res.status === 404 ? "Key not found." : res.status === 429 ? "Too many reveal requests. Try again shortly." : "Copy failed.");
         notify.error("Copy failed. Check clipboard permissions and try again.");
         return;
       }
@@ -874,63 +876,184 @@ export default function APIPageClient({ machineId }) {
       : a.name.localeCompare(b.name));
 
   return (
-    <div className="min-w-0 max-w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2"><h1 className="text-title font-semibold tracking-[-0.02em]">Endpoint &amp; API keys</h1><span className="text-xs text-text-muted">Local gateway</span></div>
-          <p className="mt-1 text-sm text-text-muted">Secure the <code className="font-[var(--font-data)]">/v1</code> gateway with a named credential.</p>
-        </div>
-        <Button icon="add" onClick={() => setShowAddModal(true)}>Create API key</Button>
-      </header>
+    <div className="min-w-0 max-w-full">
+      <PageHeader
+        title="Endpoint & API keys"
+        description="Local gateway and key access."
+        actions={<Button onClick={() => setShowAddModal(true)}>Create key</Button>}
+      />
 
-      <section className="rounded-[var(--radius-field)] border border-border bg-surface" aria-labelledby="security-title">
-        <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 id="security-title" className="text-sm font-semibold">Security</h2><p className="mt-1 text-xs text-text-muted">API key required <span className={requireApiKey ? "text-success" : "text-danger"}>{requireApiKey ? "Enabled" : "Not required"}</span> · Remote exposure {tunnelEnabled || tsEnabled ? "on" : "off"}</p></div>
-        </div>
-        {(isLoginUnsafe || (isRemoteHost && !requireApiKey)) && <div className="border-t border-border p-3"><SecurityWarning message={isLoginUnsafe ? unsafeReason : "Remote API access is open without a required key."} action={{ label: "Open settings", href: "/dashboard/profile" }} /></div>}
-      </section>
-
-      <section className="overflow-hidden rounded-[var(--radius-field)] border border-border bg-surface" aria-labelledby="endpoints-title">
-        <header className="border-b border-border px-4 py-3"><h2 id="endpoints-title" className="font-semibold">Endpoints</h2></header>
-        <div className="hidden grid-cols-[7rem_8rem_minmax(0,1fr)_7rem_minmax(9rem,auto)] border-b border-border bg-surface-2 px-4 py-2 text-xs font-semibold text-text-muted md:grid"><span>Route</span><span>Status</span><span>Base URL</span><span>Access</span><span>Actions</span></div>
-        <EndpointRow label="Local" url={currentEndpoint} copyId="local_url" copied={copied} onCopy={copyWithFeedback} status="Configured" access="Host" />
-        <EndpointRow label="Cloudflare" url={tunnelEnabled ? `${tunnelPublicUrl || tunnelUrl}/v1` : "Not configured"} copyId="tunnel_url" copied={copied} onCopy={copyWithFeedback} status={tunnelLoading ? tunnelProgress || "Connecting" : tunnelEnabled ? (tunnelReachable ? "Connected" : "Reconnecting") : "Off"} access={tunnelDashboardAccess ? "Dashboard and API" : "API only"} disabled={!tunnelEnabled} actions={<Button size="sm" variant="secondary" disabled={tunnelLoading} onClick={() => tunnelEnabled ? setShowDisableTunnelModal(true) : setShowEnableTunnelModal(true)}>{tunnelEnabled ? "Disable" : "Enable"}</Button>} />
-        <EndpointRow label="Tailscale" url={tsEnabled ? `${tsUrl}/v1` : "Not configured"} copyId="ts_url" copied={copied} onCopy={copyWithFeedback} status={tsLoading ? tsProgress || "Connecting" : tsEnabled ? (tsReachable ? "Connected" : "Reconnecting") : "Off"} access={tunnelDashboardAccess ? "Dashboard and API" : "API only"} disabled={!tsEnabled} actions={<Button size="sm" variant="secondary" disabled={tsLoading} onClick={() => tsEnabled ? setShowDisableTsModal(true) : handleOpenTsModal()}>{tsEnabled ? "Disable" : "Enable"}</Button>} />
-        {(tunnelEnabled || tsEnabled) && <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3"><div><p className="text-sm font-medium">Dashboard access</p><p className="text-xs text-text-muted">Allow authenticated dashboard access through remote routes.</p></div><Toggle checked={tunnelDashboardAccess} ariaLabel="Allow dashboard access through remote routes" onChange={() => handleTunnelDashboardAccess(!tunnelDashboardAccess)} /></div>}
-        {tunnelStatus && <div className="border-t border-border px-4 py-3"><StatusAlert status={tunnelStatus} /></div>}
-        {tsStatus && <div className="border-t border-border px-4 py-3"><StatusAlert status={tsStatus} /></div>}
-      </section>
-
-      <section id="require-api-key" className="overflow-hidden rounded-[var(--radius-field)] border border-border bg-surface" aria-labelledby="keys-title">
-        <header className="flex flex-col gap-3 border-b border-border px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div><h2 id="keys-title" className="font-semibold">API keys <span className="font-normal text-text-muted">({filteredKeys.length})</span></h2><p className="text-xs text-text-muted">Named credentials and routing policy.</p></div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-[13rem] flex-1"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"/><span className="sr-only">Search keys</span><input type="search" value={keyQuery} onChange={(event) => setKeyQuery(event.target.value)} className="h-11 w-full rounded-[var(--radius-control)] border border-border-strong bg-surface pl-9 pr-3 text-sm" placeholder="Search keys" /></label>
-            <label><span className="sr-only">Status</span><select value={keyStatus} onChange={(event) => setKeyStatus(event.target.value)} className="h-11 rounded-[var(--radius-control)] border border-border-strong bg-surface px-3 text-sm"><option value="all">All statuses</option><option value="active">Active</option><option value="paused">Paused</option></select></label>
-            <label><span className="sr-only">Sort keys</span><select value={keySort} onChange={(event) => setKeySort(event.target.value)} className="h-11 rounded-[var(--radius-control)] border border-border-strong bg-surface px-3 text-sm"><option value="name">Name</option><option value="created">Newest</option></select></label>
-            <label className="flex min-h-11 items-center gap-2 px-2 text-sm"><Toggle size="sm" checked={requireApiKey} ariaLabel="Require API key" onChange={() => handleRequireApiKey(!requireApiKey)} />Require API key</label>
+      <div className="flex min-w-0 flex-col gap-5">
+        <section className="surface-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="local-gateway-title">
+          <header className="flex min-h-14 flex-col gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="local-gateway-title" className="text-base font-semibold text-[var(--text)]">Local gateway</h2>
+                <Badge variant="default" size="sm" dot>Configured</Badge>
+                <span className="text-xs text-[var(--text-muted)]">Host</span>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">Local gateway URL for OpenAI-compatible and Anthropic-compatible clients.</p>
+            </div>
+            <CopyButton text={currentEndpoint} label="Copy local gateway URL" />
+          </header>
+          <div className="px-4 py-4">
+            <code className="gateway-url-value code-surface block w-full rounded-[var(--radius-control)] px-3 py-3 text-[13px] leading-5">{currentEndpoint}</code>
+            <p className="mt-2 text-xs text-[var(--text-muted)]">Use this base URL with any compatible SDK or CLI client on this host.</p>
           </div>
-        </header>
-        {revealError && <p className="border-b border-border px-4 py-2 text-sm text-danger" role="alert">{revealError}</p>}
-        <div className="hidden grid-cols-[minmax(9rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_8rem_6rem_9rem] border-b border-border bg-surface-2 px-4 py-2 text-xs font-semibold text-text-muted md:grid"><span>Name</span><span>Key</span><span>Policy</span><span>Limits</span><span>Created</span><span>Status / actions</span></div>
-        {keysLoadError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-danger"><span>{keysLoadError}</span><button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center font-semibold underline" onClick={() => { setLoading(true); fetchData(); }}>Retry</button></div> : !filteredKeys.length ? <div className="px-4 py-12 text-center"><KeyRound className="mx-auto size-7 text-text-muted"/><p className="mt-3 font-semibold">{keys.length ? "No keys match this search." : "No API keys yet"}</p><p className="mt-1 text-sm text-text-muted">{keys.length ? "Clear search or change the status filter." : "Create a named key before sending requests to /v1."}</p>{keys.length ? <button type="button" className="mt-3 text-sm text-primary hover:underline" onClick={() => { setKeyQuery(""); setKeyStatus("all"); }}>Clear search</button> : <Button className="mt-4" onClick={() => setShowAddModal(true)}>Create API key</Button>}</div> : filteredKeys.map((key) => <div key={key.id} className="grid min-w-0 gap-2 border-b border-border px-4 py-3 last:border-b-0 hover:bg-surface-hover md:grid-cols-[minmax(9rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_8rem_6rem_9rem] md:items-center">
-          <div className="min-w-0"><p className="line-clamp-2 text-sm font-medium">{key.name}</p>{key.expiresAt && Date.parse(key.expiresAt) > expiryNow && Date.parse(key.expiresAt) - expiryNow < 24 * 60 * 60 * 1000 && <span className="text-xs text-warning">Expires within 24h</span>}</div>
-          <div className="flex min-w-0 items-center gap-1"><code className="min-w-0 flex-1 break-all font-[var(--font-data)] text-xs text-text-muted sm:truncate" title={displayMask(key)}>{revealedKeys[key.id] || displayMask(key)}</code><button type="button" onClick={() => revealKey(key.id)} className="grid size-11 shrink-0 place-content-center rounded-[var(--radius-control)] hover:bg-surface-hover" aria-label={revealedKeys[key.id] ? `Hide ${key.name} key` : `Show ${key.name} key`}>{revealedKeys[key.id] ? <EyeOff size={14}/> : <Eye size={14}/>}</button><button type="button" onClick={() => copyKeyViaReveal(key.id)} className="grid size-11 shrink-0 place-content-center rounded-[var(--radius-control)] text-primary hover:bg-surface-hover" aria-label={`Copy ${key.name} key`}>{copied === key.id ? <Check size={14}/> : <Copy size={14}/>}</button></div>
-          <div className="text-xs text-text-muted">{key.modelPolicy === "whitelist" ? `${parsePolicyCount(key.allowedModels)} allowed` : key.modelPolicy === "blacklist" ? `${parsePolicyCount(key.blockedModels)} blocked` : "All models"}</div>
-          <div className="text-xs text-text-muted">{key.rpmLimit > 0 ? `${key.rpmLimit} RPM` : "Unlimited"}</div>
-          <div className="font-[var(--font-data)] text-xs text-text-muted">{new Date(key.createdAt).toLocaleDateString()}</div>
-          <div className="flex shrink-0 items-center justify-between gap-1 md:justify-start"><Toggle size="sm" checked={key.isActive ?? true} onChange={(checked) => handleToggleKey(key.id, checked)} title={key.isActive ? "Pause key" : "Resume key"}/><button type="button" onClick={() => setManageKey(key)} className="grid size-11 place-content-center rounded-[var(--radius-control)] text-primary hover:bg-surface-hover" aria-label={`Manage ${key.name}`}><Settings size={16}/></button><button type="button" onClick={() => handleDeleteKey(key.id)} className="grid size-11 place-content-center rounded-[var(--radius-control)] text-danger hover:bg-danger-wash" aria-label={`Delete ${key.name}`}><Trash2 size={16}/></button></div>
-        </div>)}
-      </section>
+        </section>
 
-      {/* Add Key Modal */}
-      <Modal
+        <section className="surface-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="security-title">
+          <header className="flex min-h-14 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h2 id="security-title" className="text-base font-semibold text-[var(--text)]">Security</h2>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">Credential requirement and remote exposure state.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={requireApiKey ? "success" : "warning"} size="sm" dot>API key {requireApiKey ? "required" : "not required"}</Badge>
+              <Badge variant={tunnelEnabled || tsEnabled ? "info" : "default"} size="sm" dot>Remote exposure {tunnelEnabled || tsEnabled ? "on" : "off"}</Badge>
+            </div>
+          </header>
+          {(isLoginUnsafe || (isRemoteHost && !requireApiKey)) && (
+            <div className="border-t border-[var(--border-subtle)] p-4">
+              <SecurityWarning message={isLoginUnsafe ? unsafeReason : "Remote API access is open without a required key."} action={{ label: "Open settings", href: "/dashboard/profile" }} />
+            </div>
+          )}
+        </section>
+
+        <section className="surface-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="endpoints-title">
+          <header className="min-h-14 border-b border-[var(--border-subtle)] px-4 py-3">
+            <h2 id="endpoints-title" className="text-base font-semibold text-[var(--text)]">Remote access</h2>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">Cloudflare Tunnel and Tailscale Funnel exposure routes.</p>
+          </header>
+          <div className="hidden grid-cols-[7rem_8rem_minmax(0,1fr)_7rem_minmax(9rem,auto)] border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)] md:grid"><span>Route</span><span>Status</span><span>Base URL</span><span>Access</span><span>Actions</span></div>
+          <EndpointRow label="Cloudflare" url={tunnelEnabled ? `${tunnelPublicUrl || tunnelUrl}/v1` : "Not configured"} copyId="tunnel_url" copied={copied} onCopy={copyWithFeedback} status={tunnelLoading ? tunnelProgress || "Connecting" : tunnelEnabled ? (tunnelReachable ? "Connected" : "Reconnecting") : "Off"} access={tunnelDashboardAccess ? "Dashboard and API" : "API only"} disabled={!tunnelEnabled} actions={<Button size="sm" variant="secondary" disabled={tunnelLoading} onClick={() => tunnelEnabled ? setShowDisableTunnelModal(true) : setShowEnableTunnelModal(true)}>{tunnelEnabled ? "Disable" : "Enable"}</Button>} />
+          <EndpointRow label="Tailscale" url={tsEnabled ? `${tsUrl}/v1` : "Not configured"} copyId="ts_url" copied={copied} onCopy={copyWithFeedback} status={tsLoading ? tsProgress || "Connecting" : tsEnabled ? (tsReachable ? "Connected" : "Reconnecting") : "Off"} access={tunnelDashboardAccess ? "Dashboard and API" : "API only"} disabled={!tsEnabled} actions={<Button size="sm" variant="secondary" disabled={tsLoading} onClick={() => tsEnabled ? setShowDisableTsModal(true) : handleOpenTsModal()}>{tsEnabled ? "Disable" : "Enable"}</Button>} />
+          {(tunnelEnabled || tsEnabled) && <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-subtle)] px-4 py-3"><div><p className="text-sm font-medium text-[var(--text)]">Dashboard access</p><p className="text-xs text-[var(--text-muted)]">Allow authenticated dashboard access through remote routes.</p></div><Toggle checked={tunnelDashboardAccess} ariaLabel="Allow dashboard access through remote routes" onChange={() => handleTunnelDashboardAccess(!tunnelDashboardAccess)} /></div>}
+          {tunnelStatus && <div className="border-t border-[var(--border-subtle)] px-4 py-3"><StatusAlert status={tunnelStatus} /></div>}
+          {tsStatus && <div className="border-t border-[var(--border-subtle)] px-4 py-3"><StatusAlert status={tsStatus} /></div>}
+        </section>
+
+        <section id="require-api-key" className="surface-panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]" aria-labelledby="keys-title">
+          <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <h2 id="keys-title" className="text-base font-semibold text-[var(--text)]">API keys <span className="font-normal text-[var(--text-muted)]">({filteredKeys.length})</span></h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Named credentials and routing policy.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="relative min-w-[13rem] flex-1">
+                <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <span className="sr-only">Search keys</span>
+                <input type="search" value={keyQuery} onChange={(event) => setKeyQuery(event.target.value)} className="min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] ps-9 pe-3 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]" placeholder="Search keys" />
+              </label>
+              <label>
+                <span className="sr-only">Status</span>
+                <select value={keyStatus} onChange={(event) => setKeyStatus(event.target.value)} className="min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]">
+                  <option value="all">All statuses</option>
+                  <option value="active">Active</option>
+                  <option value="paused">Paused</option>
+                </select>
+              </label>
+              <label>
+                <span className="sr-only">Sort keys</span>
+                <select value={keySort} onChange={(event) => setKeySort(event.target.value)} className="min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]">
+                  <option value="name">Name</option>
+                  <option value="created">Newest</option>
+                </select>
+              </label>
+              <label className="flex min-h-11 items-center gap-2 px-2 text-sm text-[var(--text)]">
+                <Toggle size="sm" checked={requireApiKey} ariaLabel="Require API key" onChange={() => handleRequireApiKey(!requireApiKey)} />
+                Require API key
+              </label>
+            </div>
+          </header>
+          {revealError && <p className="border-b border-[var(--border-subtle)] px-4 py-2 text-sm text-[var(--danger)]" role="alert">{revealError}</p>}
+          {keysLoadError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-[var(--danger)]">
+              <span>{keysLoadError}</span>
+              <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center font-semibold underline" onClick={() => { setLoading(true); fetchData(); }}>Retry</button>
+            </div>
+          ) : !filteredKeys.length ? (
+            <div className="px-4 py-12 text-center">
+              <KeyRound className="mx-auto size-7 text-[var(--text-muted)]" aria-hidden="true" />
+              <p className="mt-3 font-semibold text-[var(--text)]">{keys.length ? "No keys match this search." : "No API keys yet"}</p>
+              <p className="mt-1 text-sm text-[var(--text-muted)]">{keys.length ? "Clear search or change the status filter." : "Create a named key before sending requests to /v1."}</p>
+              {keys.length ? (
+                <button type="button" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-[var(--accent)] hover:underline" onClick={() => { setKeyQuery(""); setKeyStatus("all"); }}>Clear search</button>
+              ) : (
+                <Button className="mt-4" onClick={() => setShowAddModal(true)}>Create key</Button>
+              )}
+            </div>
+          ) : (
+            <div className="endpoint-key-table-wrap w-full min-w-0 overflow-x-auto">
+              <table className="endpoint-key-table w-full min-w-[52rem] border-collapse text-start text-[13px] leading-5">
+                <caption className="sr-only">API keys</caption>
+                <thead>
+                  <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--text-muted)]">
+                    <th scope="col" className="px-4 py-2.5 text-start font-semibold">Name</th>
+                    <th scope="col" className="px-4 py-2.5 text-start font-semibold">Key</th>
+                    <th scope="col" className="px-4 py-2.5 text-start font-semibold">Scopes</th>
+                    <th scope="col" className="px-4 py-2.5 text-start font-semibold">Usage / limit</th>
+                    <th scope="col" className="px-4 py-2.5 text-start font-semibold">Status</th>
+                    <th scope="col" className="px-4 py-2.5 text-end font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredKeys.map((key) => {
+                    const active = key.isActive !== false;
+                    return (
+                      <tr key={key.id} className="endpoint-key-row border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--surface-hover)]">
+                        <td className="endpoint-key-col-primary px-4 py-3 align-middle">
+                          <p className="break-words text-sm font-medium text-[var(--text)]">{key.name}</p>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            Created <span className="font-mono">{new Date(key.createdAt).toLocaleDateString()}</span>
+                          </p>
+                          {key.expiresAt && Date.parse(key.expiresAt) > expiryNow && Date.parse(key.expiresAt) - expiryNow < 24 * 60 * 60 * 1000 && <span className="mt-1 inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--warning-pill-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--warning)]">Expires within 24h</span>}
+                        </td>
+                        <td className="px-4 py-3 align-middle">
+                          <div className="flex min-w-0 items-center gap-1">
+                            <code className="min-w-0 max-w-[16rem] flex-1 break-all font-[var(--font-data)] text-[13px] text-[var(--text-muted)]" title={displayMask(key)}>{revealedKeys[key.id] || displayMask(key)}</code>
+                            <button type="button" onClick={() => revealKey(key.id)} className="grid size-11 shrink-0 place-content-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" aria-label={revealedKeys[key.id] ? `Hide ${key.name} key` : `Show ${key.name} key`}>
+                              {revealedKeys[key.id] ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                            </button>
+                            <button type="button" onClick={() => copyKeyViaReveal(key.id)} className="grid size-11 shrink-0 place-content-center rounded-[var(--radius-control)] text-[var(--accent)] hover:bg-[var(--surface-hover)]" aria-label={`Copy ${key.name} key`}>
+                              {copied === key.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 align-middle text-xs text-[var(--text-muted)]">{key.modelPolicy === "whitelist" ? `${parsePolicyCount(key.allowedModels)} allowed` : key.modelPolicy === "blacklist" ? `${parsePolicyCount(key.blockedModels)} blocked` : "All models"}</td>
+                        <td className="px-4 py-3 align-middle"><span className="font-mono text-xs text-[var(--text-muted)]">{formatUsageLimit(key)}</span></td>
+                        <td className="px-4 py-3 align-middle">
+                          <Badge variant={active ? "success" : "default"} size="sm" dot>{active ? "Active" : "Paused"}</Badge>
+                        </td>
+                        <td className="px-4 py-3 align-middle">
+                          <div className="flex shrink-0 items-center justify-end gap-1">
+                            <Toggle size="sm" checked={key.isActive ?? true} onChange={(checked) => handleToggleKey(key.id, checked)} title={key.isActive ? "Pause key" : "Resume key"} ariaLabel={`${key.isActive ? "Pause" : "Resume"} ${key.name}`} />
+                            <button type="button" onClick={() => setManageKey(key)} className="grid size-11 place-content-center rounded-[var(--radius-control)] text-[var(--accent)] hover:bg-[var(--surface-hover)]" aria-label={`Manage ${key.name}`}>
+                              <Settings size={16} aria-hidden="true" />
+                            </button>
+                            <button type="button" onClick={() => handleDeleteKey(key.id)} className="grid size-11 place-content-center rounded-[var(--radius-control)] text-[var(--danger)] hover:bg-[var(--danger-wash)]" aria-label={`Delete ${key.name}`}>
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Create Key drawer */}
+      <Drawer
         isOpen={showAddModal}
-        title="Create API Key"
+        title="Create API key"
         onClose={() => {
           setShowAddModal(false);
           setNewKeyName("");
-        setNewKeyExpiresAt("");
+          setNewKeyExpiresAt("");
         }}
       >
         <div className="flex flex-col gap-4">
@@ -946,11 +1069,8 @@ export default function APIPageClient({ machineId }) {
             value={newKeyExpiresAt}
             onChange={(event) => setNewKeyExpiresAt(event.target.value)}
           />
-          <p className="text-xs text-text-muted">Uses your local timezone. Leave blank for a non-expiring key.</p>
-          <div className="flex gap-2">
-            <Button onClick={handleCreateKey} fullWidth disabled={!newKeyName.trim()}>
-              Create
-            </Button>
+          <p className="text-xs text-[var(--text-muted)]">Uses your local timezone. Leave blank for a non-expiring key.</p>
+          <div className="flex flex-col-reverse gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:justify-end">
             <Button
               onClick={() => {
                 setShowAddModal(false);
@@ -958,13 +1078,15 @@ export default function APIPageClient({ machineId }) {
                 setNewKeyExpiresAt("");
               }}
               variant="ghost"
-              fullWidth
             >
               Cancel
             </Button>
+            <Button onClick={handleCreateKey} disabled={!newKeyName.trim()}>
+              Create
+            </Button>
           </div>
         </div>
-      </Modal>
+      </Drawer>
 
       {/* Created Key Modal */}
       <Modal
@@ -973,19 +1095,17 @@ export default function APIPageClient({ machineId }) {
         onClose={() => setCreatedKey(null)}
       >
         <div className="flex flex-col gap-4">
-          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-            <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-2 font-medium">
-              Save this key now!
-            </p>
-            <p className="text-sm text-yellow-700 dark:text-yellow-300">
-              This is the only time you will see this key. Store it securely.
-            </p>
+          <div className="rounded-[var(--radius-control)] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] bg-[var(--warning-wash)] p-4">
+            <p className="mb-1 text-sm font-semibold text-[var(--warning)]">Save this key now!</p>
+            <p className="text-sm text-[var(--text)]">This is the only time you will see this key. Store it securely.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               value={createdKey || ""}
               readOnly
-              className="flex-1 font-mono text-sm"
+              aria-label="Created API key"
+              className="min-w-0 flex-1"
+              inputClassName="font-mono text-sm"
             />
             <Button
               variant="secondary"
@@ -1001,7 +1121,7 @@ export default function APIPageClient({ machineId }) {
         </div>
       </Modal>
 
-      {/* Manage Key Modal (remount per key so form state resets) */}
+      {/* Manage Key drawer (remount per key so form state resets) */}
       <ManageKeyModal
         key={manageKey?.id || "none"}
         apiKey={manageKey}
@@ -1029,19 +1149,17 @@ export default function APIPageClient({ machineId }) {
         onClose={() => setRotatedKey(null)}
       >
         <div className="flex flex-col gap-4">
-          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-            <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-2 font-medium">
-              Save this key now!
-            </p>
-            <p className="text-sm text-yellow-700 dark:text-yellow-300">
-              The old key string stopped working. This is the only time you will see the new one.
-            </p>
+          <div className="rounded-[var(--radius-control)] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] bg-[var(--warning-wash)] p-4">
+            <p className="mb-1 text-sm font-semibold text-[var(--warning)]">Save this key now!</p>
+            <p className="text-sm text-[var(--text)]">The old key string stopped working. This is the only time you will see the new one.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               value={rotatedKey || ""}
               readOnly
-              className="flex-1 font-mono text-sm"
+              aria-label="Rotated API key"
+              className="min-w-0 flex-1"
+              inputClassName="font-mono text-sm"
             />
             <Button
               variant="secondary"
@@ -1064,39 +1182,35 @@ export default function APIPageClient({ machineId }) {
         onClose={() => setShowEnableTunnelModal(false)}
       >
         <div className="flex flex-col gap-4">
-          <div className="bg-surface-2 border border-border-subtle rounded-lg p-4">
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <div className="flex items-start gap-3">
-              <CloudUpload size={20} className="text-[var(--color-primary)]"/>
+              <CloudUpload size={20} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
               <div>
-                <p className="text-sm text-text-main font-medium mb-1">
-                  Cloudflare Tunnel
-                </p>
-                <p className="text-sm text-text-muted">
+                <p className="mb-1 text-sm font-semibold text-[var(--text)]">Cloudflare Tunnel</p>
+                <p className="text-sm text-[var(--text-muted)]">
                   Expose your local KRouter9 to the internet. No port forwarding, no static IP needed. Share endpoint URL with your team or use it in Cursor, Cline, and other AI tools from anywhere.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {TUNNEL_BENEFITS.map((benefit) => (
-              <div key={benefit.title} className="flex flex-col items-center text-center p-3 rounded-lg bg-surface-2">
-                <ShieldCheck size={20} className="mb-1 text-[var(--color-primary)]"/>
-                <p className="text-xs font-semibold">{benefit.title}</p>
-                <p className="text-xs text-text-muted">{benefit.desc}</p>
+              <div key={benefit.title} className="flex flex-col items-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-center">
+                <ShieldCheck size={20} className="mb-1 text-[var(--accent)]" aria-hidden="true" />
+                <p className="text-xs font-semibold text-[var(--text)]">{benefit.title}</p>
+                <p className="text-xs text-[var(--text-muted)]">{benefit.desc}</p>
               </div>
             ))}
           </div>
 
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-[var(--text-muted)]">
             Requires outbound port 7844 (TCP/UDP). Connection may take 10-30s.
           </p>
 
-          <div className="flex gap-2">
-            <Button onClick={handleEnableTunnel} fullWidth>
-              Start Tunnel
-            </Button>
-            <Button onClick={() => setShowEnableTunnelModal(false)} variant="ghost" fullWidth>Cancel</Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button onClick={() => setShowEnableTunnelModal(false)} variant="ghost">Cancel</Button>
+            <Button onClick={handleEnableTunnel}>Start Tunnel</Button>
           </div>
         </div>
       </Modal>
@@ -1108,12 +1222,12 @@ export default function APIPageClient({ machineId }) {
         onClose={() => !tunnelLoading && setShowDisableTunnelModal(false)}
       >
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-text-muted">The Cloudflare tunnel will be disconnected. Remote access via tunnel URL will stop working.</p>
-          <div className="flex gap-2">
-            <Button onClick={handleDisableTunnel} fullWidth disabled={tunnelLoading} variant="danger">
+          <p className="text-sm text-[var(--text-muted)]">The Cloudflare tunnel will be disconnected. Remote access via tunnel URL will stop working.</p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button onClick={() => setShowDisableTunnelModal(false)} variant="ghost" disabled={tunnelLoading}>Cancel</Button>
+            <Button onClick={handleDisableTunnel} disabled={tunnelLoading} variant="danger">
               {tunnelLoading ? "Disabling..." : "Disable"}
             </Button>
-            <Button onClick={() => setShowDisableTunnelModal(false)} variant="ghost" fullWidth disabled={tunnelLoading}>Cancel</Button>
           </div>
         </div>
       </Modal>
@@ -1127,8 +1241,8 @@ export default function APIPageClient({ machineId }) {
         <div className="flex flex-col gap-4">
           {/* Checking state */}
           {tsInstalled === null && (
-            <p className="text-sm text-text-muted flex items-center gap-2">
-              <LoaderCircle size={16} className="animate-spin shrink-0"/>
+            <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+              <LoaderCircle size={16} className="shrink-0 animate-spin" aria-hidden="true" />
               Checking...
             </p>
           )}
@@ -1136,12 +1250,12 @@ export default function APIPageClient({ machineId }) {
           {/* Not installed */}
           {tsInstalled === false && !tsInstalling && (
             <div className="flex flex-col gap-3">
-              <p className="text-sm text-text-muted">Tailscale is not installed. Install it to enable Funnel.</p>
-              <div className="flex gap-2">
-                <Button onClick={handleInstallTailscale} fullWidth>
+              <p className="text-sm text-[var(--text-muted)]">Tailscale is not installed. Install it to enable Funnel.</p>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button onClick={() => setShowTsModal(false)} variant="ghost">Cancel</Button>
+                <Button onClick={handleInstallTailscale}>
                   Install Tailscale
                 </Button>
-                <Button onClick={() => setShowTsModal(false)} variant="ghost" fullWidth>Cancel</Button>
               </div>
             </div>
           )}
@@ -1149,12 +1263,12 @@ export default function APIPageClient({ machineId }) {
           {/* Installing with progress log */}
           {tsInstalling && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2 text-sm text-text-muted">
-                <LoaderCircle size={16} className="animate-spin shrink-0"/>
+              <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+                <LoaderCircle size={16} className="shrink-0 animate-spin" aria-hidden="true" />
                 Installing Tailscale...
               </div>
               {tsInstallLog.length > 0 && (
-                <div ref={tsLogRef} className="bg-black/5 dark:bg-white/5 rounded p-2 max-h-40 overflow-y-auto font-mono text-xs text-text-muted">
+                <div ref={tsLogRef} className="log-surface max-h-40 overflow-y-auto rounded-[var(--radius-control)] p-2 font-mono text-xs text-[var(--code-muted)]">
                   {tsInstallLog.map((line, i) => (
                     <div key={i}>{line}</div>
                   ))}
@@ -1166,18 +1280,15 @@ export default function APIPageClient({ machineId }) {
           {/* Installed: show Connect button */}
           {tsInstalled === true && !tsInstalling && (
             <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
-                <CheckCircle2 size={16}/>
+              <div className="flex items-center gap-2 text-sm text-[var(--success)]">
+                <CheckCircle2 size={16} aria-hidden="true" />
                 Tailscale installed
               </div>
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => handleConnectTailscale()}
-                  fullWidth
-                >
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button onClick={() => setShowTsModal(false)} variant="ghost">Cancel</Button>
+                <Button onClick={() => handleConnectTailscale()}>
                   Connect
                 </Button>
-                <Button onClick={() => setShowTsModal(false)} variant="ghost" fullWidth>Cancel</Button>
               </div>
             </div>
           )}
@@ -1193,12 +1304,12 @@ export default function APIPageClient({ machineId }) {
         onClose={() => !tsLoading && setShowDisableTsModal(false)}
       >
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-text-muted">Tailscale Funnel will be stopped. Remote access via Tailscale URL will stop working.</p>
-          <div className="flex gap-2">
-            <Button onClick={handleDisableTailscale} fullWidth disabled={tsLoading} variant="danger">
+          <p className="text-sm text-[var(--text-muted)]">Tailscale Funnel will be stopped. Remote access via Tailscale URL will stop working.</p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button onClick={() => setShowDisableTsModal(false)} variant="ghost" disabled={tsLoading}>Cancel</Button>
+            <Button onClick={handleDisableTailscale} disabled={tsLoading} variant="danger">
               {tsLoading ? "Disabling..." : "Disable"}
             </Button>
-            <Button onClick={() => setShowDisableTsModal(false)} variant="ghost" fullWidth disabled={tsLoading}>Cancel</Button>
           </div>
         </div>
       </Modal>
@@ -1217,10 +1328,20 @@ export default function APIPageClient({ machineId }) {
 }
 
 
+
 function parsePolicyCount(value) {
   if (Array.isArray(value)) return value.length;
   if (!value) return 0;
   try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed.length : 0; } catch { return String(value).split(",").filter(Boolean).length; }
+}
+
+function formatUsageLimit(key) {
+  const parts = [];
+  if (Number(key.rpmLimit) > 0) parts.push(`${key.rpmLimit} RPM`);
+  if (Number(key.tpmLimit) > 0) parts.push(`${key.tpmLimit} TPM`);
+  if (Number(key.creditLimit) > 0) parts.push(`${key.creditLimit} credit`);
+  if (Number(key.quotaLimit) > 0) parts.push(`${key.quotaLimit} tokens`);
+  return parts.length ? parts.join(" · ") : "Unlimited";
 }
 
 function Modal({ isOpen, title, onClose, children }) {

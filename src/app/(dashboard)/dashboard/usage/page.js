@@ -38,15 +38,30 @@ const VALUE_MODES = [
 
 function UsagePageSkeleton() {
   return (
-    <div className="space-y-6" role="status" aria-busy="true">
+    <div className="wr-usage flex min-w-0 flex-col gap-[var(--space-6)]" role="status" aria-busy="true">
       <span className="sr-only">Loading usage</span>
-      <div className="h-10 w-full opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-base)] ease-[var(--ease-enter)] border border-[var(--ledger-border)] bg-[var(--color-surface-strong)] sm:w-96" />
-      <section className="border border-border bg-surface">
-        <div className="flex min-h-11 items-center gap-3 border-b border-border bg-surface-2 px-4 py-3"><span className="font-mono text-xs tabular-nums text-text-muted">01</span><span className="h-4 w-24 opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-base)] ease-[var(--ease-enter)] bg-[var(--color-surface-strong)]" /></div>
-        <div className="divide-y divide-[var(--ledger-rule)]">
-          {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-14 opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-base)] ease-[var(--ease-enter)] bg-[var(--ledger-bg)]" />)}
+      <div className="flex flex-col gap-2">
+        <div className="h-8 w-40 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
+        <div className="h-4 w-72 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
+      </div>
+      <div className="usage-panel p-4 sm:p-5">
+        <div className="flex flex-wrap gap-3">
+          <div className="h-11 w-64 max-w-full rounded-[var(--radius-control)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
+          <div className="h-11 w-72 max-w-full rounded-[var(--radius-control)] bg-[var(--surface-muted)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)]" />
         </div>
-      </section>
+      </div>
+      <div className="usage-metrics">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="flex flex-col gap-2 px-3 py-2">
+            <div className="h-3 w-20 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+            <div className="h-7 w-24 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+          </div>
+        ))}
+      </div>
+      <div className="usage-panel">
+        <div className="h-12 bg-[var(--surface-muted)]" />
+        <div className="h-72 bg-[var(--surface)]" />
+      </div>
     </div>
   );
 }
@@ -120,13 +135,21 @@ function UsageContent() {
     router.push(`/dashboard/usage?${params.toString()}`, { scroll: false });
   };
 
+  const segmentedClass = "[&>button]:duration-[var(--duration-base)] [&>button]:ease-[var(--ease-standard)] [&>button:focus-visible]:transition-none";
+
   return (
-    <div className="flex min-w-0 flex-col gap-[var(--space-6)] px-1 sm:px-0">
-      <header className="flex flex-wrap items-center justify-between gap-[var(--space-3)]"><div><h1 className="text-title font-semibold">Usage</h1><p className="text-sm text-[var(--color-text-muted)]">Recorded usage for the selected scope.</p></div></header>
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
-          <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-labelledby="usage-view-group">
-            <span id="usage-view-group" className="text-micro font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">View</span>
+    <div className="wr-usage flex min-w-0 flex-col gap-[var(--space-6)]">
+      <header className="flex flex-wrap items-end justify-between gap-[var(--space-3)]">
+        <div className="min-w-0">
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Usage</h1>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">Recorded usage for the selected scope.</p>
+        </div>
+      </header>
+
+      <div className="usage-filter-band">
+        <div className="flex min-w-0 flex-col gap-[var(--space-4)] lg:flex-row lg:flex-wrap lg:items-start">
+          <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-label="View" aria-labelledby="usage-view-group">
+            <span id="usage-view-group" className="text-micro font-semibold uppercase tracking-[var(--tracking-label)] text-[var(--text-muted)]">View</span>
             <SegmentedControl
               options={[
                 { value: "overview", label: "Overview" },
@@ -136,34 +159,44 @@ function UsageContent() {
               ]}
               value={activeTab}
               onChange={handleTabChange}
-              className="w-full max-w-full sm:w-auto [&>button]:duration-[var(--duration-base)] [&>button]:ease-[var(--ease-standard)] [&>button:focus-visible]:transition-none"
+              className={`w-full max-w-full sm:w-auto ${segmentedClass}`}
             />
           </div>
           {["overview", "keys"].includes(activeTab) && (
-            <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-labelledby="usage-scope-group">
-              <span id="usage-scope-group" className="text-micro font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">Range and scope</span>
+            <div className="flex w-full min-w-0 max-w-full flex-col gap-1.5 sm:w-auto" role="group" aria-label="Range" aria-labelledby="usage-scope-group">
+              <span id="usage-scope-group" className="text-micro font-semibold uppercase tracking-[var(--tracking-label)] text-[var(--text-muted)]">Range</span>
               <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 {activeTab === "overview" && (
                   <div className="flex min-w-0 max-w-full flex-col gap-1" role="group" aria-label="Usage metric">
-                    <SegmentedControl options={VALUE_MODES} value={mode} onChange={handleModeChange} size="sm" className="w-full max-w-full sm:w-auto [&>button]:duration-[var(--duration-base)] [&>button]:ease-[var(--ease-standard)] [&>button:focus-visible]:transition-none" />
+                    <SegmentedControl options={VALUE_MODES} value={mode} onChange={handleModeChange} size="sm" className={`w-full max-w-full sm:w-auto ${segmentedClass}`} />
                   </div>
                 )}
                 <div className="flex min-w-0 max-w-full flex-col gap-1" role="group" aria-label="Usage period">
-                  <SegmentedControl options={PERIODS} value={customRange ? "" : period} onChange={handlePeriodChange} size="sm" className="w-full max-w-full sm:w-auto [&>button]:duration-[var(--duration-base)] [&>button]:ease-[var(--ease-standard)] [&>button:focus-visible]:transition-none" />
+                  <SegmentedControl options={PERIODS} value={customRange ? "" : period} onChange={handlePeriodChange} size="sm" className={`w-full max-w-full sm:w-auto ${segmentedClass}`} />
                 </div>
               </div>
             </div>
           )}
         </div>
+
+        {["overview", "keys"].includes(activeTab) && (
+          <form key={`${startDate}|${endDate}`} onSubmit={handleRangeSubmit} className="grid min-w-0 grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end lg:grid-cols-[minmax(0,22rem)_minmax(0,22rem)_auto]" aria-label="Custom usage range">
+            <div className="min-w-0">
+              <label htmlFor="usage-start" className="block text-sm font-medium text-[var(--text)]">Start</label>
+              <input id="usage-start" name="startDate" type="datetime-local" defaultValue={localDateTime(startDate)} required aria-describedby="usage-range-help" className="usage-range-input mt-1 min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm" />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="usage-end" className="block text-sm font-medium text-[var(--text)]">End</label>
+              <input id="usage-end" name="endDate" type="datetime-local" defaultValue={localDateTime(endDate)} required aria-describedby="usage-range-help" className="usage-range-input mt-1 min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm" />
+            </div>
+            <button type="submit" className="min-h-[var(--touch-min)] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] active:bg-[var(--accent-wash)] sm:w-auto">Apply range</button>
+            <p id="usage-range-help" className="w-full text-sm text-[var(--text-muted)] sm:col-span-3">Local time · up to 60 days. {customRange ? "Custom range selected; choose a preset to reset." : "Choose Start and End, then apply."}</p>
+            {(formError || urlRangeError) && <p role="alert" className="w-full text-sm text-[var(--danger)] sm:col-span-3">{formError || urlRangeError} Apply a valid range or choose a preset.</p>}
+          </form>
+        )}
       </div>
 
-      {["overview", "keys"].includes(activeTab) && <form key={`${startDate}|${endDate}`} onSubmit={handleRangeSubmit} className="grid min-w-0 grid-cols-1 gap-3 border border-border bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end lg:grid-cols-[minmax(0,22rem)_minmax(0,22rem)_auto]" aria-label="Custom usage range">
-        <div className="min-w-0"><label htmlFor="usage-start" className="block text-sm font-medium">Start</label><input id="usage-start" name="startDate" type="datetime-local" defaultValue={localDateTime(startDate)} required aria-describedby="usage-range-help" className="mt-1 min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--input-border)] bg-[var(--color-surface)] px-3 text-base" /></div>
-        <div className="min-w-0"><label htmlFor="usage-end" className="block text-sm font-medium">End</label><input id="usage-end" name="endDate" type="datetime-local" defaultValue={localDateTime(endDate)} required aria-describedby="usage-range-help" className="mt-1 min-h-[var(--touch-min)] w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-[var(--input-border)] bg-[var(--color-surface)] px-3 text-base" /></div>
-        <button type="submit" className="min-h-[var(--touch-min)] w-full rounded-[var(--radius-control)] border border-[var(--input-border)] px-4 text-sm hover:bg-[var(--color-surface-hover)] active:bg-[var(--color-primary-wash)] sm:w-auto">Apply range</button>
-        <p id="usage-range-help" className="w-full text-sm text-[var(--color-text-muted)] sm:col-span-3">Local time · up to 60 days. {customRange ? "Custom range selected; choose a preset to reset." : "Choose Start and End, then apply."}</p>
-        {(formError || urlRangeError) && <p role="alert" className="w-full text-sm text-[var(--color-danger)] sm:col-span-3">{formError || urlRangeError} Apply a valid range or choose a preset.</p>}
-      </form>}
+      {/* Overview owns the Breakdown table and trend; Details and API keys render per tab. */}
       {activeTab === "overview" && !urlRangeError && <UsageDashboard period={period} mode={mode} scopeQuery={scopeQuery} />}
       {activeTab === "logs" && <UsageLogs />}
       {activeTab === "details" && <RequestDetailsTab />}

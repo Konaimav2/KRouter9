@@ -1,18 +1,29 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getDefaultPricing, formatCost } from "open-sse/providers/pricing.js";
+import Icon from "./Icon";
+import Modal from "./Modal";
+import Button from "./Button";
+import { getDefaultPricing } from "open-sse/providers/pricing.js";
+
+const RATE_INPUT_CLASS = "data-text min-h-11 w-20 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-end text-[13px] text-[var(--text)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]";
 
 export default function PricingModal({ isOpen, onClose, onSave }) {
   const [pricingData, setPricingData] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     if (isOpen) {
       loadPricing();
     }
   }, [isOpen]);
+
+  const handleClose = () => {
+    setSaveError("");
+    onClose();
+  };
 
   const loadPricing = async () => {
     setLoading(true);
@@ -50,6 +61,7 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError("");
     try {
       const response = await fetch("/api/pricing", {
         method: "PATCH",
@@ -61,12 +73,18 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
         onSave?.();
         onClose();
       } else {
-        const error = await response.json();
-        alert(`Failed to save pricing: ${error.error}`);
+        let detail = "";
+        try {
+          const error = await response.json();
+          detail = error?.error || "";
+        } catch {
+          detail = "";
+        }
+        setSaveError(detail ? `Failed to save pricing: ${detail}` : "Failed to save pricing");
       }
     } catch (error) {
       console.error("Failed to save pricing:", error);
-      alert("Failed to save pricing");
+      setSaveError("Failed to save pricing");
     } finally {
       setSaving(false);
     }
@@ -75,15 +93,18 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
   const handleReset = async () => {
     if (!confirm("Reset all pricing to defaults? This cannot be undone.")) return;
 
+    setSaveError("");
     try {
       const response = await fetch("/api/pricing", { method: "DELETE" });
       if (response.ok) {
         const defaults = getDefaultPricing();
         setPricingData(defaults);
+      } else {
+        setSaveError("Failed to reset pricing");
       }
     } catch (error) {
       console.error("Failed to reset pricing:", error);
-      alert("Failed to reset pricing");
+      setSaveError("Failed to reset pricing");
     }
   };
 
@@ -94,115 +115,120 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
   const pricingFields = ["input", "output", "cached", "reasoning", "cache_creation"];
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-bg-alt border border-border rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="p-4 border-b border-border flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Pricing Configuration</h2>
-          <button
-            onClick={onClose}
-            className="text-text-muted hover:text-text text-2xl leading-none"
-          >
-            ×
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-auto p-4">
-          {loading ? (
-            <div className="text-center py-8 text-text-muted">Loading pricing data...</div>
-          ) : (
-            <div className="space-y-6">
-              {/* Instructions */}
-              <div className="bg-surface-2 border border-border rounded-lg p-3 text-sm">
-                <p className="font-medium mb-1">Pricing Rates Format</p>
-                <p className="text-text-muted">
-                  All rates are in <strong>dollars per million tokens</strong> ($/1M tokens).
-                  Example: Input rate of 2.50 means $2.50 per 1,000,000 input tokens.
-                </p>
-              </div>
-
-              {/* Pricing Tables */}
-              {allProviders.map(provider => {
-                const models = Object.keys(pricingData[provider]).sort();
-                return (
-                  <div key={provider} className="border border-border rounded-lg overflow-hidden">
-                    <div className="bg-surface-2 px-4 py-2 font-semibold text-sm">
-                      {provider.toUpperCase()}
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead className="bg-surface-2 text-text-muted uppercase text-xs">
-                          <tr>
-                            <th className="px-3 py-2 text-left">Model</th>
-                            <th className="px-3 py-2 text-right">Input</th>
-                            <th className="px-3 py-2 text-right">Output</th>
-                            <th className="px-3 py-2 text-right">Cached</th>
-                            <th className="px-3 py-2 text-right">Reasoning</th>
-                            <th className="px-3 py-2 text-right">Cache Creation</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                          {models.map(model => (
-                            <tr key={model} className="hover:bg-surface-2/50">
-                              <td className="px-3 py-2 font-medium">{model}</td>
-                              {pricingFields.map(field => (
-                                <td key={field} className="px-3 py-2">
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={pricingData[provider][model][field] || 0}
-                                    onChange={(e) => handlePricingChange(provider, model, field, e.target.value)}
-                                    className="w-20 px-2 py-1 text-right bg-surface-2 border border-border rounded focus:outline-none focus:border-primary"
-                                  />
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {allProviders.length === 0 && (
-                <div className="text-center py-8 text-text-muted">
-                  No pricing data available
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-border flex items-center justify-between gap-2">
-          <button
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      title="Pricing Configuration"
+      size="lg"
+      footer={
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <Button
+            type="button"
+            variant="secondary"
             onClick={handleReset}
-            className="px-4 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded border border-red-500/20 transition-colors"
             disabled={saving}
+            className="wr-btn-danger-text"
           >
             Reset to Defaults
-          </button>
-          <div className="flex gap-2">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 text-sm text-text-muted hover:text-text border border-border rounded transition-colors"
-              disabled={saving}
-            >
+          </Button>
+          <div className="flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={handleClose} disabled={saving}>
               Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              className="px-4 py-2 text-sm bg-primary text-[var(--color-on-primary)] rounded hover:bg-primary/90 transition-colors disabled:opacity-50"
-              disabled={saving}
-            >
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
+            </Button>
+            <Button type="button" variant="primary" disabled={saving} aria-busy={saving || undefined} onClick={handleSave}>
+              {saving ? (
+                <>
+                  <Icon name="progress_activity" className="text-[18px] motion-safe:animate-spin motion-reduce:hidden" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
           </div>
         </div>
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        {saveError && (
+          <p role="alert" className="rounded-[var(--radius-compact)] border border-[var(--danger)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--danger)]">
+            {saveError}
+          </p>
+        )}
+        {loading ? (
+          <div role="status" aria-busy="true" className="py-8 text-center text-sm text-[var(--text-muted)]">
+            Loading pricing data...
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Instructions */}
+            <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-sm">
+              <p className="mb-1 font-medium text-[var(--text)]">Pricing Rates Format</p>
+              <p className="text-[var(--text-muted)]">
+                All rates are in <strong className="text-[var(--text)]">dollars per million tokens</strong> ($/1M tokens).
+                Example: Input rate of 2.50 means $2.50 per 1,000,000 input tokens.
+              </p>
+            </div>
+
+            {/* Pricing Tables */}
+            {allProviders.map(provider => {
+              const models = Object.keys(pricingData[provider]).sort();
+              return (
+                <div key={provider} className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)]">
+                  <div className="bg-[var(--surface-muted)] px-4 py-2 text-sm font-semibold text-[var(--text)]">
+                    {provider.toUpperCase()}
+                  </div>
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label={`${provider} pricing rates`}
+                    className="overflow-x-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring-color)]"
+                  >
+                    <table className="w-full min-w-[640px] text-[13px]">
+                      <thead className="bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                        <tr>
+                          <th scope="col" className="px-3 py-2 text-start font-medium">Model</th>
+                          <th scope="col" className="px-3 py-2 text-end font-medium">Input</th>
+                          <th scope="col" className="px-3 py-2 text-end font-medium">Output</th>
+                          <th scope="col" className="px-3 py-2 text-end font-medium">Cached</th>
+                          <th scope="col" className="px-3 py-2 text-end font-medium">Reasoning</th>
+                          <th scope="col" className="px-3 py-2 text-end font-medium">Cache Creation</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {models.map(model => (
+                          <tr key={model} className="hover:bg-[var(--surface-hover)]">
+                            <th scope="row" className="px-3 py-2 text-start font-medium font-mono text-[var(--text)]">{model}</th>
+                            {pricingFields.map(field => (
+                              <td key={field} className="px-3 py-2">
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  aria-label={`${model} ${field.replace("_", " ")} rate`}
+                                  value={pricingData[provider][model][field] || 0}
+                                  onChange={(e) => handlePricingChange(provider, model, field, e.target.value)}
+                                  className={RATE_INPUT_CLASS}
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
+
+            {allProviders.length === 0 && (
+              <div className="py-8 text-center text-sm text-[var(--text-muted)]">
+                No pricing data available
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

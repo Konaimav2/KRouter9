@@ -1,8 +1,10 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useEffect } from "react";
+import Button from "@/shared/components/Button";
+import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useOverlayLayer } from "@/shared/components/Modal";
 
 const FEATURES = [
   { icon: "terminal", label: "Terminal", desc: "Full shell access" },
@@ -19,81 +21,91 @@ const BULLETS = [
 const NINE_REMOTE_URL = "https://9remote.cc";
 
 export default function NineRemotePromoModal({ isOpen, onClose }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = "hidden";
-    const onEsc = (e) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onEsc);
-    return () => { document.body.style.overflow = ""; document.removeEventListener("keydown", onEsc); };
-  }, [isOpen, onClose]);
+  const panelRef = useRef(null);
+  const headingId = useId();
+  useOverlayLayer({ isOpen, onClose, panelRef });
 
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in" onClick={onClose} />
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4 sm:p-6">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close dialog"
+        className="wr-overlay-scrim absolute inset-0 bg-[var(--overlay)]"
+        onClick={onClose}
+      />
 
-      <div className="relative w-full max-w-sm rounded-[var(--radius-md)] overflow-hidden shadow-[var(--shadow-elev)] fade-in flex flex-col bg-surface border border-border-subtle">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        className="wr-promo-panel wr-modal-panel relative flex w-full max-w-[480px] flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text)] shadow-[var(--shadow-modal)] focus:outline-none"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-border-subtle">
+        <div className="flex min-h-[60px] items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
           <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-[var(--radius-md)] flex items-center justify-center bg-primary">
-              <Icon name="terminal" className="text-white text-base" />
+            <div className="flex size-7 items-center justify-center rounded-[var(--radius-compact)] bg-[var(--accent)]">
+              <Icon name="terminal" size={16} className="text-[var(--on-accent)]" />
             </div>
-            <span className="text-xs font-bold uppercase tracking-wider text-primary font-mono">9Remote</span>
+            <span className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent)]">9Remote</span>
           </div>
           <button
             onClick={onClose}
             type="button"
             aria-label="Close"
-            className="hit-target p-1.5 rounded-[var(--radius-md)] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
+            className="inline-flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
           >
-            <Icon name="close" className="text-base" />
+            <Icon name="close" size={16} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="px-7 py-7 pb-9 flex flex-col gap-6">
+        <div className="flex flex-col gap-6 px-7 pb-9 pt-7">
           {/* Hero */}
-          <div className="flex flex-col items-center gap-2 text-center mt-2">
-            <div className="w-14 h-14 rounded-[var(--radius-md)] flex items-center justify-center mb-1 bg-primary shadow-[var(--shadow-warm)]">
-              <Icon name="terminal" className="text-white text-[30px]" />
+          <div className="mt-2 flex flex-col items-center gap-2 text-center">
+            <div className="mb-1 flex size-14 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)]">
+              <Icon name="terminal" size={30} className="text-[var(--on-accent)]" />
             </div>
-            <h1 className="text-lg font-bold text-text-main tracking-tight">9Remote</h1>
-            <p className="text-xs text-text-muted leading-5 max-w-[220px]">
+            <h2 id={headingId} className="text-lg font-bold tracking-tight text-[var(--text)]">9Remote</h2>
+            <p className="max-w-[220px] text-xs leading-5 text-[var(--text-muted)]">
               Access your terminal, desktop &amp; files from anywhere
             </p>
           </div>
 
           {/* Feature cards */}
-          <div className="flex gap-2 w-full">
+          <div className="flex w-full gap-2">
             {FEATURES.map(({ icon, label, desc }) => (
-              <div key={label} className="flex-1 flex flex-col items-center gap-1.5 py-4 px-1 rounded-[var(--radius-md)] border border-border-subtle bg-surface-2">
-                <Icon name={icon} className="text-primary text-[22px]" />
-                <p className="text-xs font-semibold text-text-main">{label}</p>
-                <p className="text-micro text-text-muted text-center leading-4">{desc}</p>
+              <div key={label} className="flex flex-1 flex-col items-center gap-1.5 rounded-[var(--radius-compact)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-1 py-4">
+                <Icon name={icon} size={22} className="text-[var(--accent)]" />
+                <p className="text-xs font-semibold text-[var(--text)]">{label}</p>
+                <p className="text-center text-micro leading-4 text-[var(--text-muted)]">{desc}</p>
               </div>
             ))}
           </div>
 
           {/* Bullets */}
-          <div className="flex flex-col gap-3 w-full">
+          <div className="flex w-full flex-col gap-3">
             {BULLETS.map(({ icon, text }) => (
               <div key={icon} className="flex items-center gap-2.5">
-                <Icon name={icon} className="flex-shrink-0 text-primary text-[16px]" />
-                <span className="text-xs text-text-muted">{text}</span>
+                <Icon name={icon} size={16} className="shrink-0 text-[var(--accent)]" />
+                <span className="text-xs text-[var(--text-muted)]">{text}</span>
               </div>
             ))}
           </div>
 
           {/* CTA */}
-          <button
+          <Button
+            type="button"
+            fullWidth
+            icon="open_in_new"
             onClick={() => window.open(NINE_REMOTE_URL, "_blank")}
-            className="w-full py-3 flex items-center justify-center gap-2 text-sm font-semibold text-[var(--color-on-primary)] rounded-[var(--radius-md)] bg-primary hover:bg-primary-hover shadow-[var(--shadow-warm)] active:scale-[0.98] transition-all"
           >
-            <Icon name="open_in_new" className="text-base" />
             Get 9Remote
-          </button>
+          </Button>
         </div>
       </div>
     </div>,

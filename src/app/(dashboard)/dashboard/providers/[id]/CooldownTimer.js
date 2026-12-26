@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
+import Icon from "@/shared/components/Icon";
 
 export default function CooldownTimer({ until }) {
   const [remaining, setRemaining] = useState("");
@@ -31,8 +32,9 @@ export default function CooldownTimer({ until }) {
   if (!remaining) return null;
 
   return (
-    <span className="text-xs text-orange-500 font-mono">
-      ⏱ {remaining}
+    <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--warning)]">
+      <Icon name="timer" size={12} aria-hidden="true" />
+      {remaining}
     </span>
   );
 }

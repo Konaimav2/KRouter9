@@ -5,7 +5,7 @@ import Icon from "@/shared/components/Icon";
 import { useParams, notFound, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Card, Button, Input, Toggle, ModelSelectModal } from "@/shared/components";
+import { Button, Input, Toggle, ModelSelectModal } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS, resolveProviderId } from "@/shared/constants/providers";
 import LoadFailedState from "@/shared/components/LoadFailedState";
@@ -324,7 +324,7 @@ export default function ComboDetailPage() {
     return out;
   }
 
-  if (loading) return <div className="text-text-muted text-sm">Loading...</div>;
+  if (loading) return <div role="status" aria-busy="true" className="media-panel p-6 text-sm text-[var(--text-muted)]">Loading...</div>;
   if (!combo && loadState === "failed") {
     return (
       <LoadFailedState
@@ -360,124 +360,133 @@ export default function ComboDetailPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <Link href={backHref} aria-label={`Back to ${kindLabel}`} className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted hover:text-primary">
+      <header className="media-page-head">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href={backHref} aria-label={`Back to ${kindLabel}`} className="media-icon-btn -ms-2 text-[var(--text-muted)]">
             <Icon name="arrow_back" />
           </Link>
-          <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Icon name="layers" className="text-primary" />
+          <div className="media-icon-tile bg-[var(--accent-wash)]">
+            <Icon name="layers" className="text-[var(--accent)]" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-text-muted">{kindLabel} Combo</p>
-            <h1 className="truncate text-title font-semibold tracking-[-0.02em]">{combo.name}</h1>
+            <p className="text-xs text-[var(--text-muted)]">{kindLabel} Combo</p>
+            <h1 className="page-title text-title truncate font-semibold tracking-[-0.02em]">{combo.name}</h1>
           </div>
         </div>
-        <Button variant="outline" icon="delete" onClick={handleDelete} className="text-danger border-red-200 hover:bg-red-50">
-          Delete
-        </Button>
-      </div>
-
-      {/* Settings Card */}
-      <Card>
-        <h2 className="text-lg font-semibold mb-3">Settings</h2>
-        <div className="flex flex-col gap-4">
-          <div>
-            <Input label="Combo Name" value={name} onChange={(e) => { setName(e.target.value); validateName(e.target.value); }} onBlur={handleSaveName} error={nameError} />
-            <p className="text-micro text-text-muted mt-0.5">Only letters, numbers, -, _ and .</p>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">Round Robin</p>
-              <p className="text-xs text-text-muted">Rotate providers across requests instead of strict fallback order.</p>
-            </div>
-            <Toggle checked={roundRobin} onChange={handleToggleRoundRobin} ariaLabel="Round-robin media providers" />
-          </div>
+        <div className="media-page-head__actions w-full sm:w-auto">
+          <Button variant="danger" icon="delete" onClick={handleDelete} className="w-full sm:w-auto">
+            Delete
+          </Button>
         </div>
-      </Card>
+      </header>
 
-      {/* Providers Card */}
-      <Card>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-3">
-          <div>
-            <h2 className="text-lg font-semibold">Providers</h2>
-            <p className="text-xs text-text-muted">Tried in order (top-down) or rotated when round-robin is on.</p>
+      {/* Providers */}
+      <section className="media-panel" aria-label="Combo providers">
+        <header className="media-panel__header">
+          <div className="min-w-0">
+            <h2 className="media-panel__title">Providers</h2>
+            <p className="text-xs text-[var(--text-muted)]">Tried in order (top-down) or rotated when round-robin is on.</p>
           </div>
           <Button size="sm" icon="add" onClick={() => setShowPicker(true)}>Add Provider</Button>
-        </div>
+        </header>
+        <div className="media-panel__body">
         {providers.length === 0 ? (
-          <div className="text-center py-6 border border-dashed border-border rounded-lg text-text-muted text-sm">
-            No providers yet.
+          <div className="media-empty">
+            <p className="m-0">No providers yet.</p>
+            <Button size="sm" variant="secondary" icon="add" onClick={() => setShowPicker(true)}>Add Provider</Button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
+          <ol className="flex list-none flex-col gap-2 p-0">
             {providers.map((entry, idx) => {
               const { providerId, model } = parseModelEntry(entry);
               const p = AI_PROVIDERS[providerId];
               const iconId = resolveComboIconId(providerId, connections);
               return (
-                <div key={`${entry}-${idx}`} className="flex items-center gap-3 p-2 rounded-lg bg-black/[0.02] dark:bg-white/[0.02]">
-                  <span className="text-xs text-text-muted w-5 text-center">{idx + 1}</span>
-                  <ProviderIcon
-                    src={iconId ? `/providers/${iconId}.png` : null}
-                    alt={p?.name || providerId}
-                    size={24}
-                    className="object-contain rounded shrink-0"
-                    fallbackText={p?.textIcon || providerId.slice(0, 2).toUpperCase()}
-                    fallbackColor={p?.color}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium truncate">{p?.name || providerId}</div>
-                    {model && <code className="text-micro text-text-muted font-mono truncate block">{model}</code>}
+                <li key={`${entry}-${idx}`} className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-2.5">
+                  <span className="data-text w-6 shrink-0 text-center text-xs text-[var(--text-muted)]">{idx + 1}</span>
+                  <span className="media-icon-tile media-icon-tile--sm">
+                    <ProviderIcon
+                      providerId={iconId || undefined}
+                      alt={p?.name || providerId}
+                      size={18}
+                      className="max-h-[18px] max-w-[18px] object-contain"
+                      fallbackText={p?.textIcon || providerId.slice(0, 2).toUpperCase()}
+                    />
+                  </span>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <div className="truncate text-sm font-medium text-[var(--text)]">{p?.name || providerId}</div>
+                    {model && <code className="block truncate text-xs text-[var(--text-muted)]">{model}</code>}
                   </div>
-                  <div className="flex items-center gap-0.5">
-                    <button onClick={() => handleMove(idx, -1)} disabled={idx === 0} aria-label={`Move ${p?.name || providerId} up`} className={`inline-flex size-11 items-center justify-center rounded ${idx === 0 ? "text-text-muted/40" : "text-text-muted hover:text-primary hover:bg-black/5"}`} title="Move up">
+                  <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto">
+                    <button type="button" onClick={() => handleMove(idx, -1)} disabled={idx === 0} aria-label={`Move ${p?.name || providerId} up`} className="media-icon-btn media-icon-btn--accent" title="Move up">
                       <Icon name="arrow_upward" size={16} />
                     </button>
-                    <button onClick={() => handleMove(idx, 1)} disabled={idx === providers.length - 1} aria-label={`Move ${p?.name || providerId} down`} className={`inline-flex size-11 items-center justify-center rounded ${idx === providers.length - 1 ? "text-text-muted/40" : "text-text-muted hover:text-primary hover:bg-black/5"}`} title="Move down">
+                    <button type="button" onClick={() => handleMove(idx, 1)} disabled={idx === providers.length - 1} aria-label={`Move ${p?.name || providerId} down`} className="media-icon-btn media-icon-btn--accent" title="Move down">
                       <Icon name="arrow_downward" size={16} />
                     </button>
-                    <button onClick={() => handleRemoveProvider(idx)} aria-label={`Remove ${p?.name || providerId}`} className="inline-flex size-11 items-center justify-center rounded text-text-muted hover:text-danger hover:bg-red-500/10" title="Remove">
+                    <button type="button" onClick={() => handleRemoveProvider(idx)} aria-label={`Remove ${p?.name || providerId}`} className="media-icon-btn media-icon-btn--danger" title="Remove">
                       <Icon name="close" size={16} />
                     </button>
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
         )}
-      </Card>
+        </div>
+      </section>
 
-      {/* Test Example Card */}
+      {/* Settings */}
+      <section className="media-panel" aria-label="Combo settings">
+        <header className="media-panel__header">
+          <h2 className="media-panel__title">Settings</h2>
+        </header>
+        <div className="media-panel__body">
+          <div>
+            <Input label="Combo Name" value={name} onChange={(e) => { setName(e.target.value); validateName(e.target.value); }} onBlur={handleSaveName} error={nameError} />
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Only letters, numbers, -, _ and .</p>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[var(--text)]">Round Robin</p>
+              <p className="text-xs text-[var(--text-muted)]">Rotate providers across requests instead of strict fallback order.</p>
+            </div>
+            <Toggle checked={roundRobin} onChange={handleToggleRoundRobin} ariaLabel="Round-robin media providers" />
+          </div>
+        </div>
+      </section>
+
+      {/* Test Example */}
       {combo.kind && examplePath && (
-        <Card>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-3">
-            <h2 className="text-lg font-semibold">Test Example</h2>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button size="sm" variant="outline" icon={copiedCurl ? "check" : "content_copy"} onClick={handleCopyCurl} disabled={keyBlocked}>
+        <section className="media-panel" aria-label="Test example">
+          <header className="media-panel__header">
+            <h2 className="media-panel__title">Test Example</h2>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <Button size="sm" variant="secondary" icon={copiedCurl ? "check" : "content_copy"} onClick={handleCopyCurl} disabled={keyBlocked}>
                 {copiedCurl ? "Copied" : "Copy"}
               </Button>
               <Button size="sm" icon="play_arrow" onClick={handleTest} disabled={testing || providers.length === 0 || keyBlocked}>
                 {testing ? "Running..." : "Run"}
               </Button>
             </div>
-          </div>
+          </header>
+          <div className="media-panel__body">
           {maskedKeys.length > 0 && (
-            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <span className="text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">API Key</span>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <span className="text-xs font-medium text-[var(--text-muted)] sm:w-24 sm:shrink-0">API Key</span>
               {maskedKeys.length > 1 ? (
                 <select
                   aria-label="Stored API key"
                   value={selectedKeyId}
                   onChange={(e) => { onDemand.reset(); setSelectedKeyId(e.target.value); }}
-                  className="w-full min-w-0 flex-1 px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+                  className="media-field media-field--mono min-w-0 flex-1"
                 >
                   {maskedKeys.map((k) => (
                     <option key={k.id} value={k.id}>{labelForMaskedKey(k)}</option>
                   ))}
                 </select>
               ) : (
-                <span className="min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-surface-2 rounded-lg truncate">{labelForMaskedKey(selectedKey || { id: selectedKeyId })}</span>
+                <span className="media-field media-field--mono flex min-w-0 flex-1 items-center truncate">{labelForMaskedKey(selectedKey || { id: selectedKeyId })}</span>
               )}
               {selectedKeyId && (
                 <button
@@ -485,7 +494,7 @@ export default function ComboDetailPage() {
                   onClick={() => (revealedKey ? onDemand.hide() : onDemand.reveal(selectedKeyId))}
                   aria-pressed={!!revealedKey}
                   disabled={onDemand.pending === "reveal"}
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-border px-3 text-xs text-text-muted hover:text-primary transition-colors disabled:opacity-50"
+                  className="media-control shrink-0"
                 >
                   <Icon name={revealedKey ? "visibility_off" : "visibility"} size={14} />
                   {revealedKey ? "Hide" : "Reveal"}
@@ -494,46 +503,46 @@ export default function ComboDetailPage() {
             </div>
           )}
           {revealedKey && (
-            <code className="mb-3 block break-all rounded-lg bg-code-bg px-3 py-1.5 text-xs font-mono text-code-fg">{revealedKey}</code>
+            <code className="code-surface media-code media-code--inline block break-all">{revealedKey}</code>
           )}
-          <pre tabIndex={0} aria-label="Example request" className="text-xs font-mono bg-code-bg text-code-fg p-3 rounded-lg overflow-x-auto whitespace-pre-wrap break-all">
+          <pre tabIndex={0} role="group" aria-label="Example request" className="code-surface media-code overflow-x-auto whitespace-pre-wrap break-all text-[var(--code-fg)]">
             {curlExample}
           </pre>
           {keyError && (
-            <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--danger)]">
               <span className="break-words">{keyError}</span>
-              {keysError && <button type="button" onClick={retryKeys} className="inline-flex min-h-11 items-center px-2 font-semibold underline hover:text-primary">Retry</button>}
+              {keysError && <button type="button" onClick={retryKeys} className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]">Retry</button>}
             </div>
           )}
           {onDemand.error && (
-            <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-danger">
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--danger)]">
               <span className="break-words">{onDemand.error}</span>
-              <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center px-2 font-semibold underline hover:text-primary">Retry</button>
+              <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]">Retry</button>
             </div>
           )}
           {testError && (
-            <p className="mt-3 text-xs text-danger break-words">{testError}</p>
+            <p role="alert" className="text-xs text-[var(--danger)] break-words">{testError}</p>
           )}
           {testResult && (
-            <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               {testResult.latencyMs != null && (
-                <span className="text-[11px] text-text-muted">⚡ {testResult.latencyMs}ms</span>
+                <span className="data-text text-[11px] text-[var(--text-muted)]">{testResult.latencyMs} ms</span>
               )}
               {testResult.imageUrl && (
                 <div>
-                  <div className="flex items-center justify-end mb-1.5">
-                    <a href={testResult.imageUrl} download="image.png" className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors">
+                  <div className="mb-1.5 flex items-center justify-end">
+                    <a href={testResult.imageUrl} download="image.png" className="media-control media-control--ghost">
                       <Icon name="download" size={14} />
                       Download
                     </a>
                   </div>
-                  <img src={testResult.imageUrl} alt="Generated" className="max-w-full rounded-lg border border-border" loading="lazy" decoding="async" />
+                  <img src={testResult.imageUrl} alt="Generated" className="max-w-full rounded-[var(--radius-control)] border border-[var(--border)]" loading="lazy" decoding="async" />
                 </div>
               )}
               {testResult.audioUrl && (
                 <div>
-                  <div className="flex items-center justify-end mb-1.5">
-                    <a href={testResult.audioUrl} download="speech.mp3" className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors">
+                  <div className="mb-1.5 flex items-center justify-end">
+                    <a href={testResult.audioUrl} download="speech.mp3" className="media-control media-control--ghost">
                       <Icon name="download" size={14} />
                       Download
                     </a>
@@ -542,26 +551,31 @@ export default function ComboDetailPage() {
                 </div>
               )}
               {testResult.json && (
-                <pre tabIndex={0} aria-label="Test response" className="text-xs font-mono bg-code-bg text-code-fg p-3 rounded-lg overflow-auto max-h-[300px] whitespace-pre-wrap break-all">
+                <pre tabIndex={0} role="group" aria-label="Test response" className="code-surface media-code overflow-auto max-h-[300px] whitespace-pre-wrap break-all text-[var(--code-fg)]">
                   {testResult.json}
                 </pre>
               )}
             </div>
           )}
-        </Card>
+          </div>
+        </section>
       )}
 
-      {/* Usage Logs Card */}
-      <Card>
-        <h2 className="text-lg font-semibold mb-3">Usage Logs</h2>
-        {logs.length === 0 ? (
-          <p className="text-xs text-text-muted italic">No usage yet.</p>
-        ) : (
-          <pre tabIndex={0} aria-label="Usage logs" className="text-[11px] font-mono bg-code-bg text-code-fg p-3 rounded-lg overflow-auto max-h-[400px] whitespace-pre-wrap">
-            {logs.join("\n")}
-          </pre>
-        )}
-      </Card>
+      {/* Usage Logs */}
+      <section className="media-panel" aria-label="Usage logs">
+        <header className="media-panel__header">
+          <h2 className="media-panel__title">Usage Logs</h2>
+        </header>
+        <div className="media-panel__body">
+          {logs.length === 0 ? (
+            <p className="m-0 text-xs italic text-[var(--text-muted)]">No usage yet.</p>
+          ) : (
+            <pre tabIndex={0} role="group" aria-label="Usage logs" className="code-surface media-code max-h-[400px] overflow-auto whitespace-pre-wrap text-[var(--code-fg)]">
+              {logs.join("\n")}
+            </pre>
+          )}
+        </div>
+      </section>
 
       {showPicker && (
         <ModelSelectModal

@@ -16,11 +16,17 @@ import { fmtCompactTokens } from "./tokenDisplay";
 
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 
+function formatClock(date) {
+  if (!date) return "";
+  return new Date(date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQuery }) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const requestId = useRef(0);
   const query = scopeQuery || new URLSearchParams({ period }).toString();
   const chartMode = viewMode === "costs" ? "cost" : "tokens";
@@ -36,6 +42,7 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
       if (request !== requestId.current) return;
       setData(json);
       setLoaded(true);
+      setLastUpdated(new Date());
     } catch {
       if (request === requestId.current) setError("Usage trend could not be refreshed. Existing data is still shown.");
     } finally {
@@ -58,20 +65,28 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
 
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-3 overflow-hidden p-3 sm:p-4">
-      {loading && (loaded || data.length > 0) && <span role="status" className="text-xs text-[var(--color-text-muted)]">Refreshing…</span>}
-      {error && <div role="alert" className="text-sm text-[var(--color-danger)]">{error} <button type="button" className="inline-flex min-h-[var(--touch-min)] items-center px-2 underline" onClick={fetchData}>Retry</button></div>}
-      {loading && !loaded && !data.length ? (
+      <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+        {loading && (loaded || data.length > 0) && <span role="status">Refreshing…</span>}
+        {!loading && lastUpdated && (
+          <span role="status" title={new Date(lastUpdated).toLocaleString()}>
+            Updated <span className="font-mono tabular-nums">{formatClock(lastUpdated)}</span>
+          </span>
+        )}
+        {!loading && !lastUpdated && loaded && <span>No refresh time recorded</span>}
+      </div>
+      {error && <div role="alert" className="text-sm text-[var(--danger)]">{error} <button type="button" className="inline-flex min-h-[var(--touch-min)] items-center px-2 underline" onClick={fetchData}>Retry</button></div>}
+      {loading && !loaded && !data.length && !error ? (
         <div className="space-y-3 py-3" role="status" aria-busy="true">
           <span className="sr-only">Loading usage trend</span>
-          {Array.from({ length: 5 }, (_, index) => <div key={index} aria-hidden="true" className="h-7 animate-pulse motion-reduce:animate-none bg-[var(--color-surface-strong)]" />)}
+          {Array.from({ length: 5 }, (_, index) => <div key={index} aria-hidden="true" className="h-7 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />)}
         </div>
       ) : !hasData ? (
         error ? null : (
-          <div className="flex h-48 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-[var(--color-text-muted)]">
-            <span className="font-medium text-[var(--color-text)]">
+          <div className="usage-empty h-48">
+            <span className="font-medium text-[var(--text)]">
               {chartMode === "cost" ? "No measured cost in this period" : "No token usage in this period"}
             </span>
-            <span>
+            <span className="text-sm">
               {chartMode === "cost"
                 ? "Switch to Tokens to see traffic, or widen the period."
                 : "Widen the period or clear the scope filter."}
@@ -82,38 +97,32 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
         <div className="w-full min-w-0 max-w-full overflow-hidden">
         <ResponsiveContainer width="100%" height={220}>
           <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id="gradTokens" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--chart-series-primary)" stopOpacity={0.25} />
-                <stop offset="95%" stopColor="var(--chart-series-primary)" stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id="gradCost" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--chart-series-secondary)" stopOpacity={0.25} />
-                <stop offset="95%" stopColor="var(--chart-series-secondary)" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.1} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 11, fill: "currentColor", fillOpacity: 0.5 }}
+              tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
               tickLine={false}
               axisLine={false}
               interval="preserveStartEnd"
             />
             <YAxis
-              tick={{ fontSize: 11, fill: "currentColor", fillOpacity: 0.5 }}
+              tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
               tickLine={false}
               axisLine={false}
               tickFormatter={chartMode === "tokens" ? fmtCompactTokens : fmtCost}
               width={50}
             />
             <Tooltip
+              isAnimationActive={false}
               contentStyle={{
-                backgroundColor: "var(--color-bg)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "var(--radius-md)",
+                backgroundColor: "var(--surface-raised)",
+                border: "1px solid var(--border-strong)",
+                borderRadius: "var(--radius-control)",
                 fontSize: "12px",
+                color: "var(--text)",
               }}
+              labelStyle={{ color: "var(--text-muted)" }}
+              itemStyle={{ color: "var(--text)", fontFamily: "var(--font-data)" }}
               formatter={(value, name) =>
                 name === "tokens" ? [fmtCompactTokens(value), "Tokens"] : [fmtCost(value), "Cost"]
               }
@@ -124,9 +133,11 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
                 dataKey="tokens"
                 stroke="var(--chart-series-primary)"
                 strokeWidth={2}
-                fill="url(#gradTokens)"
+                fill="var(--chart-series-primary)"
+                fillOpacity={0.12}
                 dot={false}
-                activeDot={{ r: 4 }}
+                isAnimationActive={false}
+                activeDot={{ r: 4, strokeWidth: 0 }}
               />
             ) : (
               <Area
@@ -134,9 +145,11 @@ export default function UsageChart({ period = "7d", viewMode = "tokens", scopeQu
                 dataKey="cost"
                 stroke="var(--chart-series-secondary)"
                 strokeWidth={2}
-                fill="url(#gradCost)"
+                fill="var(--chart-series-secondary)"
+                fillOpacity={0.12}
                 dot={false}
-                activeDot={{ r: 4 }}
+                isAnimationActive={false}
+                activeDot={{ r: 4, strokeWidth: 0 }}
               />
             )}
           </AreaChart>

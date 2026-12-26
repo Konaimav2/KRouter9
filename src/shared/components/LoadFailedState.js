@@ -20,14 +20,14 @@ export default function LoadFailedState({ title, message, onRetry, retrying = fa
     <div
       role="alert"
       className={cn(
-        "flex flex-col items-start gap-3 rounded-[var(--radius-control)] border border-[var(--color-danger)] bg-[var(--color-danger-wash)] p-4 text-[var(--color-text)] sm:flex-row sm:items-center",
-        className,
+        "flex flex-col items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--danger)] bg-[var(--surface)] p-4 text-[var(--text)] sm:flex-row sm:items-center",
+        className
       )}
     >
-      <Icon name="error" size={20} className="shrink-0 text-[var(--color-danger)]" />
+      <Icon name="error" size={20} className="shrink-0 text-[var(--danger)]" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold break-words">{title || DEFAULT_TITLE}</p>
-        <p className="text-sm break-words text-[var(--color-text-muted)]">{message || DEFAULT_MESSAGE}</p>
+        <p className="font-semibold break-words text-[var(--text)]">{title || DEFAULT_TITLE}</p>
+        <p className="text-sm break-words text-[var(--text-muted)]">{message || DEFAULT_MESSAGE}</p>
       </div>
       {typeof onRetry === "function" ? (
         <button
@@ -35,9 +35,9 @@ export default function LoadFailedState({ title, message, onRetry, retrying = fa
           onClick={() => onRetry()}
           disabled={retrying}
           aria-busy={retrying}
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[var(--button-radius)] border border-[var(--button-border)] bg-[var(--button-secondary-bg)] px-4 text-sm font-semibold text-[var(--button-secondary-fg)] transition-colors hover:bg-[var(--button-secondary-bg-hover)] focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-[.62]"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Icon name="refresh" className={cn(retrying && "animate-spin")} />
+          <Icon name="refresh" className={cn("size-[18px]", retrying && "wr-spinner")} />
           Retry
         </button>
       ) : null}

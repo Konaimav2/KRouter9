@@ -1,32 +1,40 @@
 import Link from "next/link";
-import RouteLedger from "./RouteLedger";
 
 export default function HeroSection() {
   return (
-    <section className="border-b border-[var(--color-border)]">
-      <div className="fluid-frame fluid-band grid gap-[clamp(2rem,4vw,3rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center">
+    <section aria-labelledby="landing-hero-title" className="border-b border-[var(--border)]">
+      <div className="landing-frame landing-band landing-hero">
         <div className="min-w-0">
-          <h1 className="text-display font-bold tracking-[-0.02em] text-[var(--color-text)]">One endpoint for all AI providers</h1>
-          <p className="mt-4 max-w-[var(--layout-reading-max)] text-base leading-7 text-[var(--color-text-muted)]">
-            KRouter9 is a self-hosted AI gateway. Point Claude Code, Codex CLI, Cursor, Cline, or OpenCode at one /v1 endpoint and route requests across 40+ providers from a single local dashboard.
+          <p className="landing-eyebrow">Self-hosted gateway</p>
+          <h1 id="landing-hero-title" className="hero-title mt-3">
+            One endpoint for all AI providers
+          </h1>
+          <p className="mt-5 max-w-[var(--layout-reading-max)] text-base leading-6 text-[var(--text-muted)] sm:text-lg sm:leading-[26px]">
+            KRouter9 is a self-hosted gateway. Point Claude Code, Codex CLI, Cursor, Cline, or OpenCode at one /v1 endpoint.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-on-primary)] transition-colors hover:bg-[var(--color-primary-hover)]"
-            >
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/dashboard" className="btn-primary inline-flex">
               Open dashboard
             </Link>
-            <Link
-              href="/docs"
-              className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)]"
-            >
+            <Link href="/docs" className="btn-secondary inline-flex">
               Read docs
             </Link>
           </div>
         </div>
+
         <div className="min-w-0">
-          <RouteLedger />
+          <figure className="landing-hero__frame">
+            <img
+              src="/landing/route-console.png"
+              width={1600}
+              height={1000}
+              fetchPriority="high"
+              alt="KRouter9 Warm Relay dashboard showing provider routing and health"
+            />
+            <figcaption className="mt-3 px-1 text-xs leading-4 text-[var(--text-muted)]">
+              Endpoint route console in the KRouter9 dashboard.
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>

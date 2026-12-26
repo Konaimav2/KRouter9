@@ -642,10 +642,11 @@ export default function TokenSaverClient() {
           : pxpipeStatus.running
             ? "Running"
             : "Stopped";
-  const pxpipeChipClass =
-    pxpipeHealthy || pxpipeStatus.running
-      ? "bg-success/15 text-success"
-      : "bg-warning/15 text-warning";
+  const pxpipeChipClass = pxpipeStatus.loading || !pxpipeStatus.installed
+    ? "bg-[var(--surface-muted)] text-[var(--text-muted)]"
+    : pxpipeHealthy || pxpipeStatus.running
+      ? "bg-[var(--success-pill-bg)] text-[var(--success)]"
+      : "bg-[var(--warning-pill-bg)] text-[var(--warning)]";
 
   const headroomSteps = [
     {
@@ -686,259 +687,339 @@ export default function TokenSaverClient() {
 
   if (settingsLoading || settingsError) {
     return (
-      <section className="space-y-4 p-4 sm:p-6" aria-busy={settingsLoading}>
-        <h1 className="text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
+      <div className="token-saver mx-auto w-full max-w-[var(--layout-content-max)] space-y-5" aria-busy={settingsLoading}>
+        <header className="token-saver__header">
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
+        </header>
         {settingsError ? (
           <LoadFailedState title="Token saver settings unavailable" message="Unable to load token saver settings. Retry before changing stages." onRetry={retrySettings} />
         ) : (
           <>
-            <p role="status" className="text-sm text-text-muted">Loading token saver settings</p>
-            <div aria-hidden="true" className="h-48 border border-border bg-surface-2 motion-safe:animate-pulse" />
+            <p role="status" className="text-sm text-[var(--text-muted)]">Loading token saver settings</p>
+            <div aria-hidden="true" className="token-saver__skeleton h-48 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-muted)]" />
           </>
         )}
-      </section>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div>
-          <h1 className="text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
-          <p className="mt-1 text-xs text-text-muted">Token saver stages</p>
+    <div className="token-saver mx-auto w-full max-w-[var(--layout-content-max)] space-y-5">
+      <header className="token-saver__header flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
+          <p className="mt-1 max-w-[60ch] text-sm text-[var(--text-muted)]">Compress tool output, prompts, and responses before requests reach providers.</p>
         </div>
-        <p className="font-mono text-xs tabular-nums text-text-muted">{[rtkEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(Boolean).length} / 4 stages enabled</p>
-      </div>
+        <p className="inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
+          {[rtkEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(Boolean).length} / 4 stages enabled
+        </p>
+      </header>
 
       {settingsActionError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border border-danger bg-[var(--color-danger-wash)] px-3 py-2 text-xs text-danger">
-          <span className="min-w-0 break-words">Settings not saved: {settingsActionError} Retry reloads the saved values.</span>
-          <button type="button" onClick={retrySettings} className="inline-flex min-h-11 shrink-0 items-center px-3 font-semibold underline">Retry</button>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-sm text-[var(--danger)]">
+          <span role="alert" className="min-w-0 break-words">Settings not saved: {settingsActionError} Retry reloads the saved values.</span>
+          <button type="button" onClick={retrySettings} className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-control)] border border-[var(--text-muted)] bg-[var(--surface)] px-3 font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]">Retry</button>
         </div>
       )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.7fr)]">
-        <section aria-labelledby="pipeline-title" className="border border-border bg-surface">
-          <header className="border-b border-border bg-surface-2 px-4 py-3">
-            <h2 id="pipeline-title" className="font-semibold">Compression pipeline</h2>
-            <p className="mt-1 text-xs text-text-muted">Input moves through each enabled context stage before routing.</p>
+        <section aria-labelledby="pipeline-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="pipeline-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Compression pipeline</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Each enabled stage runs before routing.</p>
+            </div>
           </header>
           {[
-            { index: "01", title: "Tool output · RTK", detail: "git, grep, trees, and logs → 60–90% fewer input tokens", enabled: rtkEnabled, toggle: handleRtkEnabled },
+            { index: "01", title: "Tool output · RTK", detail: "Compacts git, grep, trees, and logs output before routing.", enabled: rtkEnabled, toggle: handleRtkEnabled },
             { index: "02", title: "Context · Headroom", detail: "Prompt compression through the verified Headroom service", enabled: headroomEnabled, href: "#headroom-install", disabled: !headroomRunning },
-            { index: "03", title: "LLM output · Caveman", detail: "Terse response posture → fewer output tokens", enabled: cavemanEnabled, toggle: handleCavemanEnabled },
+            { index: "03", title: "LLM output · Caveman", detail: "Terse response posture to shorten model replies", enabled: cavemanEnabled, toggle: handleCavemanEnabled },
             { index: "04", title: "Coding posture · Ponytail", detail: "YAGNI, reuse, and deletion-over-addition guidance", enabled: ponytailEnabled, toggle: handlePonytailEnabled },
           ].map((stage) => (
-            <div id={stage.index === "01" ? "rtk-stage" : undefined} key={stage.index} className="scroll-mt-24 grid gap-3 border-b border-border p-4 last:border-b-0 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-center">
-              <span className="font-mono text-xs tabular-nums text-primary">{stage.index}</span>
-              <div><h3 className="font-semibold">{stage.title}</h3><p className="mt-1 text-sm text-text-muted">{stage.detail}</p><p className={`mt-1 text-xs ${stage.enabled ? "text-success" : "text-text-muted"}`}>{stage.enabled ? "Enabled" : stage.disabled ? "Waiting for verification" : "Disabled"}</p></div>
-              {stage.href ? <a href={stage.href} className="inline-flex min-h-11 items-center px-3 text-sm text-primary underline underline-offset-4 focus-visible:shadow-[var(--focus-ring)]">Set up Headroom</a>
-                : <Toggle checked={stage.enabled} disabled={stage.disabled} ariaLabel={`${stage.title} enabled`} onChange={() => stage.toggle(!stage.enabled)} />}
+            <div id={stage.index === "01" ? "rtk-stage" : undefined} key={stage.index} className="token-saver__anchor grid gap-3 border-b border-[var(--border-subtle)] px-5 py-4 last:border-b-0 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center">
+              <span className="inline-flex size-9 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] font-mono text-xs tabular-nums text-[var(--accent)]">{stage.index}</span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-[var(--text)]">{stage.title}</h3>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">{stage.detail}</p>
+                <p className={`mt-1 text-xs font-medium ${stage.enabled ? "text-[var(--success)]" : "text-[var(--text-muted)]"}`}>{stage.enabled ? "Enabled" : stage.disabled ? "Waiting for verification" : "Disabled"}</p>
+              </div>
+              {stage.href ? (
+                <a href={stage.href} className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]">Set up Headroom</a>
+              ) : (
+                <Toggle checked={stage.enabled} disabled={stage.disabled} ariaLabel={`${stage.title} enabled`} onChange={() => stage.toggle(!stage.enabled)} />
+              )}
             </div>
           ))}
         </section>
 
-        <aside aria-labelledby="savings-title" className="border border-border bg-surface p-4">
-          <div className="border-b border-border pb-3">
-            <h2 id="savings-title" className="font-semibold">Current savings evidence</h2>
-            <p className="mt-1 text-xs text-text-muted">Per-stage token evidence and persisted status.</p>
-          </div>
-          <div tabIndex={0} role="region" aria-label="Current savings evidence table" className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+        <aside aria-labelledby="savings-title" className="token-saver__panel flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="savings-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Current savings evidence</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Per-stage measured evidence and persisted status.</p>
+            </div>
+          </header>
+          <div tabIndex={0} role="region" aria-label="Current savings evidence table" className="token-saver__evidence mt-3 overflow-x-auto px-2">
+            <table className="w-full border-collapse text-start text-[13px] leading-[18px]">
               <thead>
-                <tr className="border-b border-border bg-surface-2 text-text-muted">
-                  <th className="p-2 font-medium">Stage</th>
-                  <th className="p-2 font-medium">State</th>
-                  <th className="p-2 font-medium">Evidence</th>
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                  <th scope="col" className="px-3 py-2 text-start font-medium">Stage</th>
+                  <th scope="col" className="px-3 py-2 text-start font-medium">State</th>
+                  <th scope="col" className="px-3 py-2 text-start font-medium">Evidence</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
-                <tr className="hover:bg-surface-2">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                <tr className="hover:bg-[var(--surface-hover)]">
                   <td className="p-2 font-medium">PXPIPE</td>
                   <td className="p-2">
-                    <span className={pxpipeEnabled ? "font-semibold text-success" : "text-text-muted"}>
+                    <span className={pxpipeEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
                       {pxpipeEnabled ? "Enabled" : "Disabled"}
                     </span>
                   </td>
                   <td className="p-2">
                     {pxpipeSavings?.error ? (
-                      <span role="alert" className="inline-flex flex-wrap items-center gap-2 font-mono text-danger">stats unavailable <button type="button" onClick={retryStats} className="inline-flex min-h-11 items-center px-2 font-sans font-semibold underline">Retry</button></span>
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span role="alert" className="font-mono text-[var(--danger)]">stats unavailable</span>
+                        <button type="button" onClick={retryStats} className="inline-flex min-h-11 items-center px-2 font-sans font-semibold text-[var(--danger)] underline underline-offset-4">Retry</button>
+                      </span>
                     ) : pxpipeSavings?.before != null ? (
-                      <span className="font-mono tabular-nums">
+                      <span className="font-mono tabular-nums text-[var(--text)]">
                         {formatTokens(pxpipeSavings.before)} → {formatTokens(pxpipeSavings.after)} ({formatTokens(pxpipeSavings.saved)} saved{pxpipeSavings.pct != null ? ` · ${pxpipeSavings.pct}%` : ""})
                       </span>
                     ) : (
-                      <span className="text-text-muted">Awaiting measured traffic</span>
+                      <span className="text-[var(--text-muted)]">Awaiting measured traffic</span>
                     )}
                   </td>
                 </tr>
-                <tr className="hover:bg-surface-2">
+                <tr className="hover:bg-[var(--surface-hover)]">
                   <td className="p-2 font-medium">
                     <div>
                       <span>Output compression</span>
-                      <span className="block text-micro text-text-muted">Headroom</span>
+                      <span className="block text-[11px] leading-4 text-[var(--text-muted)]">Headroom</span>
                     </div>
                   </td>
                   <td className="p-2">
-                    <span className={headroomEnabled ? "font-semibold text-success" : "text-text-muted"}>
+                    <span className={headroomEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
                       {headroomEnabled ? "Enabled" : "Disabled"}
                     </span>
                   </td>
                   <td className="p-2">
                     <div className="space-y-0.5">
                       {savings?.error || (!headroomStatus.loading && !headroomStatus.running) ? (
-                        <span role="alert" className="inline-flex flex-wrap items-center gap-2 font-mono text-danger">stats unavailable <button type="button" onClick={retryStats} className="inline-flex min-h-11 items-center px-2 font-sans font-semibold underline">Retry</button></span>
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          <span role="alert" className="font-mono text-[var(--danger)]">stats unavailable</span>
+                          <button type="button" onClick={retryStats} className="inline-flex min-h-11 items-center px-2 font-sans font-semibold text-[var(--danger)] underline underline-offset-4">Retry</button>
+                        </span>
                       ) : savings?.before != null ? (
-                        <span className="font-mono tabular-nums">
+                        <span className="font-mono tabular-nums text-[var(--text)]">
                           {formatTokens(savings.before)} → {formatTokens(Math.max(0, savings.before - savings.saved))} ({formatTokens(savings.saved)} saved{savings.pct != null ? ` · ${savings.pct}% avg` : ""})
                         </span>
                       ) : (
-                        <span className="text-text-muted">Awaiting measured traffic</span>
+                        <span className="text-[var(--text-muted)]">Awaiting measured traffic</span>
                       )}
-                      <span className="block text-micro text-text-muted">
+                      <span className="block text-[11px] leading-4 text-[var(--text-muted)]">
                         {"Headroom service totals, not this gateway's billing"}
                       </span>
                     </div>
                   </td>
                 </tr>
-                <tr className="hover:bg-surface-2">
+                <tr className="hover:bg-[var(--surface-hover)]">
                   <td className="p-2 font-medium">Caveman</td>
                   <td className="p-2">
-                    <span className={cavemanEnabled ? "font-semibold text-success" : "text-text-muted"}>
+                    <span className={cavemanEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
                       {cavemanEnabled ? "Enabled" : "Disabled"}
                     </span>
                   </td>
                   <td className="p-2">
-                    <span className="italic text-text-muted">not measured per request</span>
+                    <span className="italic text-[var(--text-muted)]">not measured per request</span>
                   </td>
                 </tr>
-                <tr className="hover:bg-surface-2">
+                <tr className="hover:bg-[var(--surface-hover)]">
                   <td className="p-2 font-medium">Ponytail</td>
                   <td className="p-2">
-                    <span className={ponytailEnabled ? "font-semibold text-success" : "text-text-muted"}>
+                    <span className={ponytailEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
                       {ponytailEnabled ? "Enabled" : "Disabled"}
                     </span>
                   </td>
                   <td className="p-2">
-                    <span className="italic text-text-muted">not measured per request</span>
+                    <span className="italic text-[var(--text-muted)]">not measured per request</span>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-text-muted">{savings?.before != null ? "Totals reported by the Headroom service, not this gateway's billing. Estimates are never presented as cost." : "Evidence appears after a request passes through an enabled saver; estimates are never presented as billing."}</p>
+          <p className="mt-3 px-5 pb-4 text-xs text-[var(--text-muted)]">{savings?.before != null ? "Totals reported by the Headroom service, not this gateway's billing. Estimates are never presented as cost." : "Evidence appears after a request passes through an enabled saver; estimates are never presented as billing."}</p>
         </aside>
       </div>
 
-      <section aria-labelledby="headroom-title" className="border border-border bg-surface">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-2 px-4 py-3">
-          <div><h2 id="headroom-title" className="font-semibold">Headroom setup rail</h2><p className="mt-1 text-xs text-text-muted">Environment check → Install → Verify service → Enable</p></div>
+      <section aria-labelledby="headroom-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <div className="min-w-0">
+            <h2 id="headroom-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Headroom setup rail</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Environment check, install, verify service, then enable.</p>
+          </div>
           <Button size="sm" variant="secondary" onClick={refreshHeadroomStatus} disabled={headroomStatus.loading}>{headroomStatus.loading ? "Checking…" : "Re-check"}</Button>
         </header>
-        <ol className="relative divide-y divide-border">
+        <ol className="divide-y divide-[var(--border-subtle)]">
           {headroomSteps.map((step, index) => (
-            <li id={`headroom-${step.id}`} key={step.id} className="scroll-mt-24 grid gap-3 p-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
-              <span className="grid size-9 place-items-center border-2 border-primary font-mono text-sm text-primary">{index + 1}</span>
+            <li id={`headroom-${step.id}`} key={step.id} className="token-saver__anchor grid gap-3 px-5 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
+              <span className="inline-flex size-9 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] font-mono text-xs tabular-nums text-[var(--accent)]">{index + 1}</span>
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{step.label}</h3><span className="text-xs font-semibold text-text-muted">{step.state}</span></div>
-                <p className="mt-1 text-sm text-text-muted">{step.body}</p>
-                {step.command && <div className="mt-3 flex flex-col gap-2 sm:flex-row"><pre tabIndex={0} aria-label="Command" className="min-w-0 flex-1 overflow-x-auto border border-border bg-[var(--color-code-bg)] p-3 font-mono text-xs text-[var(--color-code-fg)]">{step.command}</pre><Button size="sm" variant="secondary" onClick={() => copy(step.command)}>{copied ? "Copied" : "Copy command"}</Button></div>}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">{step.label}</h3>
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">{step.state}</span>
+                </div>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">{step.body}</p>
+                {step.command && (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+                    <pre tabIndex={0} role="group" aria-label="Command" className="code-surface min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3 font-mono text-[13px] leading-[18px]">{step.command}</pre>
+                    <Button size="sm" variant="secondary" onClick={() => copy(step.command)}>{copied ? "Copied" : "Copy command"}</Button>
+                  </div>
+                )}
                 {step.id === "install" && !headroomLocalUrl && !headroomRunning && (
                   <div className="mt-3 space-y-2">
-                    <p className="text-xs text-text-muted">Published image, pinned to headroom {HEADROOM_VERSION}. Publish the port on loopback only; the acknowledgement variable is what lets the proxy bind inside the container. No Dockerfile to write.</p>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <pre tabIndex={0} aria-label="Headroom run command" className="min-w-0 flex-1 overflow-x-auto border border-border bg-[var(--color-code-bg)] p-3 font-mono text-xs text-[var(--color-code-fg)]">{buildHeadroomRunCommand()}</pre>
+                    <p className="text-xs text-[var(--text-muted)]">Published image, pinned to headroom {HEADROOM_VERSION}. Publish the port on loopback only; the acknowledgement variable is what lets the proxy bind inside the container. No Dockerfile to write.</p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                      <pre tabIndex={0} role="group" aria-label="Headroom run command" className="code-surface min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3 font-mono text-[13px] leading-[18px]">{buildHeadroomRunCommand()}</pre>
                       <Button size="sm" variant="secondary" onClick={() => copy(buildHeadroomRunCommand())}>{copied ? "Copied" : "Copy run command"}</Button>
                     </div>
                   </div>
                 )}
                 {step.id === "install" && !headroomLocalUrl && headroomRunning && (
-                  <p className="mt-2 text-xs text-success">Service running from {HEADROOM_IMAGE}. Nothing to configure by hand.</p>
+                  <p className="mt-2 text-xs text-[var(--success)]">Service running from {HEADROOM_IMAGE}. Nothing to configure by hand.</p>
                 )}
-                {step.id === "verify" && <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]"><Input value={headroomUrl} onChange={(event) => setHeadroomUrl(event.target.value)} onBlur={handleHeadroomUrlBlur} aria-label="Headroom proxy URL" /><Input value={String(headroomTimeoutMs)} onChange={(event) => setHeadroomTimeoutMs(event.target.value)} onBlur={handleHeadroomTimeoutBlur} aria-label="Headroom timeout in milliseconds" /></div>}
+                {step.id === "verify" && (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
+                    <label className="grid gap-1 text-xs font-medium text-[var(--text-muted)]">Proxy URL<Input value={headroomUrl} onChange={(event) => setHeadroomUrl(event.target.value)} onBlur={handleHeadroomUrlBlur} aria-label="Headroom proxy URL" /></label>
+                    <label className="grid gap-1 text-xs font-medium text-[var(--text-muted)]">Timeout (ms)<Input value={String(headroomTimeoutMs)} onChange={(event) => setHeadroomTimeoutMs(event.target.value)} onBlur={handleHeadroomTimeoutBlur} aria-label="Headroom timeout in milliseconds" /></label>
+                  </div>
+                )}
                 {step.id === "verify" && (
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <Button size="sm" variant="secondary" onClick={handleVerifyService} disabled={!!verifyResult?.loading}>{verifyResult?.loading ? "Testing…" : "Test service"}</Button>
                     {verifyResult && !verifyResult.loading && (verifyResult.ok ? (
-                      <p role="status" className="text-xs text-success">Reachable · {verifyResult.before} → {verifyResult.after} tokens · {verifyResult.ms} ms</p>
+                      <p role="status" className="text-xs text-[var(--success)]">Reachable · {verifyResult.before} → {verifyResult.after} tokens · {verifyResult.ms} ms</p>
                     ) : (
-                      <p role="alert" className="text-xs text-danger">Test failed: {verifyResult.error}</p>
+                      <p role="alert" className="text-xs text-[var(--danger)]">Test failed: {verifyResult.error}</p>
                     ))}
                   </div>
                 )}
                 {step.id === "verify" && headroomCanStart && !headroomRunning && <Button className="mt-3" size="sm" onClick={handleHeadroomStart} disabled={headroomActionLoading}>{headroomActionLoading ? "Starting…" : "Start service"}</Button>}
                 {step.id === "verify" && headroomManaged && headroomRunning && <Button className="mt-3" size="sm" variant="secondary" onClick={handleHeadroomStop} disabled={headroomActionLoading}>Stop service</Button>}
-                {step.id === "enable" && <div className="mt-3 flex items-center gap-3"><Toggle checked={headroomEnabled} disabled={!headroomRunning} ariaLabel="Use Headroom for context compression" onChange={() => handleHeadroomEnabled(!headroomEnabled)} /><span className="text-sm">Use Headroom for context compression</span></div>}
-                {step.recovery && <p className="mt-2 border-l-2 border-warning pl-3 text-xs text-warning">Recovery: {step.recovery}</p>}
+                {step.id === "enable" && <div className="mt-3 flex items-center gap-3"><Toggle checked={headroomEnabled} disabled={!headroomRunning} ariaLabel="Use Headroom for context compression" onChange={() => handleHeadroomEnabled(!headroomEnabled)} /><span className="text-sm text-[var(--text)]">Use Headroom for context compression</span></div>}
+                {step.recovery && <p className="mt-2 rounded-[var(--radius-compact)] bg-[var(--warning-wash)] px-3 py-2 text-xs text-[var(--warning)]">Recovery: {step.recovery}</p>}
               </div>
             </li>
           ))}
         </ol>
         {headroomStatus.installed && (
-          <div className="border-t border-border bg-surface-2 p-4">
-            <p className="mb-2 text-xs text-text-muted">Compression extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ""}</p>
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] px-5 py-4">
+            <p className="mb-2 text-xs font-medium text-[var(--text-muted)]">Compression extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ""}</p>
             {headroomExtras.available.map((extra) => {
               const installed = !!headroomExtras.extras[extra];
               const pending = pendingExtras.includes(extra);
               const active = extra === "code" ? codeAware : kompress;
               return (
-                <div key={extra} className="flex flex-wrap items-center gap-3 border-t border-border py-2 text-xs first:border-t-0">
-                  <code className="font-medium">[{extra}]</code>
-                  <span className={installed ? "text-success" : "text-text-muted"}>{installed ? "Installed" : "Not installed"}</span>
+                <div key={extra} className="flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] py-2 text-xs first:border-t-0">
+                  <code className="rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-medium text-[var(--text)]">[{extra}]</code>
+                  <span className={installed ? "text-[var(--success)]" : "text-[var(--text-muted)]"}>{installed ? "Installed" : "Not installed"}</span>
                   {installed ? (
                     <>
-                      <span>{active ? "Active" : "Inactive"}</span>
+                      <span className="text-[var(--text)]">{active ? "Active" : "Inactive"}</span>
                       <Toggle size="sm" checked={active} disabled={restartingProxy} ariaLabel={`${extra.name || extra.id || "Extra proxy"} active`} onChange={() => toggleExtraActive(extra, !active)} />
-                      <button type="button" onClick={() => handleRemoveExtra(extra)} disabled={removingExtra === extra} className="inline-flex min-h-11 items-center text-danger underline">{removingExtra === extra ? "Uninstalling…" : "Uninstall"}</button>
+                      <button type="button" onClick={() => handleRemoveExtra(extra)} disabled={removingExtra === extra} className="inline-flex min-h-11 items-center text-[var(--danger)] underline underline-offset-4">{removingExtra === extra ? "Uninstalling…" : "Uninstall"}</button>
                     </>
                   ) : (
-                    <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={pending} onChange={() => togglePendingExtra(extra)} /> Select to install</label>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={pending} onChange={() => togglePendingExtra(extra)} className="size-4 accent-[var(--accent)]" /> Select to install</label>
                   )}
                 </div>
               );
             })}
             {pendingExtras.length > 0 && <Button size="sm" onClick={handleInstallExtras} disabled={extrasActionLoading}>{extrasActionLoading ? "Installing…" : `Install [proxy,${pendingExtras.join(",")}]`}</Button>}
-            {extrasActionError && <p className="mt-2 text-xs text-danger">{extrasActionError}</p>}
-            {restartingProxy && <p className="mt-2 text-xs text-text-muted">Restarting proxy…</p>}
-            {(extrasActionLoading || removingExtra) && installLog && <pre tabIndex={0} aria-label="Install log" className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap bg-[var(--color-code-bg)] p-2 text-micro leading-tight text-[var(--color-code-fg)]">{installLog}</pre>}
-            <p className="mt-2 text-xs text-text-muted">Installing adds the package; activate an installed extra with its toggle. The code extra enables AST compression. The ml extra enables Kompress-v2 and adds about 1 GB.</p>
+            {extrasActionError && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{extrasActionError}</p>}
+            {restartingProxy && <p className="mt-2 text-xs text-[var(--text-muted)]">Restarting proxy…</p>}
+            {(extrasActionLoading || removingExtra) && installLog && <pre tabIndex={0} role="group" aria-label="Install log" className="code-surface mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-2 text-[11px] leading-4">{installLog}</pre>}
+            <p className="mt-2 text-xs text-[var(--text-muted)]">Installing adds the package; activate an installed extra with its toggle. The code extra enables AST compression. The ml extra enables Kompress-v2 and adds about 1 GB.</p>
           </div>
         )}
-        {headroomActionError && <p className="border-t border-danger bg-danger/10 p-3 text-sm text-danger">{headroomActionError}</p>}
+        {headroomActionError && <p role="alert" className="border-t border-[var(--danger)] bg-[var(--danger-wash)] px-5 py-3 text-sm text-[var(--danger)]">{headroomActionError}</p>}
       </section>
 
-      <section aria-labelledby="pxpipe-title" className="border border-border bg-surface">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-2 px-4 py-3">
-          <div><h2 id="pxpipe-title" className="font-semibold">PXPIPE</h2><p className="mt-1 text-xs text-text-muted">Multimodal prompt encoding for prompts above the configured threshold.</p></div>
-          <span className={`text-xs font-semibold ${pxpipeChipClass}`}>{pxpipeStatusLabel}{pxpipeStatus.version ? ` · v${pxpipeStatus.version}` : ""}</span>
-        </header>
-        <div className="grid gap-4 p-4 lg:grid-cols-2">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3"><span className="text-sm font-medium">Use PXPIPE</span><Toggle checked={pxpipeEnabled} ariaLabel="Use PXPIPE" onChange={() => handlePxpipeEnabled(!pxpipeEnabled)} /></div>
-            <label className="grid gap-1 text-sm font-medium">Minimum prompt size (chars)<Input value={String(pxpipeMinChars)} onChange={(event) => setPxpipeMinChars(event.target.value)} onBlur={handlePxpipeMinCharsBlur} aria-label="PXPIPE minimum prompt size in characters" /></label>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section aria-labelledby="pxpipe-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="pxpipe-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">PXPIPE</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Multimodal prompt encoding for prompts above the configured threshold.</p>
+            </div>
+            <span className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2.5 py-1 text-xs font-medium ${pxpipeChipClass}`}>
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {pxpipeStatusLabel}{pxpipeStatus.version ? ` · v${pxpipeStatus.version}` : ""}
+            </span>
+          </header>
+          <div className="space-y-4 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-[var(--text)]">Use PXPIPE</span>
+              <Toggle checked={pxpipeEnabled} ariaLabel="Use PXPIPE" onChange={() => handlePxpipeEnabled(!pxpipeEnabled)} />
+            </div>
+            <label className="grid gap-1 text-sm font-medium text-[var(--text)]">Minimum prompt size (chars)<Input value={String(pxpipeMinChars)} onChange={(event) => setPxpipeMinChars(event.target.value)} onBlur={handlePxpipeMinCharsBlur} aria-label="PXPIPE minimum prompt size in characters" /></label>
             <div className="flex flex-wrap gap-2">
               {!pxpipeStatus.installed ? <Button size="sm" onClick={() => pxpipeAction("install")} disabled={pxpipeActionLoading || pxpipeStatus.installing}>{pxpipeActionLoading || pxpipeStatus.installing ? "Installing…" : "Install"}</Button> : pxpipeStatus.running ? <><Button size="sm" variant="secondary" onClick={() => pxpipeAction("restart")} disabled={pxpipeActionLoading}>Restart</Button><Button size="sm" variant="secondary" onClick={() => pxpipeAction("stop")} disabled={pxpipeActionLoading}>Stop</Button></> : <Button size="sm" onClick={() => pxpipeAction("start")} disabled={pxpipeActionLoading}>{pxpipeActionLoading ? "Starting…" : "Start"}</Button>}
               {pxpipeStatus.installed && <Button size="sm" variant="secondary" onClick={() => pxpipeAction("install")} disabled={pxpipeActionLoading}>Repair</Button>}
               <Button size="sm" variant="secondary" onClick={() => refreshPxpipeStatus().then(runPxpipeHealth)}>Re-check</Button>
-              <a href="/dashboard/pxpipe#logs" className="inline-flex min-h-11 items-center border border-border px-3 text-sm">Open logs</a>
+              <a href="/dashboard/pxpipe#logs" className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]">Open logs</a>
             </div>
-            {pxpipeActionError && <p className="text-sm text-danger">{pxpipeActionError}</p>}
+            {pxpipeActionError && <p role="alert" className="text-sm text-[var(--danger)]">{pxpipeActionError}</p>}
+            <div className="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+              <p className="mb-2 text-sm font-medium text-[var(--text)]">Health check</p>
+              {pxpipeHealth?.checks?.length > 0 ? pxpipeHealth.checks.map((check) => <div key={check.id} className="flex items-center justify-between gap-3 py-1 text-xs"><span className={check.ok ? "text-[var(--success)]" : "text-[var(--warning)]"}>{check.ok ? "Ready" : "Needs attention"} · {check.label}</span>{check.detail && <span className="max-w-[50%] truncate font-mono text-[var(--text-muted)]">{check.detail}</span>}</div>) : <p className="text-xs text-[var(--text-muted)]">No health result yet.</p>}
+              {pxpipeHealth?.error && <p className="mt-2 text-xs text-[var(--danger)]">{pxpipeHealth.error}</p>}
+            </div>
           </div>
-          <div className="border border-border p-3">
-            <p className="mb-2 text-sm font-medium">Health check</p>
-            {pxpipeHealth?.checks?.length > 0 ? pxpipeHealth.checks.map((check) => <div key={check.id} className="flex items-center justify-between gap-3 py-1 text-xs"><span className={check.ok ? "text-success" : "text-warning"}>{check.ok ? "Ready" : "Needs attention"} · {check.label}</span>{check.detail && <span className="max-w-[50%] truncate font-mono text-text-muted">{check.detail}</span>}</div>) : <p className="text-xs text-text-muted">No health result yet.</p>}
-            {pxpipeHealth?.error && <p className="mt-2 text-xs text-danger">{pxpipeHealth.error}</p>}
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section aria-labelledby="output-title" className="border border-border bg-surface">
-        <header className="border-b border-border bg-surface-2 px-4 py-3"><h2 id="output-title" className="font-semibold">Output compression</h2></header>
-        <div className="grid gap-4 p-4 lg:grid-cols-2">
-          <div className="border-l-2 border-primary pl-3"><div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Caveman</h3><p className="text-sm text-text-muted">Choose response terseness.</p></div><Toggle checked={cavemanEnabled} ariaLabel="Enable Caveman" onChange={() => handleCavemanEnabled(!cavemanEnabled)} /></div>{cavemanEnabled && <div className="mt-3 flex flex-wrap gap-2">{visibleCavemanLevels.map((level) => <button key={level.id} type="button" onClick={() => handleCavemanLevel(level.id)} className={`border px-3 py-2 text-xs ${cavemanLevel === level.id ? "border-primary text-primary" : "border-border"}`}>{level.label}</button>)}</div>}</div>
-          <div className="border-l-2 border-primary pl-3"><div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Ponytail</h3><p className="text-sm text-text-muted">Choose coding restraint.</p></div><Toggle checked={ponytailEnabled} ariaLabel="Enable Ponytail" onChange={() => handlePonytailEnabled(!ponytailEnabled)} /></div>{ponytailEnabled && <div className="mt-3 flex flex-wrap gap-2">{PONYTAIL_LEVELS.map((level) => <button key={level.id} type="button" onClick={() => handlePonytailLevel(level.id)} className={`border px-3 py-2 text-xs ${ponytailLevel === level.id ? "border-primary text-primary" : "border-border"}`}>{level.label}</button>)}</div>}</div>
+        <section aria-labelledby="output-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="output-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Output compression</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Response terseness and coding posture.</p>
+            </div>
+          </header>
+          <div className="space-y-5 p-5">
+            <div className="min-w-0 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">Caveman</h3>
+                  <p className="mt-0.5 text-sm text-[var(--text-muted)]">Choose response terseness.</p>
+                </div>
+                <Toggle checked={cavemanEnabled} ariaLabel="Enable Caveman" onChange={() => handleCavemanEnabled(!cavemanEnabled)} />
+              </div>
+              {cavemanEnabled && <div className="flex flex-wrap gap-2" role="group" aria-label="Caveman level">{visibleCavemanLevels.map((level) => <button key={level.id} type="button" aria-pressed={cavemanLevel === level.id} onClick={() => handleCavemanLevel(level.id)} className={`inline-flex min-h-11 items-center rounded-[var(--radius-control)] border px-3 text-xs font-medium ${cavemanLevel === level.id ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}>{level.label}</button>)}</div>}
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">Ponytail</h3>
+                  <p className="mt-0.5 text-sm text-[var(--text-muted)]">Choose coding restraint.</p>
+                </div>
+                <Toggle checked={ponytailEnabled} ariaLabel="Enable Ponytail" onChange={() => handlePonytailEnabled(!ponytailEnabled)} />
+              </div>
+              {ponytailEnabled && <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Ponytail level">{PONYTAIL_LEVELS.map((level) => <button key={level.id} type="button" aria-pressed={ponytailLevel === level.id} onClick={() => handlePonytailLevel(level.id)} className={`inline-flex min-h-11 items-center rounded-[var(--radius-control)] border px-3 text-xs font-medium ${ponytailLevel === level.id ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}>{level.label}</button>)}</div>}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <details className="token-saver__disclosure overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-5 py-3 text-sm font-semibold text-[var(--text)]">
+          <span>How Token Saver stages work</span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="token-saver__chevron size-4 shrink-0 text-[var(--text-muted)]"><path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </summary>
+        <div className="space-y-3 border-t border-[var(--border-subtle)] px-5 py-4 text-sm text-[var(--text-muted)]">
+          <p>Stages run in order on gateway requests. RTK compacts tool output, Headroom compresses prompts through the configured service, Caveman sets response terseness, and Ponytail adds coding posture guidance. PXPIPE encodes prompts above its configured size threshold.</p>
+          <p>Headroom must be reachable before it can be enabled, and external services must be started separately. PXPIPE and Headroom report measured totals from their own services; Caveman and Ponytail are not measured per request. Estimates are never presented as billing.</p>
         </div>
-      </section>
+      </details>
 
       <ConfirmModal
         isOpen={!!extrasConfirm}

@@ -158,7 +158,7 @@ export default function SetupWizardCard({ tools = [] }) {
       }
       copyTimeoutRef.current = setTimeout(() => {
         setCopied(false);
-      }, 2000);
+      }, 1600);
     } catch {
       // clipboard write failed
     }
@@ -171,7 +171,7 @@ export default function SetupWizardCard({ tools = [] }) {
       return (
         <span
           data-state="detected"
-          className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs font-medium text-[var(--color-success)]"
+          className="cli-status-pill cli-status-pill--success min-h-11 px-3 py-1.5 text-xs"
         >
           <Icon name="check_circle" size={16} />
           <span>Detected</span>
@@ -183,7 +183,7 @@ export default function SetupWizardCard({ tools = [] }) {
       return (
         <span
           data-state="unavailable"
-          className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs font-medium text-[var(--color-text-muted)]"
+          className="cli-status-pill min-h-11 px-3 py-1.5 text-xs"
         >
           <Icon name="help" size={16} />
           <span>No checker for this client</span>
@@ -195,7 +195,7 @@ export default function SetupWizardCard({ tools = [] }) {
       return (
         <span
           data-state="absent"
-          className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs font-medium text-[var(--color-warning)]"
+          className="cli-status-pill cli-status-pill--warning min-h-11 px-3 py-1.5 text-xs"
         >
           <Icon name="cancel" size={16} />
           <span>Absent</span>
@@ -207,7 +207,7 @@ export default function SetupWizardCard({ tools = [] }) {
       return (
         <span
           data-state="check-failed"
-          className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs font-medium text-[var(--color-danger)]"
+          className="cli-status-pill cli-status-pill--danger min-h-11 px-3 py-1.5 text-xs"
         >
           <Icon name="warning" size={16} />
           <span>Check failed</span>
@@ -223,12 +223,12 @@ export default function SetupWizardCard({ tools = [] }) {
     : null;
 
   return (
-    <div className="grid gap-4 p-4 lg:grid-cols-3">
+    <div className="grid gap-6 p-4 lg:grid-cols-3">
       {/* Step 1: Auto-detect / Select Client */}
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-3">
         <label
           htmlFor="setup-tool-select"
-          className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]"
+          className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]"
         >
           Step 1: Auto-detect
         </label>
@@ -236,7 +236,7 @@ export default function SetupWizardCard({ tools = [] }) {
           type="button"
           onClick={handleAutoDetect}
           disabled={scanning}
-          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded border border-[var(--color-primary)] bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+          className="btn-primary min-h-11 w-full"
         >
           <Icon
             name={scanning ? "progress_activity" : "radar"}
@@ -247,17 +247,17 @@ export default function SetupWizardCard({ tools = [] }) {
         </button>
 
         {scanError && (
-          <p role="alert" className="rounded border border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-2 py-1.5 text-xs text-[var(--color-danger)]">
+          <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-3 py-2 text-xs text-[var(--danger)]">
             {scanError}
           </p>
         )}
 
         {!scanError && scanResults !== null && (
-          <div className="flex flex-col gap-1 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
-            <span className="px-1 text-micro font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              Scan Results ({scanResults.filter((r) => r.detected).length} detected)
+          <div className="flex flex-col gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-2">
+            <span className="px-1 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+              Scan results ({scanResults.filter((r) => r.detected).length} detected)
             </span>
-            <div className="flex flex-col divide-y divide-[var(--color-border)]">
+            <div className="flex flex-col divide-y divide-[var(--border-subtle)]">
               {scanResults.map((result) => {
                 const isSelected = result.id === selectedToolId;
                 const state = result.error
@@ -270,15 +270,15 @@ export default function SetupWizardCard({ tools = [] }) {
                     key={result.id}
                     type="button"
                     onClick={() => handleSelectScanResult(result.id, result)}
-                    className={`flex min-h-11 items-center justify-between gap-2 p-1.5 text-left text-xs transition-colors hover:bg-[var(--color-surface-hover)] ${
-                      isSelected ? "bg-[var(--color-surface-raised)] font-medium" : ""
+                    className={`flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-compact)] p-1.5 text-left text-xs transition-colors hover:bg-[var(--surface-hover)] ${
+                      isSelected ? "bg-[var(--accent-wash)] font-medium text-[var(--text)]" : "text-[var(--text)]"
                     }`}
                   >
                     <div className="flex min-w-0 flex-col">
                       <span className="truncate">{result.name}</span>
                       {result.detected && result.evidence?.length > 0 && (
                         <span
-                          className="truncate font-mono text-micro text-[var(--color-text-muted)]"
+                          className="truncate font-mono text-micro text-[var(--text-muted)]"
                           title={result.evidence.join(", ")}
                         >
                           {result.evidence[0]}
@@ -289,7 +289,7 @@ export default function SetupWizardCard({ tools = [] }) {
                       {state === "detected" && (
                         <span
                           data-scan-state="detected"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-success)]"
+                          className="inline-flex items-center gap-1 text-micro font-medium text-[var(--success)]"
                         >
                           <Icon name="check_circle" size={13} />
                           <span>Detected</span>
@@ -298,7 +298,7 @@ export default function SetupWizardCard({ tools = [] }) {
                       {state === "not-found" && (
                         <span
                           data-scan-state="not-found"
-                          className="inline-flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
+                          className="inline-flex items-center gap-1 text-micro text-[var(--text-muted)]"
                         >
                           <Icon name="cancel" size={13} />
                           <span>Not found</span>
@@ -307,7 +307,7 @@ export default function SetupWizardCard({ tools = [] }) {
                       {state === "check-failed" && (
                         <span
                           data-scan-state="check-failed"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-danger)]"
+                          className="inline-flex items-center gap-1 text-micro font-medium text-[var(--danger)]"
                           title={result.error || "Check failed"}
                         >
                           <Icon name="warning" size={13} />
@@ -324,7 +324,7 @@ export default function SetupWizardCard({ tools = [] }) {
 
         <label
           htmlFor="setup-tool-search"
-          className="text-xs text-[var(--color-text-muted)]"
+          className="text-xs font-medium text-[var(--text-muted)]"
         >
           Find a client
         </label>
@@ -334,7 +334,7 @@ export default function SetupWizardCard({ tools = [] }) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Filter by name or id"
-          className="min-h-[48px] w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] transition-colors focus:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+          className="cli-field"
         />
         {visibleTools.length > 0 ? (
           <select
@@ -342,7 +342,7 @@ export default function SetupWizardCard({ tools = [] }) {
             value={selectedToolId}
             onChange={handleToolChange}
             aria-label="Client to set up"
-            className="min-h-[48px] w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] transition-colors focus:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            className="cli-field"
           >
             {visibleTools.map((tool) => (
               <option key={tool.id} value={tool.id}>
@@ -351,15 +351,15 @@ export default function SetupWizardCard({ tools = [] }) {
             ))}
           </select>
         ) : (
-          <p role="status" className="text-xs text-[var(--color-text-muted)]">
+          <p role="status" className="text-xs text-[var(--text-muted)]">
             No client matches this filter.
           </p>
         )}
       </div>
 
       {/* Step 2: Check Status / Install Mode */}
-      <div id="setup-step-2" className="flex min-w-0 flex-col gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+      <div id="setup-step-2" className="flex min-w-0 flex-col gap-3">
+        <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
           Step 2: Check Status
         </span>
         <div className="flex flex-wrap items-center gap-2">
@@ -367,7 +367,7 @@ export default function SetupWizardCard({ tools = [] }) {
             type="button"
             onClick={handleCheckStatus}
             disabled={checking || !selectedToolId}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded border border-[var(--button-border)] bg-[var(--button-secondary-bg)] px-4 py-2 text-sm font-medium text-[var(--button-secondary-fg)] transition-colors hover:bg-[var(--button-secondary-bg-hover)] disabled:opacity-50 focus:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            className="btn-secondary min-h-11"
           >
             <Icon
               name={checking ? "progress_activity" : "refresh"}
@@ -380,8 +380,8 @@ export default function SetupWizardCard({ tools = [] }) {
         </div>
 
         {selectedScanItem ? (
-          <p className="break-words text-xs text-[var(--color-text-muted)]">
-            <span className="font-semibold">Detector status:</span>{" "}
+          <p className="break-words text-xs text-[var(--text-muted)]">
+            <span className="font-semibold text-[var(--text)]">Detector status:</span>{" "}
             {selectedScanItem.error
               ? "Check failed"
               : selectedScanItem.detected
@@ -389,14 +389,14 @@ export default function SetupWizardCard({ tools = [] }) {
                 : "Not found"}
           </p>
         ) : (
-          <p className="text-xs text-[var(--color-text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Not scanned: no local detector
           </p>
         )}
 
         {CLI_SCAN_TARGETS[selectedToolId] && CLI_SCAN_TARGETS[selectedToolId].length > 0 ? (
-          <p className="break-words text-xs text-[var(--color-text-muted)]">
-            <span className="font-semibold">Scanned:</span>{" "}
+          <p className="break-words text-xs text-[var(--text-muted)]">
+            <span className="font-semibold text-[var(--text)]">Scanned:</span>{" "}
             {CLI_SCAN_TARGETS[selectedToolId].map((target, idx) => (
               <span key={target}>
                 {idx > 0 ? ", " : ""}
@@ -405,14 +405,14 @@ export default function SetupWizardCard({ tools = [] }) {
             ))}
           </p>
         ) : (
-          <p className="text-xs text-[var(--color-text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             No scanner registered for this client. Follow the setup guide link below.
           </p>
         )}
         {selectedToolId && snippet && (tools.some((t) => t.id === selectedToolId) || selectedToolId === "vscode") ? (
           <a
             href={`#tool-${selectedToolId}`}
-            className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-[var(--color-primary)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]"
           >
             <span>Open {selected?.name} setup</span>
             <Icon name="arrow_downward" size={14} />
@@ -421,21 +421,22 @@ export default function SetupWizardCard({ tools = [] }) {
       </div>
 
       {/* Step 3: Generated Snippet / Done */}
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+      <div className="flex min-w-0 flex-col gap-3">
+        <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
           Step 3: Environment Setup
         </span>
         {selected?.settingsFile ? (
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Config file: <code className="break-all font-mono">{selected.settingsFile}</code>
+          <p className="text-xs text-[var(--text-muted)]">
+            Config file: <code className="break-all font-mono text-[var(--text)]">{selected.settingsFile}</code>
           </p>
         ) : null}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <pre
             suppressHydrationWarning
             tabIndex={0}
+            role="group"
             aria-label="Command"
-            className={`flex min-h-[48px] min-w-0 flex-1 items-center rounded border border-[var(--color-border)] bg-[var(--color-code-bg)] px-3 py-3 font-mono text-xs text-[var(--color-code-fg)] ${snippet ? "overflow-x-auto" : "whitespace-pre-wrap break-words"}`}
+            className={`code-surface flex min-h-[48px] min-w-0 flex-1 items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--code-bg)] px-3 py-3 font-mono text-xs text-[var(--code-fg)] ${snippet ? "overflow-x-auto" : "whitespace-pre-wrap break-words"}`}
           >
             <code className={snippet ? undefined : "min-w-0 flex-1 break-words whitespace-pre-wrap"}>{!origin ? "Resolving gateway URL…" : snippet || "No copy-paste snippet is declared for this client."}</code>
           </pre>
@@ -443,17 +444,18 @@ export default function SetupWizardCard({ tools = [] }) {
             type="button"
             onClick={handleCopy}
             disabled={!snippet}
-            className="inline-flex min-h-[48px] min-w-[96px] shrink-0 items-center justify-center gap-2 rounded border border-[var(--button-border)] bg-[var(--button-secondary-bg)] px-4 py-2 text-sm font-medium text-[var(--button-secondary-fg)] transition-colors hover:bg-[var(--button-secondary-bg-hover)] focus:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            className="btn-secondary min-h-11 min-w-[96px] shrink-0"
             aria-label="Copy environment variable snippet"
           >
             <Icon name={copied ? "check" : "copy"} size={16} />
             <span>{copied ? "Copied" : "Copy"}</span>
           </button>
+          <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
         </div>
         {origin && !snippet && selectedToolId ? (
           <Link
             href={`/dashboard/cli-tools/${selectedToolId}`}
-            className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-[var(--color-primary)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]"
           >
             <span>Open {selected?.name || "client"} setup guide</span>
             <Icon name="arrow_forward" size={14} />

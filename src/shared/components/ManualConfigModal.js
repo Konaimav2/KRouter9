@@ -25,23 +25,32 @@ export default function ManualConfigModal({ isOpen, onClose, title = "Manual Con
     <Modal isOpen={isOpen} onClose={onClose} title={title} size="xl">
       <div className="flex flex-col gap-4">
         {configs.map((config, index) => (
-          <div key={index} className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-text-main">{config.filename}</span>
+          <div key={index} className="flex min-w-0 flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-words text-sm font-medium text-[var(--text)]">{config.filename}</span>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
+                aria-label={copiedIndex === index ? `Copied ${config.filename}` : `Copy ${config.filename}`}
                 onClick={() => copyConfig(config.content, index)}
               >
-                <Icon name={copiedIndex === index ? "check" : "content_copy"} className="text-[14px] mr-1" />
+                <Icon name={copiedIndex === index ? "check" : "content_copy"} className="text-[16px]" />
                 {copiedIndex === index ? "Copied!" : "Copy"}
               </Button>
             </div>
-            <pre className="px-3 py-2 bg-black/5 dark:bg-white/5 rounded font-mono text-xs overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto border border-border">
+            <pre
+              tabIndex={0}
+              role="group"
+              aria-label={`${config.filename} configuration`}
+              className="code-surface auth-code-block max-h-60 overflow-y-auto overflow-x-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-2 font-mono text-[13px] leading-[18px] text-[var(--code-fg)]"
+            >
               {config.content}
             </pre>
           </div>
         ))}
+        <span className="sr-only" aria-live="polite">
+          {copiedIndex !== null ? "Copied to clipboard" : ""}
+        </span>
       </div>
     </Modal>
   );

@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import Icon from "@/shared/components/Icon";
+import { useState, useId } from "react";
 import PropTypes from "prop-types";
-import { Modal, Button, Input } from "@/shared/components";
+import { Modal, Button } from "@/shared/components";
 
 /**
  * iFlow Cookie Authentication Modal
  * User pastes browser cookie to get fresh API key
  */
 export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
+  const fieldId = useId();
   const [cookie, setCookie] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -59,28 +61,30 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
     <Modal isOpen={isOpen} onClose={handleClose} title="iFlow Cookie Authentication">
       <div className="space-y-4">
         {success ? (
-          <div className="text-center py-8">
-            <div className="text-6xl mb-4">✅</div>
-            <p className="text-lg font-medium text-text">Authentication Successful!</p>
-            <p className="text-sm text-text-muted mt-2">Fresh API key obtained</p>
+          <div role="status" className="py-8 text-center">
+            <div className="wr-auth-icon-well mx-auto mb-4 grid size-16 place-items-center rounded-full bg-[var(--success-wash)]">
+              <Icon name="check_circle" size={28} className="text-[var(--success)]" />
+            </div>
+            <p className="text-lg font-medium text-[var(--text)]">Authentication Successful!</p>
+            <p className="mt-2 text-sm text-[var(--text-muted)]">Fresh API key obtained</p>
           </div>
         ) : (
           <>
             <div className="space-y-2">
-              <p className="text-sm text-text-muted">
+              <p className="text-sm text-[var(--text-muted)]">
                 To get a fresh API key, paste your browser cookie from{" "}
                 <a
                   href="https://platform.iflow.cn"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary hover:underline"
+                  className="wr-auth-link text-[var(--accent)] underline-offset-2 hover:text-[var(--accent-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
                 >
                   platform.iflow.cn
                 </a>
               </p>
-              <div className="bg-surface-2 p-3 rounded-lg text-xs space-y-2">
-                <p className="font-medium text-text">How to get cookie:</p>
-                <ol className="list-decimal list-inside space-y-1 text-text-muted">
+              <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-xs">
+                <p className="font-medium text-[var(--text)]">How to get cookie:</p>
+                <ol className="list-inside list-decimal space-y-1 text-[var(--text-muted)]">
                   <li>Open platform.iflow.cn in your browser</li>
                   <li>Login to your account</li>
                   <li>Open DevTools (F12) → Application/Storage → Cookies</li>
@@ -91,22 +95,30 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
             </div>
 
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-text">
+              <label
+                htmlFor={`${fieldId}-cookie`}
+                className="block text-sm font-medium text-[var(--text)]"
+              >
                 Cookie String
               </label>
               <textarea
+                id={`${fieldId}-cookie`}
                 value={cookie}
                 onChange={(e) => setCookie(e.target.value)}
                 placeholder="BXAuth=xxx; ..."
-                className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm text-text placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                className="wr-auth-textarea w-full resize-none rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2.5 text-[16px] text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
                 rows={4}
                 disabled={loading}
               />
             </div>
 
             {error && (
-              <div className="p-3 bg-error/10 border border-error/20 rounded-lg">
-                <p className="text-sm text-error">{error}</p>
+              <div
+                role="alert"
+                className="wr-auth-callout wr-auth-callout--danger flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] p-3"
+              >
+                <Icon name="error" className="mt-0.5 shrink-0 text-[var(--danger)]" />
+                <p className="min-w-0 flex-1 text-sm break-words text-[var(--danger)]">{error}</p>
               </div>
             )}
 

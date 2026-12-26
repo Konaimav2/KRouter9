@@ -209,8 +209,6 @@ describe("F9 media kinds and sidebar active zone", () => {
       },
     });
   }
-  const currentZone = (tree) => all(tree, (n) => n.type === "button" && n.props?.["aria-current"] === "page").map((n) => text(n).trim());
-
   it("Media sits in the Operate zone and stays active on every media-providers path", () => {
     const { exports } = sidebar("/dashboard");
     const operate = exports.ZONES.find((zone) => zone.id === "operate");
@@ -225,12 +223,13 @@ describe("F9 media kinds and sidebar active zone", () => {
   });
 
   it.each([
-    ["/dashboard/media-providers/tts", "Operate"],
-    ["/dashboard/mitm", "System"],
-    ["/dashboard/pxpipe", "Observe"],
-  ])("%s marks the %s zone current", (pathname, label) => {
-    const h = sidebar(pathname);
-    expect(currentZone(h.render())).toEqual([label]);
+    ["/dashboard/media-providers/tts", "Media"],
+    ["/dashboard/mitm", "MITM"],
+    ["/dashboard/pxpipe", "PXPIPE"],
+  ])("%s marks the %s destination current", (pathname, label) => {
+    const { exports } = sidebar(pathname);
+    const active = exports.ZONES.flatMap((zone) => zone.items.filter(([href]) => exports.isDestinationActive(pathname, href)).map(([, itemLabel]) => itemLabel));
+    expect(active).toEqual([label]);
   });
 
   it("the media hub switcher links every MEDIA_PROVIDER_KINDS kind and marks the current one", () => {

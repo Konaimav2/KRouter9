@@ -167,7 +167,15 @@ function cssRules() {
   for (const m of CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) rules.push({ selectors: m[1].split(",").map((s) => s.trim()), body: m[2], index: m.index });
   return rules;
 }
-const ROOT_VARS = Object.fromEntries([...CSS.slice(CSS.indexOf(":root {"), CSS.indexOf("}", CSS.indexOf(":root {"))).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+// Base :root declarations first, then semantic/alias root blocks supply values like --touch-min.
+const ROOT_VARS = {};
+for (const m of CSS.slice(CSS.indexOf(":root {"), CSS.indexOf("}", CSS.indexOf(":root {"))).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) ROOT_VARS[m[1]] = m[2].trim();
+for (const rule of cssRules()) {
+  if (!rule.selectors.includes(":root")) continue;
+  for (const m of rule.body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    if (!(m[1] in ROOT_VARS)) ROOT_VARS[m[1]] = m[2].trim();
+  }
+}
 function toPx(value) {
   const v = value.replace(/!important/, "").trim();
   const ref = v.match(/^var\((--[\w-]+)\)$/);
@@ -177,20 +185,52 @@ function toPx(value) {
   return NaN;
 }
 // Last declaration of `prop` on a rule (any media) listing `selector` wins.
-function lastPx(selector, prop) {
+function lastDecl(selector, prop) {
   let value;
   for (const rule of cssRules()) {
     if (!rule.selectors.includes(selector)) continue;
-    for (const m of rule.body.matchAll(new RegExp(`(?:^|;|\\s)${prop}\\s*:\\s*([^;]+)`, "g"))) value = m[1];
+    for (const m of rule.body.matchAll(new RegExp(`(?:^|;|\\s)${prop}\\s*:\\s*([^;]+)`, "g"))) value = m[1].trim();
   }
+  return value;
+}
+function lastPx(selector, prop) {
+  const value = lastDecl(selector, prop);
   return value === undefined ? NaN : toPx(value);
+}
+// ::after inset expands the 40px visual control to its effective hit area.
+function afterHitExpansion(selector) {
+  const inset = lastDecl(`${selector}::after`, "inset");
+  if (!inset || !inset.endsWith("px")) return NaN;
+  return Math.abs(parseFloat(inset));
 }
 
 describe("F7: 44px touch targets", () => {
   it("header chrome resolves to >= 44px", () => {
-    for (const sel of [".gateway-state button", ".ribbon-action", ".ribbon-icon-action", ".skip-link"]) expect(lastPx(sel, "min-height"), sel).toBeGreaterThanOrEqual(44);
-    expect(lastPx(".ribbon-icon-action", "width")).toBeGreaterThanOrEqual(44);
-    expect(lastPx(".ribbon-icon-action", "min-width")).toBeGreaterThanOrEqual(44);
+    for (const sel of [".topbar__action", ".topbar__icon-action", ".ribbon-icon-action", ".mobile-nav__icon-action"]) {
+      const height = lastPx(sel, "height");
+      const minHeight = lastPx(sel, "min-height");
+      const minWidth = lastPx(sel, "min-width");
+      const expansion = afterHitExpansion(sel);
+      expect(height, sel).toBeGreaterThanOrEqual(40);
+      expect(minHeight, sel).toBeGreaterThanOrEqual(40);
+      expect(minWidth, sel).toBeGreaterThanOrEqual(40);
+      expect(expansion, `${sel}::after`).toBeGreaterThanOrEqual(2);
+      expect(height + expansion * 2, `${sel} hit height`).toBeGreaterThanOrEqual(44);
+      expect(minHeight + expansion * 2, `${sel} hit height`).toBeGreaterThanOrEqual(44);
+      expect(minWidth + expansion * 2, `${sel} hit width`).toBeGreaterThanOrEqual(44);
+    }
+    for (const sel of [".topbar__menu", ".skip-link"]) {
+      expect(lastPx(sel, "min-height"), sel).toBeGreaterThanOrEqual(44);
+    }
+    expect(lastPx(".topbar__menu", "height")).toBeGreaterThanOrEqual(44);
+    expect(lastPx(".topbar__menu", "width")).toBeGreaterThanOrEqual(44);
+    expect(lastPx(".topbar__menu", "min-width")).toBeGreaterThanOrEqual(44);
+    expect(lastDecl(".topbar", "grid-template-columns")).toContain("44px minmax(0,1fr) 44px");
+    for (const sel of [".app-rail__link", ".app-rail__collapse", ".app-rail__shutdown", ".app-rail__version", ".mobile-dock__item", ".service-banner__retry"]) {
+      expect(lastPx(sel, "min-height"), sel).toBeGreaterThanOrEqual(44);
+    }
+    expect(lastDecl(".service-banner", "position")).toBe("sticky");
+    expect(lastDecl(".service-banner", "top")).toBe("var(--topbar-height)");
   });
 
   it("Wave D rules are appended after Wave A's blocks", () => {
@@ -198,11 +238,18 @@ describe("F7: 44px touch targets", () => {
     expect(marker).toBeGreaterThan(CSS.indexOf(".changelog-body hr"));
   });
 
-  it("checkbox and radio labels give a 44px hit row; header search controls reach 44px", () => {
+  it("checkbox and radio labels give a 44px hit row; provider search controls reach 44px", () => {
     expect(lastPx('label:has(> input[type="checkbox"])', "min-height")).toBeGreaterThanOrEqual(44);
-    expect(lastPx(".route-ribbon__actions input", "min-height")).toBeGreaterThanOrEqual(44);
-    expect(lastPx('.route-ribbon__actions button[aria-label="Clear search"]', "min-height")).toBeGreaterThanOrEqual(44);
-    expect(lastPx('.route-ribbon__actions button[aria-label="Clear search"]', "min-width")).toBeGreaterThanOrEqual(44);
+    expect(lastPx('label:has(> input[type="radio"])', "min-height")).toBeGreaterThanOrEqual(44);
+    // Selection checkbox input fills its 44px label so the input itself is the pointer target.
+    const providerPage = read(`${DASH}providers/[id]/page.js`);
+    expect(providerPage).toMatch(/CHECKBOX_INPUT_CLASS\s*=\s*"[^"]*\bsize-full\b[^"]*"/);
+    expect(providerPage).toMatch(/className="relative flex min-h-11 w-11[^"]*"/);
+    expect(providerPage).toMatch(/className="relative flex min-h-11 min-w-11[^"]*"/);
+    // Page-level provider search (not top-bar search) keeps 44px controls on coarse pointers.
+    expect(lastPx(".providers-page .providers-search", "min-height")).toBeGreaterThanOrEqual(44);
+    expect(lastPx(".providers-page .providers-search-clear", "min-height")).toBeGreaterThanOrEqual(44);
+    expect(lastPx(".providers-page .providers-search-clear", "min-width")).toBeGreaterThanOrEqual(44);
   });
 
   it("Toggle keeps its visual track and wraps it in a 44px switch hit box for every size", () => {
@@ -349,14 +396,20 @@ describe("Wave D extras", () => {
     expect(src).toMatch(/getGatewayOrigin/);
   });
 
-  it("providers/[id] notice button uses the on-primary token pair, not white on blue-500", () => {
+  it("providers/[id] notice button uses the Warm Relay accent/on-accent token pair, not white on blue-500", () => {
     const src = read(`${DASH}providers/[id]/page.js`);
     for (const m of src.matchAll(/className="([^"]*)"/g)) {
       expect(/\bbg-blue-500\b/.test(m[1]) && /\btext-white\b/.test(m[1]), m[1]).toBe(false);
     }
-    const link = src.slice(src.indexOf("providerInfo.notice.apiKeyUrl && ("), src.indexOf("Get API Key →"));
-    expect(link).toContain("bg-[var(--color-primary)]");
-    expect(link).toContain("text-[var(--color-on-primary)]");
+    const start = src.indexOf("providerInfo.notice.apiKeyUrl && (");
+    expect(start).toBeGreaterThan(-1);
+    const link = src.slice(start, src.indexOf("</a>", start));
+    expect(link).toContain('className="provider-action-primary"');
+    expect(link).toContain("Get API Key");
+    const rule = CSS.match(/\.provider-action-primary\s*\{([^}]*)\}/);
+    expect(rule, ".provider-action-primary rule").toBeTruthy();
+    expect(rule[1]).toMatch(/background:\s*var\(--accent\)/);
+    expect(rule[1]).toMatch(/color:\s*var\(--on-accent\)/);
   });
 });
 

@@ -33,18 +33,53 @@ const routeSurfaces = [
   `${DASH}dashboard/usage/page.js`,
 ];
 
+const PAGE_HEADER_PATH = "src/shared/components/PageHeader.js";
+
+function assertVisiblePageTitle(file) {
+  const source = read(file);
+  const headings = source.match(/<h1\b[^>]*>/g) || [];
+  const pageHeaders = source.match(/<PageHeader\b[^>]*>/g) || [];
+  expect(
+    headings.length + pageHeaders.length,
+    `${file}: missing h1 or PageHeader`
+  ).toBeGreaterThan(0);
+
+  if (pageHeaders.length > 0) {
+    const pageHeader = read(PAGE_HEADER_PATH);
+    const css = read("src/app/globals.css");
+    expect(headings, `${file}: mixes PageHeader and raw h1`).toHaveLength(0);
+    expect(source, `${file}: PageHeader import`).toContain(
+      'import PageHeader from "@/shared/components/PageHeader"'
+    );
+    for (const tag of pageHeaders) {
+      expect(tag, `${file}: sr-only PageHeader`).not.toMatch(/\bsr-only\b/);
+    }
+    const pageHeaderH1s = pageHeader.match(/<h1\b[^>]*>/g) || [];
+    expect(pageHeaderH1s, "PageHeader renders exactly one h1").toHaveLength(1);
+    expect(pageHeaderH1s[0], "PageHeader h1 visible").not.toMatch(/\bsr-only\b/);
+    expect(pageHeaderH1s[0], "PageHeader h1 page-title").toMatch(
+      /className="[^"]*\bpage-title\b/
+    );
+    expect(css, ".page-title uses title token").toMatch(
+      /\.page-title\s*\{[^}]*font-size:\s*var\(--text-title\)/
+    );
+    expect(css, ".page-title weight").toMatch(
+      /\.page-title\s*\{[^}]*font-weight:\s*600/
+    );
+  }
+
+  for (const tag of headings) {
+    expect(tag, `${file}: sr-only h1`).not.toMatch(/\bsr-only\b/);
+    const className = tag.match(/className="([^"]*)"/)?.[1] || "";
+    expect(className, `${file}: h1 text-title ${tag}`).toMatch(/\btext-title\b/);
+    expect(className, `${file}: h1 font-semibold ${tag}`).toMatch(/\bfont-semibold\b/);
+  }
+}
+
 describe("W1 page-title role", () => {
-  it("gives every route surface a visible h1 with text-title and font-semibold", () => {
+  it("gives every route surface a visible h1 or shared PageHeader page title", () => {
     for (const file of routeSurfaces) {
-      const source = read(file);
-      const headings = source.match(/<h1\b[^>]*>/g) || [];
-      expect(headings.length, `${file}: missing h1`).toBeGreaterThan(0);
-      for (const tag of headings) {
-        expect(tag, `${file}: sr-only h1`).not.toMatch(/\bsr-only\b/);
-        const className = tag.match(/className="([^"]*)"/)?.[1] || "";
-        expect(className, `${file}: h1 text-title ${tag}`).toMatch(/\btext-title\b/);
-        expect(className, `${file}: h1 font-semibold ${tag}`).toMatch(/\bfont-semibold\b/);
-      }
+      assertVisiblePageTitle(file);
     }
   });
 

@@ -9,6 +9,21 @@ import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/sha
 import { MitmServerCard, MitmToolCard } from "@/app/(dashboard)/dashboard/cli-tools/components";
 import LoadFailedState from "@/shared/components/LoadFailedState";
 
+const SETUP_STEPS = [
+  {
+    title: "Start the interception server",
+    body: "Start MITM Server and trust the local certificate when prompted. The server must be running before DNS can be enabled for a tool.",
+  },
+  {
+    title: "Enable DNS for a tool",
+    body: "Expand a tool route and turn on DNS. The first change can ask for your sudo password to edit the hosts file and flush the DNS cache.",
+  },
+  {
+    title: "Map models and restart the tool",
+    body: "Map each tool model to a KRouter9 model, then restart the tool to apply the change.",
+  },
+];
+
 // Each loader throws on a non-2xx so a failed load never renders as "no data".
 async function loadJson(url) {
   const res = await fetch(url);
@@ -69,12 +84,24 @@ export default function MitmPageClient() {
   const mitmTools = Object.entries(MITM_TOOLS);
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-8 px-1 sm:px-0">
-      <h1 className="border-b border-[var(--color-border)] pb-3 text-title font-semibold tracking-[-0.02em]">MITM Proxy</h1>
-      <section className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-warning)] bg-[var(--color-warning-wash)]">
-        <div className="flex items-start gap-3 px-4 py-3">
-          <AlertTriangle size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--color-warning)]" aria-hidden="true" />
-          <div><h2 className="text-sm font-semibold text-[var(--color-text)]">Traffic interception warning</h2><p className="mt-1 text-xs leading-relaxed text-[var(--color-text)]">MITM intercepts HTTPS traffic from IDE tools through a local certificate authority and redirects requests to your providers. This may violate a tool provider’s terms and can put the associated account at risk. Use only when you understand the impact.</p></div>
+    <div className="mitm-page flex min-w-0 max-w-full flex-col gap-6 px-1 sm:px-0">
+      <header className="mitm-header border-b border-[var(--border)] pb-3">
+        <h1 className="page-title text-title font-semibold">MITM Proxy</h1>
+        <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-[var(--text-muted)]">
+          Local certificate interception for supported tools. Start the server, enable DNS per tool, then map models to KRouter9.
+        </p>
+      </header>
+
+      <section
+        className="mitm-warning-panel flex items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--warning)] bg-[var(--warning-wash)] p-4 sm:p-5"
+        aria-labelledby="mitm-traffic-warning-title"
+      >
+        <AlertTriangle size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
+        <div className="min-w-0">
+          <h2 id="mitm-traffic-warning-title" className="text-sm font-semibold text-[var(--text)]">Traffic interception warning</h2>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
+            MITM intercepts HTTPS traffic from IDE tools through a local certificate authority and redirects requests to your providers. This may violate a tool provider&apos;s terms and can put the associated account at risk. Use only when you understand the impact.
+          </p>
         </div>
       </section>
 
@@ -85,33 +112,112 @@ export default function MitmPageClient() {
           onRetry={retryLoad}
           retrying={retrying}
         />
-      ) : <>
-      {secondaryFailures.length > 0 && (
-        <div data-testid="secondary-load-warning" role="status" className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning)] bg-[var(--color-warning-wash)] px-4 py-2 text-xs text-[var(--color-text)]">
-          <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--color-warning)]" aria-hidden="true" />
-          <span>Couldn&apos;t load {secondaryFailures.join(" and ")}. Server and tool routes are shown; alias mapping and cloud options may use defaults until you reload.</span>
-        </div>
-      )}
-      <LedgerBand number="01" title="Interception server" summary={mitmStatus.running ? "Server running" : "Server stopped"} icon={ShieldCheck}>
-        <div className="p-3 sm:p-4"><MitmServerCard apiKeys={apiKeys} cloudEnabled={cloudEnabled} onStatusChange={setMitmStatus} /></div>
-      </LedgerBand>
-
-      <LedgerBand number="02" title="Tool routes" summary={`${mitmTools.length} interception target${mitmTools.length === 1 ? "" : "s"}`} icon={Network}>
-        {mitmTools.length === 0 ? <div className="p-8 text-center text-sm text-[var(--color-text-muted)]">No MITM tools are available.</div> : <div className="divide-y divide-[var(--color-border-subtle)]">
-          {mitmTools.map(([toolId, tool], index) => (
-            <div key={toolId} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 p-3 sm:p-4">
-              <span className="mt-3 border-r border-[var(--color-border-strong)] pr-3 text-center font-mono text-xs tabular-nums text-[var(--color-primary)]">{String(index + 1).padStart(2, "0")}</span>
-              <div className="min-w-0"><MitmToolCard tool={tool} isExpanded={expandedTool === toolId} onToggle={() => setExpandedTool(expandedTool === toolId ? null : toolId)} serverRunning={mitmStatus.running} dnsActive={mitmStatus.dnsStatus?.[toolId] || false} hasCachedPassword={mitmStatus.hasCachedPassword || false} needsSudoPassword={mitmStatus.needsSudoPassword !== false} isWin={mitmStatus.isWin === true} activeProviders={getActiveProviders()} hasActiveProviders={hasActiveProviders()} modelAliases={modelAliases} cloudEnabled={cloudEnabled} onDnsChange={(data) => setMitmStatus(prev => ({ ...prev, dnsStatus: data.dnsStatus ?? prev.dnsStatus }))} /></div>
+      ) : (
+        <>
+          {secondaryFailures.length > 0 && (
+            <div
+              data-testid="secondary-load-warning"
+              role="status"
+              className="mitm-secondary-warning flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-4 py-3 text-sm text-[var(--text)]"
+            >
+              <AlertTriangle size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
+              <span>Couldn&apos;t load {secondaryFailures.join(" and ")}. Server and tool routes are shown; alias mapping and cloud options may use defaults until you reload.</span>
             </div>
-          ))}
-        </div>}
-      </LedgerBand>
-      </>}
+          )}
+
+          <SurfacePanel
+            id="mitm-setup"
+            title="Setup steps"
+            summary="Server first, then DNS per tool, then model mappings."
+          >
+            <ol className="m-0 flex list-none flex-col p-0">
+              {SETUP_STEPS.map((step, index) => (
+                <li
+                  key={step.title}
+                  className={`flex min-w-0 items-start gap-3 px-4 py-3 sm:px-5${index > 0 ? " border-t border-[var(--border-subtle)]" : ""}`}
+                >
+                  <span
+                    className="mitm-step-index inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-pill-bg)] font-mono text-xs font-semibold tabular-nums text-[var(--accent)]"
+                    aria-hidden="true"
+                  >
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-[var(--text)]">{step.title}</h3>
+                    <p className="mt-0.5 text-sm leading-relaxed text-[var(--text-muted)]">{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </SurfacePanel>
+
+          <SurfacePanel
+            id="mitm-server"
+            title="Interception server"
+            summary={mitmStatus.running ? "Server running" : "Server stopped"}
+            icon={ShieldCheck}
+          >
+            <div className="p-4 sm:p-5">
+              <MitmServerCard apiKeys={apiKeys} cloudEnabled={cloudEnabled} onStatusChange={setMitmStatus} />
+            </div>
+          </SurfacePanel>
+
+          <SurfacePanel
+            id="mitm-tools"
+            title="Tool routes"
+            summary={`${mitmTools.length} interception target${mitmTools.length === 1 ? "" : "s"}`}
+            icon={Network}
+          >
+            {mitmTools.length === 0 ? (
+              <div className="p-8 text-center text-sm text-[var(--text-muted)]">No MITM tools are available.</div>
+            ) : (
+              <ul className="m-0 list-none p-0">
+                {mitmTools.map(([toolId, tool], index) => (
+                  <li
+                    key={toolId}
+                    className={`min-w-0 p-3 sm:p-4${index > 0 ? " border-t border-[var(--border-subtle)]" : ""}`}
+                  >
+                    <MitmToolCard
+                      tool={tool}
+                      isExpanded={expandedTool === toolId}
+                      onToggle={() => setExpandedTool(expandedTool === toolId ? null : toolId)}
+                      serverRunning={mitmStatus.running}
+                      dnsActive={mitmStatus.dnsStatus?.[toolId] || false}
+                      hasCachedPassword={mitmStatus.hasCachedPassword || false}
+                      needsSudoPassword={mitmStatus.needsSudoPassword !== false}
+                      isWin={mitmStatus.isWin === true}
+                      activeProviders={getActiveProviders()}
+                      hasActiveProviders={hasActiveProviders()}
+                      modelAliases={modelAliases}
+                      cloudEnabled={cloudEnabled}
+                      onDnsChange={(data) => setMitmStatus(prev => ({ ...prev, dnsStatus: data.dnsStatus ?? prev.dnsStatus }))}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SurfacePanel>
+        </>
+      )}
     </div>
   );
 }
 
-
-function LedgerBand({ number, title, summary, icon: Icon, children }) {
-  return <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]"><header className="flex items-center gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-strong)] px-4 py-3"><span className="font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">{number}</span><Icon size={17} strokeWidth={1.75} className="shrink-0 text-[var(--color-text-muted)]"/><div className="min-w-0"><h2 className="font-semibold">{title}</h2><p className="text-xs text-[var(--color-text-muted)]">{summary}</p></div></header>{children}</section>;
+function SurfacePanel({ id, title, summary, icon: Icon, children }) {
+  return (
+    <section
+      id={id}
+      className="mitm-surface-panel min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
+      aria-labelledby={`${id}-title`}
+    >
+      <header className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5">
+        {Icon ? <Icon size={18} strokeWidth={1.75} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" /> : null}
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 id={`${id}-title`} className="text-sm font-semibold text-[var(--text)]">{title}</h2>
+          <p className="text-xs text-[var(--text-muted)]">{summary}</p>
+        </div>
+      </header>
+      {children}
+    </section>
+  );
 }

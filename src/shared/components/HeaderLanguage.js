@@ -3,7 +3,6 @@
 import Icon from "@/shared/components/Icon";
 import { useState, useEffect } from "react";
 import { LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
-import { LOCALE_FLAGS } from "@/shared/constants/locales";
 import LanguageSwitcher from "./LanguageSwitcher";
 
 function getLocaleFromCookie() {
@@ -17,7 +16,7 @@ function getLocaleFromCookie() {
 
 export default function HeaderLanguage() {
   const [open, setOpen] = useState(false);
-  const [locale, setLocale] = useState("en");
+  const [, setLocale] = useState("en");
 
   useEffect(() => {
     setLocale(getLocaleFromCookie());
@@ -28,12 +27,12 @@ export default function HeaderLanguage() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="ribbon-icon-action"
+        className="ribbon-icon-action wr-icon-btn focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] active:bg-[var(--surface-muted)]"
         title="Language"
         aria-label="Language"
         data-i18n-skip="true"
       >
-        <Icon name="translate" className="text-[20px] leading-none" />
+        <Icon name="translate" size={20} />
       </button>
 
       <LanguageSwitcher

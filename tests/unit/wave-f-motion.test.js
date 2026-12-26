@@ -55,16 +55,42 @@ it('renders opacity-only 180ms token transitions without changing close or modal
   }
 });
 
-it('uses bounded motion tokens on skeletons, tabs, and surface menus', () => {
+it('uses bounded Warm Relay motion tokens, static skeletons, and no decorative loops', () => {
+  const css = read('src/app/globals.css');
+  const duration = (name) => Number(css.match(new RegExp(`--duration-${name}:(\\d+)ms`))?.[1]);
+  expect(duration('instant')).toBe(120);
+  expect(duration('fast')).toBe(180);
+  expect(duration('standard')).toBe(240);
+  expect(duration('considered')).toBe(320);
+  for (const name of ['instant', 'fast', 'standard', 'considered']) {
+    expect(duration(name)).toBeGreaterThan(0);
+    expect(duration(name)).toBeLessThanOrEqual(320);
+  }
+  expect(css).toMatch(/--ease-enter:cubic-bezier\(\.16,1,\.3,1\)/);
+  expect(css).toMatch(/--ease-standard:cubic-bezier\(\.22,1,\.36,1\)/);
+  expect(css).toMatch(/--duration-base:var\(--duration-standard\)/);
+  expect(css).not.toMatch(/@keyframes\s+[^{}]*(?:pulse|bounce|float|glow|ping)/i);
+  expect(css).not.toMatch(/animation:[^;}]*(?:pulse|bounce|float|glow|ping)/i);
+  expect(css).not.toMatch(/\banimate-(?:pulse|bounce|ping)(?![\w-])/);
+  const skeleton = css.match(/\.wr-skeleton\s*\{([^}]*)\}/)?.[1] || '';
+  expect(skeleton).toMatch(/animation:\s*wr-fade-in\s+var\(--duration-fast\)\s+var\(--ease-enter\)/);
+  expect(skeleton).not.toMatch(/infinite/);
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.wr-skeleton[^}]*\{[^}]*animation:\s*none;/);
+  const loading = read('src/shared/components/Loading.js');
+  expect(loading).toContain('wr-skeleton');
+  expect(loading).toContain('aria-busy="true"');
+  expect(loading).not.toMatch(/\banimate-(?:pulse|bounce|ping)(?![\w-])/);
   const usage = read('src/app/(dashboard)/dashboard/usage/page.js');
   expect(usage).toContain('starting:opacity-50');
+  expect(usage).toContain('motion-reduce:transition-none');
   expect(usage).toContain('[&>button]:duration-[var(--duration-base)]');
+  expect(usage).not.toMatch(/\banimate-(?:pulse|bounce|ping)(?![\w-])/);
   const combos = read('src/app/(dashboard)/dashboard/combos/page.js');
   expect(combos).not.toContain('transition-all');
   expect(combos).toContain('starting:opacity-0 transition-opacity duration-[var(--duration-base)]');
-  expect(read('src/app/(dashboard)/dashboard/basic-chat/BasicChatPageClient.js')).toContain('starting:opacity-50');
-  const css = read('src/app/globals.css');
-  const base = Number(css.match(/--duration-base:(\d+)ms/)[1]);
-  expect(base).toBeGreaterThanOrEqual(150);
-  expect(base).toBeLessThanOrEqual(250);
+  expect(combos).not.toMatch(/\banimate-(?:pulse|bounce|ping)(?![\w-])/);
+  const basicChat = read('src/app/(dashboard)/dashboard/basic-chat/BasicChatPageClient.js');
+  expect(basicChat).toContain('starting:opacity-50');
+  expect(basicChat).toContain('motion-reduce:transition-none');
+  expect(basicChat).not.toMatch(/\banimate-(?:pulse|bounce|ping)(?![\w-])/);
 });

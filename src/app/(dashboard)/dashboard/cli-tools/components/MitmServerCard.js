@@ -212,26 +212,26 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
 
   return (
     <>
-      <Card padding="sm" className="border-primary/20 bg-primary/5">
+      <Card padding="sm" className="min-w-0">
         <div className="flex flex-col gap-3">
           {/* Header */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Icon name="security" className="text-primary text-[20px]" />
-              <span className="font-semibold text-sm text-text-main">MITM Server</span>
+              <Icon name="security" className="text-[var(--accent)] text-[20px]" />
+              <span className="font-semibold text-sm text-[var(--text)]">MITM Server</span>
               {isRunning ? (
                 <Badge variant="success" size="sm">Running</Badge>
               ) : (
                 <Badge variant="default" size="sm">Stopped</Badge>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted" data-i18n-skip="true">
+            <div className="flex flex-wrap items-center gap-1 text-xs text-[var(--text-muted)]" data-i18n-skip="true">
               {[
                 { label: "Cert", ok: status?.certExists },
                 { label: "Trusted", ok: status?.certTrusted },
                 { label: "Server", ok: isRunning },
               ].map(({ label, ok }) => (
-                <span key={label} className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded ${ok ? "text-green-600" : "text-text-muted"}`}>
+                <span key={label} className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-[var(--radius-control)] ${ok ? "text-[var(--success)]" : "text-[var(--text-muted)]"}`}>
                   <Icon name={ok ? "check_circle" : "cancel"} className="text-[12px]" />
                   {label}
                 </span>
@@ -240,20 +240,20 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
           </div>
 
           {/* Purpose & How it works */}
-          <div className="px-2 py-2 rounded-lg bg-surface/50 border border-border/50 flex flex-col gap-2">
-            <p className="text-[11px] text-text-muted leading-relaxed">
-              <span className="font-medium text-text-main">Purpose:</span> Use Antigravity IDE & GitHub Copilot → with ANY provider/model from KRouter9
+          <div className="px-2 py-2 rounded-[var(--radius-control)] bg-[var(--surface-muted)] border border-[var(--border-subtle)] flex flex-col gap-2">
+            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              <span className="font-medium text-[var(--text)]">Purpose:</span> Use Antigravity IDE & GitHub Copilot → with ANY provider/model from KRouter9
             </p>
-            <p className="text-[11px] text-text-muted leading-relaxed">
-              <span className="font-medium text-text-main">How it works:</span> Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → KRouter9 → response to Antigravity/Copilot
+            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              <span className="font-medium text-[var(--text)]">How it works:</span> Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → KRouter9 → response to Antigravity/Copilot
             </p>
           </div>
 
           {/* Base URL + API Key — same row pattern as Claude Code / cli-tools */}
           <div className="flex flex-col gap-2">
             <div className="grid gap-1 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-              <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">KRouter9 Base URL</span>
-              <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+              <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">KRouter9 Base URL</span>
+              <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
               <input
                 type="text"
                 value={mitmRouterBaseUrl}
@@ -261,13 +261,13 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
                 aria-label="KRouter9 base URL"
                 placeholder="http://127.0.0.1:<port>"
                 disabled={isRunning}
-                className="flex-1 min-w-0 min-h-11 px-2 py-1.5 bg-surface rounded border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-primary/50 disabled:opacity-50"
+                className="flex-1 min-w-0 min-h-11 px-2 py-1.5 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs text-[var(--text)] focus:border-[var(--accent)] disabled:opacity-50"
               />
             </div>
             {!isRunning && (
               <div className="grid gap-1 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">API Key</span>
-                <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">API Key</span>
+                <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   {maskedKeys.length > 0 ? (
                     <div className="flex min-w-0 items-center gap-2">
@@ -280,7 +280,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
                           clearSudoPassword();
                           setSelectedKeyId(e.target.value);
                         }}
-                        className="flex-1 min-w-0 min-h-11 px-2 py-1.5 bg-surface rounded border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-primary/50"
+                        className="flex-1 min-w-0 min-h-11 px-2 py-1.5 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs text-[var(--text)] focus:border-[var(--accent)]"
                       >
                         <option value="">Select API key</option>
                         {maskedKeys.map((key) => (
@@ -294,7 +294,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
                           aria-pressed={!!revealedKey}
                           aria-label={revealedKey ? `Hide ${selectedKey?.name || "API key"}` : `Reveal ${selectedKey?.name || "API key"}`}
                           disabled={onDemand.pending === "reveal"}
-                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded border border-border px-2 text-[11px] text-text-muted hover:text-primary transition-colors disabled:opacity-50"
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2 text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors disabled:opacity-50"
                         >
                           <Icon name={revealedKey ? "visibility_off" : "visibility"} className="text-[14px]" />
                           {revealedKey ? "Hide" : "Reveal"}
@@ -308,17 +308,17 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
                       aria-label="API key"
                       onChange={(e) => { setKeyError(""); setManualApiKey(e.target.value); }}
                       placeholder={cloudEnabled ? "Enter API key" : "Enter API key manually"}
-                      className="flex-1 min-w-0 min-h-11 px-2 py-1.5 bg-surface rounded border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-primary/50"
+                      className="flex-1 min-w-0 min-h-11 px-2 py-1.5 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs text-[var(--text)] focus:border-[var(--accent)]"
                     />
                   )}
                   {revealedKey && (
-                    <code className="block break-all rounded bg-surface px-2 py-1 text-[11px] font-mono text-text-main">{revealedKey}</code>
+                    <code className="block break-all rounded-[var(--radius-control)] bg-[var(--surface)] px-2 py-1 text-[11px] font-mono text-[var(--text)]">{revealedKey}</code>
                   )}
-                  {keyError && <span role="alert" className="text-[11px] text-red-500 break-words">{keyError}</span>}
+                  {keyError && <span role="alert" className="text-[11px] text-[var(--danger)] break-words">{keyError}</span>}
                   {onDemand.error && (
-                    <span role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-red-500">
+                    <span role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--danger)]">
                       <span className="break-words">{onDemand.error}</span>
-                      <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center underline hover:text-primary">Retry</button>
+                      <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center underline hover:text-[var(--accent)]">Retry</button>
                     </span>
                   )}
                 </div>
@@ -332,7 +332,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
               <button
                 onClick={() => handleAction("trust-cert")}
                 disabled={loading}
-                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-wash)] px-4 py-2 text-xs font-medium text-[var(--color-warning)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-warning)_22%,transparent)] disabled:opacity-50 sm:w-auto sm:py-1.5"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-4 py-2 text-xs font-medium text-[var(--warning)] transition-colors hover:bg-[color-mix(in_srgb,var(--warning)_22%,transparent)] disabled:opacity-50 sm:w-auto sm:py-1.5"
               >
                 <Icon name="verified_user" className="text-[16px]" />
                 Trust Cert
@@ -342,7 +342,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
               <button
                 onClick={() => handleAction("stop")}
                 disabled={loading}
-                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-4 py-2 text-xs font-medium text-[var(--color-danger)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-danger)_22%,transparent)] disabled:opacity-50 sm:w-auto sm:py-1.5"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-2 text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_22%,transparent)] disabled:opacity-50 sm:w-auto sm:py-1.5"
               >
                 <Icon name="stop_circle" className="text-[16px]" />
                 Stop Server
@@ -352,20 +352,20 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
                 onClick={() => handleAction("start")}
                 disabled={loading || !status || (serverIsWindows && !isAdmin) || keyBlocked}
                 title={serverIsWindows && !isAdmin ? "Administrator required" : undefined}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50 min-h-11 sm:w-auto sm:py-1.5"
+                className="flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-wash)] px-4 py-2 text-xs font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent-wash)] disabled:opacity-50 min-h-11 sm:w-auto sm:py-1.5"
               >
                 <Icon name="play_circle" className="text-[16px]" />
                 Start Server
               </button>
             )}
             {isRunning && (
-              <p className="text-xs text-text-muted">Enable DNS per tool below to activate interception</p>
+              <p className="text-xs text-[var(--text-muted)]">Enable DNS per tool below to activate interception</p>
             )}
           </div>
 
           {/* Action error */}
           {actionError && (
-            <div className="flex items-start gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
+            <div className="flex items-start gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--danger-wash)] text-[var(--danger)] dark:text-[var(--danger)] border border-[var(--danger)]">
               <Icon name="error" className="text-[14px] mt-0.5 shrink-0" />
               <span>{actionError}</span>
             </div>
@@ -373,7 +373,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
 
           {/* Windows admin warning */}
           {serverIsWindows && !isAdmin && (
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600 border border-red-500/20">
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--danger-wash)] text-[var(--danger)] border border-[var(--danger)]">
               <Icon name="shield_lock" className="text-[14px]" />
               <span>Administrator required: restart KRouter9 as Administrator to use MITM</span>
             </div>
@@ -383,12 +383,12 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
 
       {/* Password Modal */}
       {showPasswordModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-xl sm:p-6">
-            <h3 className="font-semibold text-text-main">Sudo Password Required</h3>
-            <div className="flex items-start gap-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-              <Icon name="warning" className="text-yellow-500 text-[20px]" />
-              <p className="text-xs text-text-muted">Required for SSL certificate and server startup</p>
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--overlay)] p-4">
+          <div className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)] sm:p-6">
+            <h3 className="font-semibold text-[var(--text)]">Sudo Password Required</h3>
+            <div className="flex items-start gap-3 p-3 bg-[var(--warning-wash)] border border-[var(--warning)] rounded-[var(--radius-control)]">
+              <Icon name="warning" className="text-[var(--warning)] text-[20px]" />
+              <p className="text-xs text-[var(--text-muted)]">Required for SSL certificate and server startup</p>
             </div>
             <Input
               type="password"
@@ -398,7 +398,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
               onKeyDown={(e) => { if (e.key === "Enter" && !loading) handleConfirmPassword(); }}
             />
             {modalError && (
-              <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600">
+              <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--danger-wash)] text-[var(--danger)]">
                 <Icon name="error" className="text-[14px]" />
                 <span>{modalError}</span>
               </div>
@@ -417,14 +417,14 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
 
       {/* Port 443 Conflict Modal */}
       {port443Conflict && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 flex w-full max-w-md flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-xl sm:p-6">
-            <h3 className="font-semibold text-text-main">Port 443 Already In Use</h3>
-            <div className="flex items-start gap-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-              <Icon name="warning" className="text-yellow-500 text-[20px]" />
-              <div className="flex flex-col gap-1 text-xs text-text-muted">
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--overlay)] p-4">
+          <div className="flex w-full max-w-md flex-col gap-4 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)] sm:p-6">
+            <h3 className="font-semibold text-[var(--text)]">Port 443 Already In Use</h3>
+            <div className="flex items-start gap-3 p-3 bg-[var(--warning-wash)] border border-[var(--warning)] rounded-[var(--radius-control)]">
+              <Icon name="warning" className="text-[var(--warning)] text-[20px]" />
+              <div className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
                 <p>Port 443 is currently used by another process:</p>
-                <p className="font-mono text-text-main" data-i18n-skip="true">
+                <p className="font-mono text-[var(--text)]" data-i18n-skip="true">
                   {port443Conflict.owner.name} (PID {port443Conflict.owner.pid})
                 </p>
                 <p>Kill this process to start MITM Server?</p>

@@ -1,7 +1,13 @@
 import { ERROR_RULES, MODEL_SCOPED_ERROR_TEXTS, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, CONTENT_POLICY_REFUSAL_TEXTS, PERSISTENT_FORBIDDEN_TEXTS } from "../config/errorConfig.js";
 
+const URL_IN_ERROR = /https?:\/\/[^\s"'<>]+/gi;
+
 export function isContentPolicyRefusal(errorText) {
-  const lower = (typeof errorText === "string" ? errorText : JSON.stringify(errorText) || "").toLowerCase();
+  // Strip URLs first: OpenCode's FreeUsageLimitError carries
+  // `utm_medium=refusal` in its help URL, which must not turn a 429 quota
+  // error into a non-retryable content-policy refusal.
+  const raw = typeof errorText === "string" ? errorText : JSON.stringify(errorText) || "";
+  const lower = raw.replace(URL_IN_ERROR, " ").toLowerCase();
   return CONTENT_POLICY_REFUSAL_TEXTS.some((text) => lower.includes(text));
 }
 

@@ -7,57 +7,50 @@ import Icon from "@/shared/components/Icon";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 
 function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testStatus, isTesting }) {
-  const borderColor = testStatus === "ok"
-    ? "border-green-500/40"
+  const iconTone = testStatus === "ok"
+    ? "text-[var(--success)]"
     : testStatus === "error"
-    ? "border-red-500/40"
-    : "border-border";
-
-  const iconColor = testStatus === "ok"
-    ? "#22c55e"
-    : testStatus === "error"
-    ? "#ef4444"
-    : undefined;
+    ? "text-[var(--danger)]"
+    : "text-[var(--text-muted)]";
 
   return (
-    <div className={`flex items-center gap-3 p-3 rounded-lg border ${borderColor} hover:bg-surface-2/60`}>
+    <div data-test={testStatus || undefined} className="provider-model-row flex items-center gap-3 p-3">
       <Icon
         name={testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}
         size={16}
-        className="text-text-muted"
-        style={iconColor ? { color: iconColor } : undefined}
+        className={`shrink-0 ${iconTone}`}
       />
 
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{modelId}</p>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-[var(--text)]">{modelId}</p>
 
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-        <code className="min-w-0 break-all rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-muted">{fullModel}</code>
-          <div className="relative group/btn">
+          <code className="min-w-0 break-all rounded-[var(--radius-compact)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-muted)]">{fullModel}</code>
+          <div className="group/btn relative">
             <button
               type="button"
               onClick={() => onCopy(fullModel, `model-${modelId}`)}
               aria-label={`Copy ${fullModel}`}
-              className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-2 hover:text-primary"
+              className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--accent)]"
             >
               <Icon name={copied === `model-${modelId}` ? "check" : "content_copy"} size={14} />
             </button>
-            <span className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-micro text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+            <span className="pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap text-micro text-[var(--text-muted)] opacity-0 transition-opacity group-hover/btn:opacity-100">
               {copied === `model-${modelId}` ? "Copied!" : "Copy"}
             </span>
           </div>
           {onTest && (
-            <div className="relative group/btn">
+            <div className="group/btn relative">
               <button
                 type="button"
                 onClick={onTest}
                 disabled={isTesting}
                 aria-label={`Test ${fullModel}`}
-                className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-primary"
+                className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--accent)]"
               >
                 <Icon name={isTesting ? "progress_activity" : "science"} size={14} className={isTesting ? "animate-spin" : ""} />
               </button>
-              <span className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-micro text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+              <span className="pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap text-micro text-[var(--text-muted)] opacity-0 transition-opacity group-hover/btn:opacity-100">
                 {isTesting ? "Testing..." : "Test"}
               </span>
             </div>
@@ -70,7 +63,7 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
         type="button"
         onClick={onDeleteAlias}
         aria-label={`Remove ${fullModel}`}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-500/10"
+        className="provider-icon-button provider-icon-button--danger size-11 shrink-0"
         title="Remove model"
       >
         <Icon name="delete" size={14} />
@@ -123,14 +116,14 @@ export default function PassthroughModelsSection({ providerAlias, modelAliases, 
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-text-muted">
+      <p className="text-sm text-[var(--text-muted)]">
         OpenRouter supports any model. Add models and create aliases for quick access.
       </p>
 
       {/* Add new model */}
-      <div className="flex items-end gap-2">
-        <div className="flex-1">
-          <label htmlFor="new-model-input" className="text-xs text-text-muted mb-1 block">Model ID (from OpenRouter)</label>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[220px] flex-1">
+          <label htmlFor="new-model-input" className="mb-1.5 block text-sm font-medium text-[var(--text)]">Model ID (from OpenRouter)</label>
           <input
             id="new-model-input"
             type="text"
@@ -138,7 +131,7 @@ export default function PassthroughModelsSection({ providerAlias, modelAliases, 
             onChange={(e) => setNewModel(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleAdd()}
             placeholder="anthropic/claude-3-opus"
-            className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+            className="provider-field"
           />
         </div>
         <Button size="sm" icon="add" onClick={handleAdd} disabled={!newModel.trim() || adding}>
@@ -148,7 +141,7 @@ export default function PassthroughModelsSection({ providerAlias, modelAliases, 
 
       {/* Models list */}
       {allModels.length > 0 && (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {allModels.map(({ id, fullModel, alias, source }) => (
             <PassthroughModelRow
               key={`${source}-${fullModel}`}

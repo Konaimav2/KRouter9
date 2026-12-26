@@ -154,8 +154,9 @@ describe("usage overview behavior", () => {
     }, fakeReact);
 
     const html = renderToStaticMarkup(UsageDashboard({ period: "today", mode: "tokens" }));
-    expect(html).toContain('class="text-[var(--color-success)]">← 12');
-    expect(html).toContain('class="text-[var(--color-danger)]">7 →');
+    expect(html).toContain('class="text-[var(--success)]">← 12');
+    expect(html).toContain('class="text-[var(--danger)]">7 →');
+    expect(html.indexOf("← 12")).toBeLessThan(html.indexOf("7 →"));
   });
 });
 
@@ -172,8 +173,11 @@ describe("usage logs and per-key surfaces", () => {
     expect(html).toContain("Request logs");
     expect(html).toContain("Token In");
     expect(html).toContain("Token Out");
-    expect(html).toContain('font-mono text-[var(--color-success)]">← 12');
-    expect(html).toContain('font-mono text-[var(--color-danger)]">7 →');
+    expect(html).toContain('text-end">Token In</th>');
+    expect(html).toContain('text-end">Token Out</th>');
+    expect(html).toContain('class="text-[var(--success)]">← 12</span>');
+    expect(html).toContain('class="text-[var(--danger)]">7 →</span>');
+    expect(html.indexOf("← 12")).toBeLessThan(html.indexOf("7 →"));
   });
 
   it("renders the dedicated per-key section and its directional token metrics", () => {
@@ -189,8 +193,13 @@ describe("usage logs and per-key surfaces", () => {
     expect(html).toContain("Build key");
     expect(html).toContain("Token In");
     expect(html).toContain("← 12");
+    expect(html).toContain('text-[var(--success)]">← 12</dd>');
     expect(html).toContain("Token Out");
     expect(html).toContain("7 →");
+    expect(html).toContain('text-[var(--danger)]">7 →</dd>');
+    expect(html.indexOf("← 12")).toBeLessThan(html.indexOf("7 →"));
+    expect(html).toContain("Estimated cost");
+    expect(html).toContain("$0.25");
     expect(html).toContain("Manage key");
   });
 });

@@ -4,28 +4,207 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { aggregatePerKey } from "./usageMeta.js";
 
 const fmt = (value) => new Intl.NumberFormat().format(Number(value) || 0);
-const fmtTime = (value) => value ? new Date(value).toLocaleString() : "-";
+const fmtTime = (value) => value ? new Date(value).toLocaleString() : "Not recorded";
 
-function Metric({ label, value, tone = "" }) { return <div className="min-w-0 border-r border-[color-mix(in_srgb,currentColor_18%,transparent)] p-[var(--space-3)] last:border-r-0"><dt className="text-xs text-[var(--color-text-muted)]">{label}</dt><dd className={`mt-1 font-mono text-lg tabular-nums ${tone}`}>{value}</dd></div>; }
+function Metric({ label, value, tone = "" }) {
+  return <div className="min-w-0 bg-[var(--surface)] p-[var(--space-3)]">
+    <dt className="text-xs text-[var(--text-muted)]">{label}</dt>
+    <dd className={`mt-1 break-all font-mono text-lg tabular-nums ${tone}`}>{value}</dd>
+  </div>;
+}
 
 export default function PerKeyUsageSection({ period, scopeQuery }) {
-  const [rows, setRows] = useState([]); const [selected, setSelected] = useState(""); const [query, setQuery] = useState(""); const [dimension, setDimension] = useState("provider"); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [requestsOpen, setRequestsOpen] = useState(false);
+  const [rows, setRows] = useState([]);
+  const [selected, setSelected] = useState("");
+  const [query, setQuery] = useState("");
+  const [dimension, setDimension] = useState("provider");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [requestsOpen, setRequestsOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const requestId = useRef(0);
   const queryParams = scopeQuery || new URLSearchParams({ period }).toString();
-  const fetchRows = useCallback(async (signal) => { const request = ++requestId.current; setLoading(true); setError(""); try { const response = await fetch(`/api/usage/stats?${queryParams}`, { signal }); if (!response.ok) throw new Error(`Per-key usage failed (${response.status})`); const next = aggregatePerKey((await response.json())?.byApiKey); if (signal.aborted || request !== requestId.current) return; setLoaded(true); setRows(next); setSelected((current) => next.some((row) => row.keyName === current) ? current : next[0]?.keyName || ""); } catch (fetchError) { if (!signal.aborted && request === requestId.current && fetchError?.name !== "AbortError") setError(fetchError?.message || "Failed to load per-key usage."); } finally { if (!signal.aborted && request === requestId.current) setLoading(false); } }, [queryParams]);
-  useEffect(() => { const controller = new AbortController();
+
+  const fetchRows = useCallback(async (signal) => {
+    const request = ++requestId.current;
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/usage/stats?${queryParams}`, { signal });
+      if (!response.ok) throw new Error(`Per-key usage failed (${response.status})`);
+      const next = aggregatePerKey((await response.json())?.byApiKey);
+      if (signal.aborted || request !== requestId.current) return;
+      setLoaded(true);
+      setRows(next);
+      setSelected((current) => next.some((row) => row.keyName === current) ? current : next[0]?.keyName || "");
+    } catch (fetchError) {
+      if (!signal.aborted && request === requestId.current && fetchError?.name !== "AbortError") {
+        setError(fetchError?.message || "Failed to load per-key usage.");
+      }
+    } finally {
+      if (!signal.aborted && request === requestId.current) setLoading(false);
+    }
+  }, [queryParams]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     // Data loading intentionally follows the selected period.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchRows(controller.signal); return () => controller.abort(); }, [fetchRows]);
-  const visibleRows = useMemo(() => rows.filter((row) => row.keyName.toLowerCase().includes(query.toLowerCase())), [query, rows]);
+    fetchRows(controller.signal);
+    return () => controller.abort();
+  }, [fetchRows]);
+
+  const visibleRows = useMemo(
+    () => rows.filter((row) => row.keyName.toLowerCase().includes(query.toLowerCase())),
+    [query, rows],
+  );
   const row = rows.find((item) => item.keyName === selected);
-  const groups = useMemo(() => { const map = new Map(); for (const point of row?.series || []) { const key = dimension === "provider" ? point.provider : point.model; const aggregate = map.get(key) || { key, requests: 0, totalTokens: 0 }; aggregate.requests += point.requests; aggregate.totalTokens += point.totalTokens; map.set(key, aggregate); } return [...map.values()].sort((a,b) => b.totalTokens-a.totalTokens); }, [dimension, row]);
-  if (loading && !loaded && !rows.length) return <section className="border border-border bg-surface"><header className="border-b border-border bg-surface-2 px-4 py-3"><h2 className="font-semibold">Keys</h2></header><div role="status" aria-busy="true"><span className="sr-only">Loading API-key usage</span><div aria-hidden="true" className="h-72 animate-pulse motion-reduce:animate-none bg-[var(--color-surface-hover)]" /></div></section>;
-  if (!rows.length && error) return <section role="alert" className="border border-border bg-surface p-4"><h2 className="font-semibold">Keys</h2><p className="text-sm text-[var(--color-danger)]">API-key usage could not be loaded.</p><button type="button" className="inline-flex min-h-[var(--touch-min)] items-center underline" onClick={() => fetchRows(new AbortController().signal)}>Retry</button></section>;
-  if (!rows.length) return <section className="border border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)] p-[var(--space-8)] text-center"><h2>{loading ? "Refreshing API-key usage…" : "No API keys"}</h2><p className="text-sm text-[var(--color-text-muted)]">Create a named key to measure usage by credential.</p><a href="/dashboard/api-keys" className="text-[var(--color-primary)]">Create API key</a></section>;
-  return <section className="grid min-w-0 overflow-hidden rounded-[var(--radius-field)] border border-[color-mix(in_srgb,currentColor_18%,transparent)] bg-[var(--color-surface)] lg:grid-cols-[320px_minmax(0,1fr)]">
-    <aside className="border-b border-[color-mix(in_srgb,currentColor_18%,transparent)] lg:border-b-0 lg:border-r"><div className="p-[var(--space-4)]"><h2 className="font-semibold">Keys</h2>{loading && <span role="status" className="text-xs text-[var(--color-text-muted)]">Refreshing…</span>}<label htmlFor="key-search" className="sr-only">Search API keys</label><input id="key-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search API keys" className="mt-3 h-[var(--touch-min)] w-full rounded-[var(--radius-control)] border border-[color-mix(in_srgb,currentColor_36%,transparent)] bg-[var(--color-surface)] px-3"/><label htmlFor="mobile-key" className="sr-only">Choose API key</label><select id="mobile-key" value={selected} onChange={(event) => setSelected(event.target.value)} className="mt-3 h-[var(--touch-min)] w-full rounded-[var(--radius-control)] border bg-[var(--color-surface)] px-3 lg:hidden">{visibleRows.map((item) => <option key={item.keyName}>{item.keyName}</option>)}</select></div><div className="hidden lg:block">{visibleRows.map((item) => <button key={item.keyName} type="button" onClick={() => setSelected(item.keyName)} aria-pressed={selected === item.keyName} className={`w-full border-t p-4 text-left hover:bg-[var(--color-surface-hover)] ${selected === item.keyName ? "border-l-2 border-l-[var(--color-primary)] bg-[var(--color-primary-wash)] text-[var(--color-primary)]" : ""}`}><strong>{item.keyName}</strong><span className="mt-1 block font-mono text-xs">{fmt(item.requests)} requests · ${(item.cost || 0).toFixed(2)}</span></button>)}</div></aside>
-    <div className="min-w-0 p-[var(--space-4)]">{error && <div className="mb-3 bg-[var(--color-danger-wash)] p-3 text-[var(--color-danger)]">API-key usage could not be loaded. Aggregate Usage remains available. <button type="button" className="inline-flex min-h-[var(--touch-min)] items-center px-2 font-semibold underline" onClick={() => fetchRows(new AbortController().signal)}>Retry</button></div>}{row && <><header className="flex flex-wrap items-center gap-3"><div><h2 className="text-lg font-semibold">{row.keyName}</h2><code className="font-mono text-xs text-[var(--color-text-muted)]">{row.apiKeyMasked || "Masked key unavailable"}</code></div><a href="/dashboard/api-keys" className="ml-auto inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border px-3">Manage key</a></header><dl className="mt-4 grid grid-cols-2 border lg:grid-cols-5"><Metric label="Requests" value={fmt(row.requests)}/><Metric label="Token In" value={`← ${fmt(row.promptTokens)}`} tone="text-[var(--color-success)]"/><Metric label="Cached" value={fmt(row.cachedTokens)}/><Metric label="Token Out" value={`${fmt(row.completionTokens)} →`} tone="text-[var(--color-danger)]"/><Metric label="Estimated cost" value={`$${(row.cost || 0).toFixed(2)}`}/></dl><section className="mt-6"><h3 className="font-semibold">Trend</h3><div role="img" aria-label={`Usage trend for ${row.keyName}`} className="mt-2 flex h-40 items-end gap-2 border p-3">{row.series.map((point,index) => <div key={`${point.provider}-${point.model}-${index}`} title={`${point.model}: ${point.totalTokens} tokens`} className="min-w-4 flex-1 bg-[var(--color-primary)]" style={{height:`${Math.max(6, Math.min(100, point.totalTokens / Math.max(1,...row.series.map((item)=>item.totalTokens))*100))}%`}} />)}</div></section><section className="mt-6"><div className="flex items-center justify-between"><h3 className="font-semibold">{dimension === "provider" ? "Provider" : "Model"} breakdown</h3><div role="radiogroup" aria-label="Breakdown mode">{["provider","model"].map((value)=><button key={value} role="radio" aria-checked={dimension===value} onClick={()=>setDimension(value)} className={`min-h-[var(--touch-min)] px-3 ${dimension===value?"bg-[var(--color-primary-wash)] text-[var(--color-primary)]":""}`}>{value[0].toUpperCase()+value.slice(1)}</button>)}</div></div><div className="mt-2 divide-y border">{groups.map((group)=><div key={group.key} className="flex justify-between gap-3 p-3"><code className="break-all">{group.key}</code><span className="font-mono">{fmt(group.totalTokens)} tokens</span></div>)}</div></section><section className="mt-6 border"><button type="button" className="flex min-h-[var(--touch-min)] w-full justify-between p-3" aria-expanded={requestsOpen} onClick={()=>setRequestsOpen(!requestsOpen)}><span>Request series</span><span>{requestsOpen?"Hide":"Show"}</span></button>{requestsOpen && <div className="divide-y">{row.series.map((point,index)=><div key={index} className="p-3 text-sm"><code>{point.model}</code><span className="ml-2 text-[var(--color-text-muted)]">{point.provider} · {fmt(point.requests)} requests · last {fmtTime(point.lastUsed)}</span></div>)}</div>}</section></>}</div>
+  const groups = useMemo(() => {
+    const map = new Map();
+    for (const point of row?.series || []) {
+      const key = dimension === "provider" ? point.provider : point.model;
+      const aggregate = map.get(key) || { key, requests: 0, totalTokens: 0 };
+      aggregate.requests += point.requests;
+      aggregate.totalTokens += point.totalTokens;
+      map.set(key, aggregate);
+    }
+    return [...map.values()].sort((a, b) => b.totalTokens - a.totalTokens);
+  }, [dimension, row]);
+
+  const retry = () => fetchRows(new AbortController().signal);
+
+  if (loading && !loaded && !rows.length) {
+    return <section className="usage-panel">
+      <header className="usage-panel__header"><h2 className="usage-panel__title">Keys</h2></header>
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Loading API-key usage</span>
+        <div aria-hidden="true" className="h-72 bg-[var(--surface-muted)]" />
+      </div>
+    </section>;
+  }
+
+  if (!rows.length && error) {
+    return <section role="alert" className="usage-panel p-4">
+      <h2 className="usage-panel__title">Keys</h2>
+      <p className="mt-2 text-sm text-[var(--danger)]">API-key usage could not be loaded.</p>
+      <button type="button" className="mt-2 inline-flex min-h-[var(--touch-min)] items-center px-2 text-sm font-semibold text-[var(--accent)] underline" onClick={retry}>Retry</button>
+    </section>;
+  }
+
+  if (!rows.length) {
+    return <section className="usage-panel">
+      <header className="usage-panel__header">
+        <h2 className="usage-panel__title">{loading ? "Refreshing API-key usage…" : "No API keys"}</h2>
+      </header>
+      <div className="usage-empty">
+        <p className="text-sm text-[var(--text-muted)]">Create a named key to measure usage by credential.</p>
+        <a href="/dashboard/api-keys" className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">Create API key</a>
+      </div>
+    </section>;
+  }
+
+  return <section className="usage-panel grid min-w-0 overflow-hidden lg:grid-cols-[320px_minmax(0,1fr)]">
+    <aside className="min-w-0 border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-e">
+      <div className="p-[var(--space-4)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="usage-panel__title">Keys</h2>
+          {loading && <span role="status" className="text-xs text-[var(--text-muted)]">Refreshing…</span>}
+        </div>
+        <label htmlFor="key-search" className="sr-only">Search API keys</label>
+        <input id="key-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search API keys" className="mt-3 h-[var(--touch-min)] w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm" />
+        <label htmlFor="mobile-key" className="sr-only">Choose API key</label>
+        <select id="mobile-key" value={selected} onChange={(event) => setSelected(event.target.value)} className="mt-3 h-[var(--touch-min)] w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm lg:hidden">
+          {visibleRows.map((item) => <option key={item.keyName}>{item.keyName}</option>)}
+        </select>
+      </div>
+      <div className="hidden max-h-[420px] overflow-y-auto lg:block">
+        {visibleRows.map((item) => <button key={item.keyName} type="button" onClick={() => setSelected(item.keyName)} aria-pressed={selected === item.keyName} className={`w-full border-t border-[var(--border-subtle)] p-4 text-start hover:bg-[var(--surface-hover)] ${selected === item.keyName ? "border-s-2 border-s-[var(--accent)] bg-[var(--accent-wash)] text-[var(--accent)]" : "text-[var(--text)]"}`}>
+          <strong>{item.keyName}</strong>
+          <span className="mt-1 block font-mono text-xs text-[var(--text-muted)]">{fmt(item.requests)} requests · ${(item.cost || 0).toFixed(2)}</span>
+        </button>)}
+      </div>
+    </aside>
+
+    <div className="min-w-0 p-[var(--space-4)]">
+      {error && <div role="alert" className="mb-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--danger-wash)] p-3 text-sm text-[var(--danger)]">API-key usage could not be loaded. Aggregate Usage remains available. <button type="button" className="inline-flex min-h-[var(--touch-min)] items-center px-2 font-semibold underline" onClick={retry}>Retry</button></div>}
+      {row && <>
+        <header className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="min-w-0">
+            <h2 className="break-words text-lg font-semibold text-[var(--text)]">{row.keyName}</h2>
+            <code className="break-all font-mono text-xs text-[var(--text-muted)]">{row.apiKeyMasked || "Masked key unavailable"}</code>
+          </div>
+          <a href="/dashboard/api-keys" className="ms-auto inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">Manage key</a>
+        </header>
+
+        <dl className="usage-metrics mt-4">
+          <Metric label="Requests" value={fmt(row.requests)} />
+          <Metric label="Token In" value={`← ${fmt(row.promptTokens)}`} tone="text-[var(--success)]" />
+          <Metric label="Cached" value={fmt(row.cachedTokens)} />
+          <Metric label="Token Out" value={`${fmt(row.completionTokens)} →`} tone="text-[var(--danger)]" />
+          <Metric label="Estimated cost" value={`$${(row.cost || 0).toFixed(2)}`} />
+        </dl>
+
+        <section className="mt-6">
+          <h3 className="text-sm font-semibold text-[var(--text)]">Trend</h3>
+          <div role="img" aria-label={`Usage trend for ${row.keyName}`} className="mt-2 flex h-40 items-end gap-2 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface)] p-3">
+            {row.series.map((point, index) => <div key={`${point.provider}-${point.model}-${index}`} title={`${point.model}: ${point.totalTokens} tokens`} className="min-w-0 flex-1 rounded-t-[var(--radius-compact)] bg-[var(--accent)]" style={{ height: `${Math.max(6, Math.min(100, point.totalTokens / Math.max(1, ...row.series.map((item) => item.totalTokens)) * 100))}%` }} />)}
+          </div>
+        </section>
+
+        <section className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[var(--text)]">{dimension === "provider" ? "Provider" : "Model"} breakdown</h3>
+            <div role="radiogroup" aria-label="Breakdown mode" className="inline-flex overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)]">
+              {["provider", "model"].map((value) => <button key={value} type="button" role="radio" aria-checked={dimension === value} onClick={() => setDimension(value)} className={`min-h-[var(--touch-min)] px-3 text-sm font-medium ${dimension === value ? "bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}>{value[0].toUpperCase() + value.slice(1)}</button>)}
+            </div>
+          </div>
+          <div className="usage-table-scroll mt-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)]" tabIndex={0} role="region" aria-label={`Per-key ${dimension} breakdown table`}>
+            <table className="usage-data-table w-full min-w-[320px]">
+              <thead>
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-start">{dimension === "provider" ? "Provider" : "Model"}</th>
+                  <th scope="col" className="px-3 py-2 text-end">Requests</th>
+                  <th scope="col" className="px-3 py-2 text-end">Total tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.length ? groups.map((group) => <tr key={group.key} className="border-t border-[var(--border-subtle)]">
+                  <td className="px-3 py-2 font-mono text-[var(--text)]" title={group.key}>{group.key}</td>
+                  <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">{fmt(group.requests)}</td>
+                  <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text)]">{fmt(group.totalTokens)}</td>
+                </tr>) : <tr><td colSpan={3} className="px-3 py-6 text-center text-[var(--text-muted)]">N/A</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="mt-6 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)]">
+          <button type="button" className="flex min-h-[var(--touch-min)] w-full items-center justify-between gap-3 bg-[var(--surface-muted)] px-3 text-start text-sm font-semibold text-[var(--text)]" aria-expanded={requestsOpen} onClick={() => setRequestsOpen(!requestsOpen)}>
+            <span>Request series</span>
+            <span className="text-[var(--text-muted)]">{requestsOpen ? "Hide" : "Show"}</span>
+          </button>
+          {requestsOpen && <div className="usage-table-scroll" tabIndex={0} role="region" aria-label="Request series table">
+            <table className="usage-data-table w-full min-w-[420px]">
+              <thead>
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-start">Model</th>
+                  <th scope="col" className="px-3 py-2 text-start">Provider</th>
+                  <th scope="col" className="px-3 py-2 text-end">Requests</th>
+                  <th scope="col" className="px-3 py-2 text-end">Last used</th>
+                </tr>
+              </thead>
+              <tbody>
+                {row.series.map((point, index) => <tr key={`${point.model}-${index}`} className="border-t border-[var(--border-subtle)]">
+                  <td className="px-3 py-2 font-mono text-[var(--text)]" title={point.model}>{point.model}</td>
+                  <td className="px-3 py-2 text-[var(--text-muted)]">{point.provider || "N/A"}</td>
+                  <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">{fmt(point.requests)}</td>
+                  <td className="px-3 py-2 text-end text-[var(--text-muted)]">{fmtTime(point.lastUsed)}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
+        </section>
+      </>}
+    </div>
   </section>;
 }

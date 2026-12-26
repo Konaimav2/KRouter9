@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import Icon from "@/shared/components/Icon";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -12,6 +13,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
  * 3. Manual paste of the callback URL
  */
 export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose }) {
+  const fieldId = useId();
   const [phase, setPhase] = useState("booting"); // booting | ide-found | browser | importing | success | error
   const [ideSession, setIdeSession] = useState(null);
   const [authData, setAuthData] = useState(null);
@@ -295,11 +297,15 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
     <Modal isOpen={isOpen} title={title} onClose={handleClose} size="lg">
       <div className="flex flex-col gap-4">
         {(phase === "booting" || phase === "importing") && (
-          <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-surface-2">
-            <span className="material-symbols-outlined text-base text-primary animate-spin">
-              progress_activity
-            </span>
-            <span className="text-sm">
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2"
+          >
+            <Icon
+              name="progress_activity"
+              className="shrink-0 text-[var(--accent)] motion-safe:animate-spin motion-reduce:animate-none"
+            />
+            <span className="min-w-0 text-sm text-[var(--text)]">
               {phase === "importing"
                 ? "Importing session from Zed IDE…"
                 : "Detecting Zed IDE session…"}
@@ -309,15 +315,11 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
 
         {phase === "ide-found" && ideSession && (
           <div className="space-y-3">
-            <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
-              <div className="flex gap-2">
-                <span className="material-symbols-outlined text-green-600 dark:text-green-400">
-                  check_circle
-                </span>
-                <p className="text-sm text-green-800 dark:text-green-200">
-                  Zed IDE session detected (user {ideSession.userId}). Import failed. Retry or use browser sign-in below.
-                </p>
-              </div>
+            <div className="wr-auth-callout wr-auth-callout--warning flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] p-3">
+              <Icon name="warning" className="mt-0.5 shrink-0 text-[var(--warning)]" />
+              <p className="min-w-0 flex-1 text-sm text-[var(--text)]">
+                Zed IDE session detected (user {ideSession.userId}). Import failed. Retry or use browser sign-in below.
+              </p>
             </div>
             <Button onClick={() => importIdeSession(ideSession)} fullWidth disabled={busy}>
               {busy ? "Importing…" : "Import from Zed IDE"}
@@ -326,42 +328,58 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
         )}
 
         {phase === "success" && (
-          <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800 text-sm text-green-800 dark:text-green-200">
-            Connected successfully.
+          <div
+            role="status"
+            className="wr-auth-callout wr-auth-callout--success flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--success)] bg-[var(--success-wash)] p-3"
+          >
+            <Icon name="check_circle" className="mt-0.5 shrink-0 text-[var(--success)]" />
+            <p className="min-w-0 flex-1 text-sm text-[var(--text)]">Connected successfully.</p>
           </div>
         )}
 
         {showBrowserUi && (
           <>
-            <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-surface-2">
-              <span className="material-symbols-outlined text-base text-primary animate-spin">
-                progress_activity
-              </span>
-              <span className="text-sm">Waiting for popup authorization…</span>
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2"
+            >
+              <Icon
+                name="progress_activity"
+                className="shrink-0 text-[var(--accent)] motion-safe:animate-spin motion-reduce:animate-none"
+              />
+              <span className="min-w-0 text-sm text-[var(--text)]">Waiting for popup authorization…</span>
             </div>
 
-            <div className="flex items-center gap-3 my-1">
-              <div className="flex-1 h-px bg-border" />
-              <span className="text-xs text-text-muted uppercase tracking-wider">
+            <div className="my-1 flex items-center gap-3">
+              <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
+              <span className="text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
                 Or paste callback URL manually
               </span>
-              <div className="flex-1 h-px bg-border" />
+              <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
             </div>
 
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium mb-2">Step 1: Open this URL in your browser</p>
-                <div className="flex gap-2">
+                <label
+                  htmlFor={`${fieldId}-auth-url`}
+                  className="mb-2 block text-sm font-medium text-[var(--text)]"
+                >
+                  Step 1: Open this URL in your browser
+                </label>
+                <div className="flex items-center gap-2">
                   <Input
+                    id={`${fieldId}-auth-url`}
                     value={authData?.authUrl || ""}
                     readOnly
-                    className="flex-1 font-mono text-xs"
+                    className="min-w-0 flex-1"
+                    inputClassName="font-mono"
                   />
                   <Button
                     variant="secondary"
                     icon={copied === "auth_url" ? "check" : "content_copy"}
                     onClick={() => copy(authData?.authUrl, "auth_url")}
                     disabled={!authData?.authUrl}
+                    className="shrink-0"
                   >
                     Copy
                   </Button>
@@ -369,22 +387,32 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
               </div>
 
               <div>
-                <p className="text-sm font-medium mb-2">Step 2: Paste the callback URL here</p>
-                <p className="text-xs text-text-muted mb-2">
+                <label
+                  htmlFor={`${fieldId}-callback-url`}
+                  className="mb-2 block text-sm font-medium text-[var(--text)]"
+                >
+                  Step 2: Paste the callback URL here
+                </label>
+                <p className="mb-2 text-xs text-[var(--text-muted)]">
                   After authorization, copy the full URL from your browser (or the local callback page).
                 </p>
                 <Input
+                  id={`${fieldId}-callback-url`}
                   value={callbackUrl}
                   onChange={(e) => setCallbackUrl(e.target.value)}
                   placeholder="http://127.0.0.1:.../?user_id=...&access_token=..."
-                  className="font-mono text-xs"
+                  inputClassName="font-mono"
                 />
               </div>
             </div>
 
             {error && (
-              <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
-                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+              <div
+                role="alert"
+                className="wr-auth-callout wr-auth-callout--danger flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] p-3"
+              >
+                <Icon name="error" className="mt-0.5 shrink-0 text-[var(--danger)]" />
+                <p className="min-w-0 flex-1 text-sm break-words text-[var(--danger)]">{error}</p>
               </div>
             )}
 

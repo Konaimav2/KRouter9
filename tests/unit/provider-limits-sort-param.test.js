@@ -100,7 +100,7 @@ describe("ProviderLimits server sort", () => {
 describe("ProviderLimits reset axis", () => {
   it("renders only the two reset labels without stray marker elements", () => {
     const axis = source.match(
-      /<div className="[^"]*border-b border-border[^"]*">([\s\S]*?)<\/div>/,
+      /<div className="[^"]*border-b border-\[var\(--border-subtle\)\][^"]*">([\s\S]*?)<\/div>/,
     )?.[1];
 
     expect(axis).toBeDefined();

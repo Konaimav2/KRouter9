@@ -2,6 +2,15 @@
 
 import { cn } from "@/shared/utils/cn";
 
+const TONE_PALETTE = [
+  "bg-[var(--accent-pill-bg)] text-[var(--accent)]",
+  "bg-[var(--success-pill-bg)] text-[var(--success)]",
+  "bg-[var(--warning-pill-bg)] text-[var(--warning)]",
+  "bg-[var(--danger-pill-bg)] text-[var(--danger)]",
+  "bg-[var(--info-pill-bg)] text-[var(--info)]",
+  "bg-[var(--surface-muted)] text-[var(--text)]",
+];
+
 export default function Avatar({
   src,
   alt = "Avatar",
@@ -29,28 +38,9 @@ export default function Avatar({
 
   // Generate color from name
   const getColorFromName = (name) => {
-    if (!name) return "bg-primary text-[var(--color-on-primary)]";
-    const colors = [
-      "bg-red-500",
-      "bg-orange-500",
-      "bg-amber-500",
-      "bg-yellow-500",
-      "bg-lime-500",
-      "bg-green-500",
-      "bg-emerald-500",
-      "bg-teal-500",
-      "bg-cyan-500",
-      "bg-sky-500",
-      "bg-blue-500",
-      "bg-indigo-500",
-      "bg-violet-500",
-      "bg-purple-500",
-      "bg-fuchsia-500",
-      "bg-pink-500",
-      "bg-rose-500",
-    ];
-    const index = name.charCodeAt(0) % colors.length;
-    return `${colors[index]} text-white`;
+    if (!name) return "bg-[var(--accent)] text-[var(--on-accent)]";
+    const index = name.charCodeAt(0) % TONE_PALETTE.length;
+    return TONE_PALETTE[index];
   };
 
   if (src) {
@@ -58,7 +48,7 @@ export default function Avatar({
       <div
         className={cn(
           "rounded-full bg-cover bg-center bg-no-repeat",
-          "ring-2 ring-white dark:ring-surface shadow-sm",
+          "border-2 border-[var(--surface)]",
           sizes[size],
           className
         )}
@@ -72,8 +62,8 @@ export default function Avatar({
   return (
     <div
       className={cn(
-        "rounded-full flex items-center justify-center font-semibold",
-        "ring-2 ring-white dark:ring-surface shadow-sm",
+        "flex items-center justify-center rounded-full font-semibold",
+        "border-2 border-[var(--surface)]",
         sizes[size],
         getColorFromName(name),
         className
@@ -85,4 +75,3 @@ export default function Avatar({
     </div>
   );
 }
-

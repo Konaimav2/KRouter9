@@ -85,7 +85,7 @@ describe("playground model picker catalog sources", () => {
     BasicChatPageClient();
     expect(effects.length).toBeGreaterThanOrEqual(3);
     effects[2]();
-    for (let turn = 0; turn < 24 && calls.length < 6; turn += 1) {
+    for (let turn = 0; turn < 24 && calls.length < 5; turn += 1) {
       await Promise.resolve();
     }
 
@@ -94,7 +94,6 @@ describe("playground model picker catalog sources", () => {
       "/api/models/custom",
       "/api/models/alias",
       "/api/models/disabled",
-      "/api/combos",
       "/api/combos",
     ]);
     expect(calls.some((url) => /^\/api\/providers\/[^/]+\/models$/.test(url))).toBe(false);

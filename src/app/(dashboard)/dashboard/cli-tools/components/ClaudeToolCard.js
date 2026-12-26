@@ -301,25 +301,25 @@ export default function ClaudeToolCard({
       <div className="flex items-start justify-between gap-3 hover:cursor-pointer sm:items-center" onClick={onToggle}>
         <div className="flex min-w-0 items-center gap-3">
           <div className="size-8 flex items-center justify-center shrink-0">
-            <Image src="/providers/claude.png" alt={tool.name} width={32} height={32} className="size-8 object-contain rounded-lg" sizes="32px" onError={(e) => { e.target.style.display = "none"; }} loading="lazy" decoding="async" />
+            <Image src="/providers/claude.png" alt={tool.name} width={32} height={32} className="size-8 object-contain rounded-[var(--radius-control)]" sizes="32px" onError={(e) => { e.target.style.display = "none"; }} loading="lazy" decoding="async" />
           </div>
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3 className="font-medium text-sm">{tool.name}</h3>
-              {configStatus === "configured" && <span className="px-1.5 py-0.5 text-micro font-medium bg-green-500/10 text-green-600 dark:text-green-400 rounded-full">Connected</span>}
-              {configStatus === "not_configured" && <span className="px-1.5 py-0.5 text-micro font-medium bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 rounded-full">Not configured</span>}
-              {configStatus === "other" && <span className="px-1.5 py-0.5 text-micro font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-full">Other</span>}
+              {configStatus === "configured" && <span className="px-1.5 py-0.5 text-micro font-medium rounded-[var(--radius-pill)] border border-[var(--success)] bg-[var(--success-pill-bg)] text-[var(--success)]">Connected</span>}
+              {configStatus === "not_configured" && <span className="px-1.5 py-0.5 text-micro font-medium rounded-[var(--radius-pill)] border border-[var(--warning)] bg-[var(--warning-pill-bg)] text-[var(--warning)]">Not configured</span>}
+              {configStatus === "other" && <span className="px-1.5 py-0.5 text-micro font-medium rounded-[var(--radius-pill)] border border-[var(--info)] bg-[var(--info-pill-bg)] text-[var(--info)]">Other</span>}
             </div>
-            <p className="text-xs text-text-muted truncate">{tool.description}</p>
+            <p className="text-xs text-[var(--text-muted)] truncate">{tool.description}</p>
           </div>
         </div>
-        <Icon name="expand_more" className={`text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+        <Icon name="expand_more" className={`text-[var(--text-muted)] text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`} />
       </div>
 
       {isExpanded && (
-        <div className="mt-4 pt-4 border-t border-border flex flex-col gap-4">
+        <div className="mt-4 pt-4 border-t border-[var(--border)] flex flex-col gap-4">
           {checkingClaude && (
-            <div className="flex items-center gap-2 text-text-muted">
+            <div className="flex items-center gap-2 text-[var(--text-muted)]">
               <Icon name="progress_activity" className="animate-spin" />
               <span>Checking Claude CLI...</span>
             </div>
@@ -327,16 +327,16 @@ export default function ClaudeToolCard({
 
           {!checkingClaude && claudeStatus && !claudeStatus.installed && (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-3 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+              <div className="flex flex-col gap-3 p-4 bg-[var(--warning-wash)] border border-[var(--warning)] rounded-[var(--radius-control)]">
                 <div className="flex items-start gap-3">
-                  <Icon name="warning" className="text-yellow-500" />
+                  <Icon name="warning" className="text-[var(--warning)]" />
                   <div className="flex-1">
-                    <p className="font-medium text-yellow-600 dark:text-yellow-400">Claude CLI not detected locally</p>
-                    <p className="text-sm text-text-muted">Manual configuration is still available if krouter9 is deployed on a remote server.</p>
+                    <p className="font-medium text-[var(--warning)] dark:text-[var(--warning)]">Claude CLI not detected locally</p>
+                    <p className="text-sm text-[var(--text-muted)]">Manual configuration is still available if krouter9 is deployed on a remote server.</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 pl-9">
-                  <Button variant="secondary" size="sm" onClick={() => setShowManualConfigModal(true)} className="!bg-yellow-500/20 !border-yellow-500/40 !text-yellow-700 dark:!text-yellow-300 hover:!bg-yellow-500/30">
+                  <Button variant="secondary" size="sm" onClick={() => setShowManualConfigModal(true)} className="border-[var(--warning)] bg-[var(--warning-pill-bg)] text-[var(--warning)] hover:bg-[var(--warning-wash)]">
                     <Icon name="content_copy" className="text-[18px] mr-1" />
                     Manual Config
                   </Button>
@@ -347,14 +347,14 @@ export default function ClaudeToolCard({
                 </div>
               </div>
               {showInstallGuide && (
-                <div className="p-4 bg-surface border border-border rounded-lg">
+                <div className="p-4 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-control)]">
                   <h4 className="font-medium mb-3">Installation Guide</h4>
                   <div className="space-y-3 text-sm">
                     <div>
-                      <p className="text-text-muted mb-1">macOS / Linux / Windows:</p>
-                      <code className="block px-3 py-2 bg-black/5 dark:bg-white/5 rounded font-mono text-xs">npm install -g @anthropic-ai/claude-code</code>
+                      <p className="text-[var(--text-muted)] mb-1">macOS / Linux / Windows:</p>
+                      <code className="block px-3 py-2 bg-[var(--surface-muted)] dark:bg-[var(--surface-muted)] rounded-[var(--radius-control)] font-mono text-xs">npm install -g @anthropic-ai/claude-code</code>
                     </div>
-                    <p className="text-text-muted">After installation, run <code className="px-1 bg-black/5 dark:bg-white/5 rounded">claude</code> to verify.</p>
+                    <p className="text-[var(--text-muted)]">After installation, run <code className="px-1 bg-[var(--surface-muted)] dark:bg-[var(--surface-muted)] rounded-[var(--radius-control)]">claude</code> to verify.</p>
                   </div>
                 </div>
               )}
@@ -366,8 +366,8 @@ export default function ClaudeToolCard({
               <div className="flex flex-col gap-2">
                 {/* Endpoint (selector) */}
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">Select Endpoint</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">Select Endpoint</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                   <BaseUrlSelect
                     value={customBaseUrl || getDisplayUrl()}
                     onChange={setCustomBaseUrl}
@@ -383,9 +383,9 @@ export default function ClaudeToolCard({
                 {/* Current configured */}
                 {claudeStatus?.settings?.env?.ANTHROPIC_BASE_URL && (
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">Current</span>
-                    <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
-                    <span className="min-w-0 truncate rounded bg-surface/40 px-2 py-2 text-xs text-text-muted sm:py-1.5">
+                    <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">Current</span>
+                    <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
+                    <span className="min-w-0 truncate rounded-[var(--radius-control)] bg-[var(--surface-muted)] px-2 py-2 text-xs text-[var(--text-muted)] sm:py-1.5">
                       {claudeStatus.settings.env.ANTHROPIC_BASE_URL}
                     </span>
                   </div>
@@ -393,16 +393,16 @@ export default function ClaudeToolCard({
 
                 {/* API Key */}
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">API Key</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">API Key</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                   <ApiKeySelect {...apiKey.selectProps} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
                 </div>
 
                 {/* Model Mappings */}
                 {tool.defaultModels.map((model) => (
                   <div key={model.alias} className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">{model.name}</span>
-                    <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                    <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">{model.name}</span>
+                    <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="relative flex-1 min-w-0">
                         <input
@@ -410,12 +410,12 @@ export default function ClaudeToolCard({
                           value={modelMappings[model.alias] || ""}
                           onChange={(e) => onModelMappingChange(model.alias, e.target.value)}
                           placeholder="provider/model-id"
-                          className="w-full min-w-0 pl-2 pr-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+                          className="w-full min-w-0 pl-2 pr-7 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs focus:border-[var(--accent)] sm:py-1.5"
                         />
                         {modelMappings[model.alias] && (
                           <button
                             onClick={() => onModelMappingChange(model.alias, "")}
-                            className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
                             title="Clear"
                           >
                             <Icon name="close" className="text-[14px]" />
@@ -425,10 +425,10 @@ export default function ClaudeToolCard({
                       <button
                         onClick={() => openModelSelector(model.alias)}
                         disabled={!hasActiveProviders}
-                        className={`rounded border px-2.5 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap shrink-0 ${
+                        className={`rounded-[var(--radius-control)] border px-2.5 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap shrink-0 ${
                           hasActiveProviders
-                            ? "bg-surface border-border text-text-main hover:border-primary cursor-pointer"
-                            : "opacity-50 cursor-not-allowed border-border"
+                            ? "bg-[var(--surface)] border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
+                            : "opacity-50 cursor-not-allowed border-[var(--border)]"
                         }`}
                       >
                         Select
@@ -439,9 +439,9 @@ export default function ClaudeToolCard({
 
                 {/* Auto-compact window */}
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">Auto-compact</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
-                  <select aria-label="Auto-compact window" value={autoCompactWindow} onChange={(e) => setAutoCompactWindow(e.target.value)} className="w-full min-w-0 px-2 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5">
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">Auto-compact</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
+                  <select aria-label="Auto-compact window" value={autoCompactWindow} onChange={(e) => setAutoCompactWindow(e.target.value)} className="w-full min-w-0 px-2 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs focus:border-[var(--accent)] sm:py-1.5">
                     {CONTEXT_OPTIONS.map((opt) => (
                       <option key={opt.label} value={opt.value}>{opt.label}</option>
                     ))}
@@ -450,46 +450,46 @@ export default function ClaudeToolCard({
 
                 {/* 1M context */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 sm:grid sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">1M context</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
-                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                    <input type="checkbox" checked={oneMContext} onChange={(e) => handleOneMContextToggle(e.target.checked)} className="w-3.5 h-3.5 accent-primary cursor-pointer shrink-0" />
-                    <span className="text-xs text-text-muted">Append [1m] to the model name</span>
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">1M context</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
+                  <label className="flex min-h-11 items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" checked={oneMContext} onChange={(e) => handleOneMContextToggle(e.target.checked)} className="size-4 accent-[var(--accent)] cursor-pointer shrink-0" />
+                    <span className="text-xs text-[var(--text-muted)]">Append [1m] to the model name</span>
                     <Tooltip text="Claude Code otherwise assumes a 200K window, which clamps the auto-compact window above. Applied to every mapped model. Only enable it for models that really accept 1M.">
-                      <span className="material-symbols-outlined text-text-muted text-[14px] cursor-help">info</span>
+                      <span className="material-symbols-outlined text-[var(--text-muted)] text-[14px] cursor-help">info</span>
                     </Tooltip>
                   </label>
                 </div>
 
                 {/* CC Filter Naming */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 sm:grid sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">Filter naming</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
-                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                    <input type="checkbox" checked={ccFilterNaming} onChange={handleCcFilterNamingToggle} className="w-3.5 h-3.5 accent-primary cursor-pointer shrink-0" />
-                    <span className="text-xs text-text-muted">Filter naming requests</span>
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">Filter naming</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
+                  <label className="flex min-h-11 items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" checked={ccFilterNaming} onChange={handleCcFilterNamingToggle} className="size-4 accent-[var(--accent)] cursor-pointer shrink-0" />
+                    <span className="text-xs text-[var(--text-muted)]">Filter naming requests</span>
                     <Tooltip text="Intercepts Claude Code's topic-naming requests and returns a fake response locally, saving API tokens.">
-                      <Icon name="info" className="text-text-muted text-[14px] cursor-help" />
+                      <Icon name="info" className="text-[var(--text-muted)] text-[14px] cursor-help" />
                     </Tooltip>
                   </label>
                 </div>
 
                 {/* Exa MCP — ~/.claude.json mcpServers (not settings.json) */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 sm:grid sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">Web Search</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
-                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                    <input type="checkbox" checked={exaMcpEnabled} onChange={(e) => setExaMcpEnabled(e.target.checked)} className="w-3.5 h-3.5 accent-primary cursor-pointer shrink-0" />
-                    <span className="text-xs text-text-muted">Exa MCP</span>
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">Web Search</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
+                  <label className="flex min-h-11 items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" checked={exaMcpEnabled} onChange={(e) => setExaMcpEnabled(e.target.checked)} className="size-4 accent-[var(--accent)] cursor-pointer shrink-0" />
+                    <span className="text-xs text-[var(--text-muted)]">Exa MCP</span>
                     <Tooltip text="Injects Exa MCP into ~/.claude.json so non-Claude models gain web search. Restart Claude Code after Apply.">
-                      <Icon name="info" className="text-text-muted text-[14px] cursor-help" />
+                      <Icon name="info" className="text-[var(--text-muted)] text-[14px] cursor-help" />
                     </Tooltip>
                   </label>
                 </div>
               </div>
 
               {message && (
-                <div className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs ${message.type === "success" ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600"}`}>
+                <div className={`flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs ${message.type === "success" ? "bg-[var(--success-wash)] text-[var(--success)]" : "bg-[var(--danger-wash)] text-[var(--danger)]"}`}>
                   <Icon name={message.type === "success" ? "check_circle" : "error"} className="text-[14px]" />
                   <span>{message.text}</span>
                 </div>

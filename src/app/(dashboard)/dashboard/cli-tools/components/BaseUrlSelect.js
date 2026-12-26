@@ -164,7 +164,7 @@ export default function BaseUrlSelect({
           aria-label={ariaLabel}
           value={mode}
           onChange={handleSelect}
-          className="flex-1 min-w-0 px-2 py-2 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+          className="flex-1 min-w-0 px-2 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] text-xs border border-[var(--border-strong)] focus:border-[var(--accent)] sm:py-1.5"
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
@@ -172,7 +172,7 @@ export default function BaseUrlSelect({
           {canSave && <option value={SAVE_VALUE}>+ Save current as...</option>}
         </select>
         {isSaved && (
-          <button type="button" onClick={handleDeleteSaved} className="-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted transition-colors hover:text-red-500" title="Delete saved endpoint" aria-label="Delete saved endpoint">
+          <button type="button" onClick={handleDeleteSaved} className="-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:text-[var(--danger)]" title="Delete saved endpoint" aria-label="Delete saved endpoint">
             <Icon name="delete" className="text-[14px]" />
           </button>
         )}
@@ -184,7 +184,7 @@ export default function BaseUrlSelect({
           onChange={handleCustomInput}
           aria-label={`Custom ${ariaLabel}`}
           placeholder={withV1 ? "https://example.com/v1" : "https://example.com"}
-          className="w-full min-w-0 px-2 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+          className="w-full min-w-0 px-2 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs focus:border-[var(--accent)] sm:py-1.5"
         />
       )}
     </div>

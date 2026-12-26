@@ -79,14 +79,26 @@ describe("item m: every var(--name) used in src/ is defined", () => {
 
   it("usage error text uses the real danger token (>=4.5:1 in both themes)", () => {
     const page = read(`${D}/usage/page.js`);
-    expect(page).toMatch(/role="alert" className="[^"]*text-\[var\(--color-danger\)\]/);
+    expect(page).toMatch(/role="alert" className="[^"]*text-\[var\(--danger\)\]/);
   });
 
-  it("Console Log Live/Pause group has a defined radius", () => {
+  it("Console Log Follow switch and level filter chips use Warm Relay radii and 44px targets", () => {
     const src = read(`${D}/console-log/ConsoleLogClient.js`);
     expect(src).not.toContain("--radius-status");
-    expect(src).toMatch(/role="radiogroup" aria-label="Log stream mode"/);
-    expect(src).toMatch(/rounded-\[var\(--radius-control\)\][^"]*" role="radiogroup"/);
+    const switchAt = src.indexOf('role="switch"');
+    expect(switchAt).toBeGreaterThan(0);
+    const followSwitch = src.slice(switchAt, src.indexOf("Log level filters"));
+    expect(followSwitch).toMatch(/aria-label="Follow new lines"/);
+    expect(followSwitch).toMatch(/aria-checked=\{live\}/);
+    expect(followSwitch).toMatch(/rounded-\[var\(--radius-control\)\]/);
+    expect(followSwitch).toMatch(/min-h-11/);
+    const groupAt = src.indexOf('role="group"');
+    expect(src.indexOf('aria-label="Log level filters"')).toBeGreaterThan(groupAt);
+    const filterGroup = src.slice(groupAt, src.indexOf("<label", groupAt));
+    expect(filterGroup).toMatch(/aria-pressed=\{active\}/);
+    expect(filterGroup).toMatch(/rounded-\[var\(--radius-pill\)\]/);
+    expect(filterGroup).toMatch(/min-h-11/);
+    expect(css).toMatch(/\.log-switch__track\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/);
   });
 });
 

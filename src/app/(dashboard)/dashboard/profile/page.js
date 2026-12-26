@@ -5,6 +5,7 @@ import { Button, Toggle, Input } from "@/shared/components";
 import Icon from "@/shared/components/Icon";
 import LoadFailedState from "@/shared/components/LoadFailedState";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
+import ChangelogModal from "@/shared/components/ChangelogModal";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
 import { useTheme } from "@/shared/hooks/useTheme";
 import { cn } from "@/shared/utils/cn";
@@ -26,7 +27,7 @@ function StatusMessage({ status }) {
   return (
     <div
       role="status"
-      className={`flex items-start gap-2 border-t border-[var(--color-border)] px-4 py-3 text-sm ${isError ? "text-[var(--color-danger)]" : "text-[var(--color-success)]"}`}
+      className={`settings-status ${isError ? "text-[var(--danger)]" : "text-[var(--success)]"}`}
     >
       <Icon
         name={isError ? "error" : "check_circle"}
@@ -38,10 +39,32 @@ function StatusMessage({ status }) {
   );
 }
 
+function SettingsSection({ id, icon, title, description, children }) {
+  return (
+    <section
+      id={id}
+      tabIndex={-1}
+      className="settings-panel min-w-0 overflow-hidden scroll-mt-24"
+    >
+      <header className="settings-panel__head">
+        <Icon name={icon} size={20} className="shrink-0 text-[var(--accent)]" />
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-[var(--text)]">{title}</h2>
+          {description ? (
+            <p className="text-xs text-[var(--text-muted)]">{description}</p>
+          ) : null}
+        </div>
+      </header>
+      <div className="settings-panel__body min-w-0">{children}</div>
+    </section>
+  );
+}
+
 export default function ProfilePage() {
   const { theme, setTheme, isDark } = useTheme();
   const [locale, setLocale] = useState(() => getLocaleFromCookie());
   const [langOpen, setLangOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [settings, setSettings] = useState({ fallbackStrategy: "fill-first" });
@@ -951,12 +974,38 @@ export default function ProfilePage() {
   })();
 
   const sections = [
-    ["system", "01", "System"],
-    ["access", "02", "Access"],
-    ["routing", "03", "Routing"],
-    ["network", "04", "Network"],
-    ["observability", "05", "Observability"],
-    ["session", "06", "Session"],
+    ["system", "System"],
+    ["access", "Access"],
+    ["routing", "Routing"],
+    ["network", "Network"],
+    ["observability", "Observability"],
+    ["session", "Session"],
+    ["changelog", "Change Log"],
+  ];
+
+  const navGroups = [
+    {
+      label: "General",
+      items: [
+        ["system", "System"],
+        ["changelog", "Change Log"],
+      ],
+    },
+    { label: "Access", items: [["access", "Access"]] },
+    {
+      label: "Routing",
+      items: [
+        ["routing", "Routing"],
+        ["network", "Network"],
+      ],
+    },
+    {
+      label: "Runtime",
+      items: [
+        ["observability", "Observability"],
+        ["session", "Session"],
+      ],
+    },
   ];
 
   const jumpToSection = (id, event) => {
@@ -971,8 +1020,25 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[72rem] px-1 sm:px-0">
-      <div className="mb-4 flex items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3"><h1 className="text-title font-semibold tracking-[-0.02em]">Settings</h1></div>
+    <div className="settings-page mx-auto w-full min-w-0 max-w-[87.5rem]">
+      <header className="settings-header">
+        <div className="min-w-0">
+          <h1 className="page-title text-title font-semibold">Settings</h1>
+          <p className="settings-lede">
+            Gateway access, routing, network, and session controls.
+          </p>
+        </div>
+        <div className="settings-header__actions">
+          <Button
+            variant="secondary"
+            icon="menu_book"
+            onClick={() => setChangelogOpen(true)}
+          >
+            Change log
+          </Button>
+        </div>
+      </header>
+
       {loadError && (
         <LoadFailedState
           className="mb-4"
@@ -982,10 +1048,11 @@ export default function ProfilePage() {
           retrying={retrying}
         />
       )}
+
       <div className="mb-4 lg:hidden">
         <label
           htmlFor="settings-section"
-          className="mb-1 block text-xs font-medium text-[var(--color-text-muted)]"
+          className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]"
         >
           Settings section
         </label>
@@ -993,79 +1060,68 @@ export default function ProfilePage() {
           id="settings-section"
           defaultValue="system"
           onChange={(event) => jumpToSection(event.target.value)}
-          className="h-11 w-full rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm"
+          className="settings-select"
         >
-          {sections.map(([id, number, label]) => (
+          {sections.map(([id, label]) => (
             <option key={id} value={id}>
-              {number} {label}
+              {label}
             </option>
           ))}
         </select>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
-        <nav
-          aria-label="Settings sections"
-          className="sticky top-20 hidden min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] lg:block"
-        >
-          <div className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-            <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">INDEX</span>
-            <span className="font-semibold">Settings</span>
-          </div>
-          {sections.map(([id, number, label]) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              onClick={(event) => jumpToSection(id, event)}
-              className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex min-h-11 items-center gap-3 px-3 py-2 text-sm hover:text-[var(--color-primary)]"
-            >
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">{number}</span>
-              <span>{label}</span>
-            </a>
+      <div className="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="settings-nav">
+          <p className="settings-nav__title">Settings</p>
+          {navGroups.map((group) => (
+            <div key={group.label} className="settings-nav__group">
+              <p className="settings-nav__group-label">{group.label}</p>
+              {group.items.map(([id, label]) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  onClick={(event) => jumpToSection(id, event)}
+                  className="settings-nav__link"
+                >
+                  <span>{label}</span>
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
 
-        <div className="min-w-0 space-y-6">
-          <section
+        <div className="min-w-0 space-y-5">
+          <SettingsSection
             id="system"
-            tabIndex={-1}
-            className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24"
+            icon="settings"
+            title="System"
+            description="Theme, backup, and display language."
           >
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-              <h2 className="font-semibold">System</h2>
-            </header>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="settings-row grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="flex min-w-0 items-start gap-3">
-                <Icon name="terminal" className="mt-0.5 shrink-0" />
+                <Icon
+                  name="terminal"
+                  className="mt-0.5 shrink-0 text-[var(--text-muted)]"
+                />
                 <div>
                   <p className="font-medium">
                     {isRemoteHost ? "Remote mode" : "Local mode"}
                   </p>
-                  <p className="text-sm text-[var(--color-text-muted)]">
+                  <p className="text-sm text-[var(--text-muted)]">
                     {isRemoteHost
                       ? "Connected to a remote gateway"
                       : "Running on your machine"}
                   </p>
                 </div>
               </div>
-              <div
-                role="group"
-                aria-label="Theme"
-                className="grid grid-cols-3 border border-[var(--color-border)]"
-              >
+              <div role="group" aria-label="Theme" className="settings-segmented">
                 {["light", "dark", "system"].map((option) => (
                   <button
                     key={option}
                     type="button"
                     aria-pressed={theme === option}
                     onClick={() => setTheme(option)}
-                    className={cn(
-                      "flex min-h-11 items-center justify-center gap-2 border-r border-[var(--color-border)] px-3 text-sm last:border-r-0",
-                      theme === option
-                        ? "bg-[var(--color-primary)] text-[var(--color-primary-contrast)]"
-                        : "bg-[var(--color-surface)] text-[var(--color-text-muted)]",
-                    )}
+                    className="settings-segmented__item"
                   >
                     <Icon
                       name={
@@ -1082,10 +1138,11 @@ export default function ProfilePage() {
                 ))}
               </div>
             </div>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+
+            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <p className="font-medium">Database location</p>
-                <code className="data-text block overflow-wrap-anywhere text-xs text-[var(--color-text-muted)]">
+                <code className="settings-code text-xs text-[var(--text-muted)]">
                   ~/.krouter9/db/data.sqlite
                 </code>
               </div>
@@ -1101,7 +1158,7 @@ export default function ProfilePage() {
                   Download backup
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   icon="upload"
                   onClick={() => importFileRef.current?.click()}
                   disabled={dbLoading}
@@ -1118,40 +1175,48 @@ export default function ProfilePage() {
               </div>
             </div>
             <StatusMessage status={dbStatus} />
+
             <button
               type="button"
               onClick={() => setLangOpen(true)}
-              className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex min-h-14 w-full items-center justify-between gap-4 px-4 py-3 text-left"
+              className="settings-row settings-row--button flex min-h-14 w-full items-center justify-between gap-4"
               data-i18n-skip="true"
             >
-              <span className="flex items-center gap-3">
-                <Icon name="language" />
-                <span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Icon
+                  name="language"
+                  className="shrink-0 text-[var(--text-muted)]"
+                />
+                <span className="min-w-0">
                   <span className="block font-medium">Language</span>
-                  <span className="block text-xs text-[var(--color-text-muted)]">
+                  <span className="block text-xs text-[var(--text-muted)]">
                     Display language
                   </span>
                 </span>
               </span>
-              <span className="data-text text-sm">
-                {localeName} · {locale}
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="settings-code min-w-0 text-end text-sm">
+                  {localeName} · {locale}
+                </span>
+                <Icon
+                  name="chevron_right"
+                  size={16}
+                  className="shrink-0 text-[var(--text-muted)]"
+                />
               </span>
             </button>
-          </section>
+          </SettingsSection>
 
-          <section
+          <SettingsSection
             id="access"
-            tabIndex={-1}
-            className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24"
+            icon="lock"
+            title="Access"
+            description="Login requirement, password, and single sign-on."
           >
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">02</span>
-              <h2 className="font-semibold">Access</h2>
-            </header>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex items-start justify-between gap-4 px-4 py-4">
+            <div className="settings-row flex items-start justify-between gap-4">
               <div>
                 <p className="font-medium">Require login</p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Require a password before dashboard access.
                 </p>
               </div>
@@ -1163,19 +1228,18 @@ export default function ProfilePage() {
               />
             </div>
             {settings.requireLogin !== true && (
-              <p
-                className="border-b border-[var(--color-border)] bg-[var(--color-danger-wash)] px-4 py-3 text-sm text-[var(--color-danger)]"
-                role="alert"
-              >
-                <strong>Login is off.</strong> Every <code>/api</code> route on this
-                instance is reachable without a session. Use this only on a trusted LAN
-                and re-enable it before exposing the dashboard to the internet.
+              <p className="settings-alert px-4 py-3 text-sm" role="alert">
+                <strong>Login is off.</strong> Every{" "}
+                <code className="settings-inline-code">/api</code> route on this
+                instance is reachable without a session. Use this only on a
+                trusted LAN and re-enable it before exposing the dashboard to the
+                internet.
               </p>
             )}
             {settings.requireLogin === true && (
               <form
                 onSubmit={handlePasswordChange}
-                className="border-b border-[var(--color-border)] p-4"
+                className="settings-block space-y-4"
               >
                 <div className="grid gap-4 sm:grid-cols-2">
                   {settings.hasPassword && (
@@ -1217,7 +1281,7 @@ export default function ProfilePage() {
                   />
                 </div>
                 <StatusMessage status={passStatus} />
-                <div className="mt-4">
+                <div>
                   <Button type="submit" variant="primary" loading={passLoading}>
                     {settings.hasPassword ? "Update password" : "Set password"}
                   </Button>
@@ -1229,12 +1293,12 @@ export default function ProfilePage() {
               type="button"
               onClick={() => setOidcExpanded((value) => !value)}
               aria-expanded={oidcExpanded}
-              className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+              className="settings-row settings-row--button flex min-h-14 w-full items-center gap-3"
             >
-              <Icon name="lock" />
-              <span className="min-w-0 flex-1">
+              <Icon name="lock" className="shrink-0 text-[var(--text-muted)]" />
+              <span className="min-w-0 flex-1 text-start">
                 <span className="block font-medium">Single Sign-On</span>
-                <span className="block text-xs text-[var(--color-text-muted)]">
+                <span className="block text-xs text-[var(--text-muted)]">
                   {settings.authMode === "sso" ||
                   settings.authMode === "oidc" ||
                   settings.authMode === "saml"
@@ -1247,15 +1311,15 @@ export default function ProfilePage() {
               <Icon
                 name="chevron_down"
                 className={cn(
-                  "transition-transform",
+                  "shrink-0 transition-transform",
                   oidcExpanded && "rotate-180",
                 )}
               />
             </button>
 
             {oidcExpanded && (
-              <div className="space-y-5 border-b border-[var(--color-border)] p-4">
-                <p className="text-sm text-[var(--color-text-muted)]">
+              <div className="space-y-5 p-4">
+                <p className="text-sm text-[var(--text-muted)]">
                   Configure enterprise dashboard access without changing
                   password-login behavior until settings are saved.
                 </p>
@@ -1266,7 +1330,7 @@ export default function ProfilePage() {
                   <div
                     role="group"
                     aria-label="SSO protocol"
-                    className="grid grid-cols-2 border border-[var(--color-border)]"
+                    className="settings-segmented"
                   >
                     {[
                       ["saml", "SAML 2.0"],
@@ -1277,12 +1341,7 @@ export default function ProfilePage() {
                         type="button"
                         aria-pressed={ssoTypeTab === value}
                         onClick={() => setSsoTypeTab(value)}
-                        className={cn(
-                          "min-h-11 border-r border-[var(--color-border)] px-3 text-sm last:border-r-0",
-                          ssoTypeTab === value
-                            ? "bg-[var(--color-primary)] text-[var(--color-primary-contrast)]"
-                            : "bg-[var(--color-surface)]",
-                        )}
+                        className="settings-segmented__item"
                       >
                         {label}
                       </button>
@@ -1296,7 +1355,7 @@ export default function ProfilePage() {
                   <div
                     role="group"
                     aria-label="Authentication mode"
-                    className="grid border border-[var(--color-border)] sm:grid-cols-3"
+                    className="settings-choice-grid"
                   >
                     {[
                       {
@@ -1331,24 +1390,12 @@ export default function ProfilePage() {
                             updateOidcForm("authMode", option.value)
                           }
                           disabled={loading || oidcLoading || samlLoading}
-                          className={cn(
-                            "min-h-16 border-b border-[var(--color-border)] p-3 text-left last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0",
-                            active
-                              ? "bg-[var(--color-primary)] text-[var(--color-primary-contrast)]"
-                              : "bg-[var(--color-surface)]",
-                          )}
+                          className="settings-choice"
                         >
                           <span className="block text-sm font-medium">
                             {option.title}
                           </span>
-                          <span
-                            className={cn(
-                              "block text-xs",
-                              active
-                                ? "opacity-80"
-                                : "text-[var(--color-text-muted)]",
-                            )}
-                          >
+                          <span className="settings-choice__desc block text-xs">
                             {option.desc}
                           </span>
                         </button>
@@ -1358,20 +1405,23 @@ export default function ProfilePage() {
                 </div>
 
                 {ssoTypeTab === "saml" ? (
-                  <div className="space-y-5 border-t border-[var(--color-border)] pt-5">
-                    <div className="border-y border-[var(--color-border)]">
+                  <div className="space-y-5 border-t border-[var(--border-subtle)] pt-5">
+                    <div>
                       <button
                         type="button"
                         onClick={() => setShowSamlGuide((value) => !value)}
                         aria-expanded={showSamlGuide}
-                        className="flex min-h-12 w-full items-center gap-3 py-2 text-left"
+                        className="settings-disclosure flex min-h-12 w-full items-center gap-3 text-start"
                       >
-                        <Icon name="menu_book" />
-                        <span className="flex-1">
+                        <Icon
+                          name="menu_book"
+                          className="shrink-0 text-[var(--text-muted)]"
+                        />
+                        <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium">
                             IdP setup guide
                           </span>
-                          <span className="block text-xs text-[var(--color-text-muted)]">
+                          <span className="block text-xs text-[var(--text-muted)]">
                             AWS IAM Identity Center, Microsoft Entra ID, Okta,
                             Auth0, Keycloak and Authentik
                           </span>
@@ -1379,22 +1429,22 @@ export default function ProfilePage() {
                         <Icon
                           name="chevron_down"
                           className={cn(
-                            "transition-transform",
+                            "shrink-0 transition-transform",
                             showSamlGuide && "rotate-180",
                           )}
                         />
                       </button>
                       {showSamlGuide && (
-                        <div className="space-y-4 border-t border-[var(--color-border)] py-4 text-xs text-[var(--color-text-muted)]">
+                        <div className="mt-3 space-y-4 text-xs text-[var(--text-muted)]">
                           <div>
-                            <p className="font-medium text-[var(--color-text)]">
+                            <p className="font-medium text-[var(--text)]">
                               Required service-provider values
                             </p>
                             <dl className="mt-2 grid gap-2">
                               <div>
                                 <dt>ACS URL</dt>
                                 <dd>
-                                  <code className="data-text block overflow-wrap-anywhere text-[var(--color-text)]">
+                                  <code className="settings-code block text-[var(--text)]">
                                     {samlAcsUrl}
                                   </code>
                                 </dd>
@@ -1402,7 +1452,7 @@ export default function ProfilePage() {
                               <div>
                                 <dt>SP Entity ID / Audience</dt>
                                 <dd>
-                                  <code className="data-text block overflow-wrap-anywhere text-[var(--color-text)]">
+                                  <code className="settings-code block text-[var(--text)]">
                                     {samlForm.samlIssuer || "urn:krouter9:sp"}
                                   </code>
                                 </dd>
@@ -1449,12 +1499,12 @@ export default function ProfilePage() {
                           ].map((provider) => (
                             <section
                               key={provider.name}
-                              className="border-t border-[var(--color-border)] pt-3"
+                              className="border-t border-[var(--border-subtle)] pt-3"
                             >
-                              <h3 className="font-medium text-[var(--color-text)]">
+                              <h3 className="font-medium text-[var(--text)]">
                                 {provider.name}
                               </h3>
-                              <ol className="mt-1 list-decimal space-y-1 pl-4">
+                              <ol className="mt-1 list-decimal space-y-1 ps-4">
                                 {provider.steps.map((step) => (
                                   <li key={step}>{step}</li>
                                 ))}
@@ -1464,18 +1514,19 @@ export default function ProfilePage() {
                         </div>
                       )}
                     </div>
-                    <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+
+                    <div className="flex flex-col gap-3 border-y border-[var(--border-subtle)] py-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-sm font-medium">
                           IdP metadata XML import
                         </p>
-                        <p className="text-xs text-[var(--color-text-muted)]">
+                        <p className="text-xs text-[var(--text-muted)]">
                           Auto-fill the SSO URL and certificate from metadata.
                         </p>
                       </div>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
                         icon="upload_file"
                         onClick={() => idpMetadataFileRef.current?.click()}
@@ -1490,6 +1541,7 @@ export default function ProfilePage() {
                         onChange={handleIdpMetadataUpload}
                       />
                     </div>
+
                     <div className="grid gap-4">
                       <Input
                         label="Single Sign-On Service URL (samlEntryPoint)"
@@ -1519,7 +1571,7 @@ export default function ProfilePage() {
                           </label>
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             icon="upload_file"
                             onClick={() => certFileRef.current?.click()}
@@ -1542,10 +1594,10 @@ export default function ProfilePage() {
                           onChange={(e) =>
                             updateSamlForm("samlCert", e.target.value)
                           }
-                          className="w-full rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+                          className="settings-textarea w-full"
                           disabled={loading || samlLoading}
                         />
-                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                        <p className="mt-1 text-xs text-[var(--text-muted)]">
                           Paste raw Base64 certificate or a PEM block.
                         </p>
                       </div>
@@ -1579,15 +1631,16 @@ export default function ProfilePage() {
                         />
                       </div>
                     </div>
-                    <div className="grid gap-3 border-y border-[var(--color-border)] py-3 text-xs sm:grid-cols-2">
+
+                    <div className="grid gap-3 border-y border-[var(--border-subtle)] py-3 text-xs sm:grid-cols-2">
                       <div className="min-w-0">
                         <p className="font-medium">ACS callback URL</p>
-                        <code className="data-text block overflow-wrap-anywhere text-[var(--color-text-muted)]">
+                        <code className="settings-code block text-[var(--text-muted)]">
                           {samlAcsUrl}
                         </code>
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="secondary"
                           size="sm"
                           icon="content_copy"
                           className="mt-2"
@@ -1604,7 +1657,7 @@ export default function ProfilePage() {
                       </div>
                       <div className="min-w-0">
                         <p className="font-medium">SP XML metadata</p>
-                        <code className="data-text block overflow-wrap-anywhere text-[var(--color-text-muted)]">
+                        <code className="settings-code block text-[var(--text-muted)]">
                           {samlMetadataUrl}
                         </code>
                         <a
@@ -1612,13 +1665,14 @@ export default function ProfilePage() {
                           target="_blank"
                           rel="noopener noreferrer"
                           download="krouter9-sp-metadata.xml"
-                          className="mt-2 inline-flex min-h-11 items-center gap-2 text-[var(--color-primary)] underline"
+                          className="mt-2 inline-flex min-h-11 items-center gap-2 text-[var(--accent)] underline"
                         >
                           <Icon name="download" size={16} />
                           Download XML
                         </a>
                       </div>
                     </div>
+
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <Button
                         type="button"
@@ -1630,7 +1684,7 @@ export default function ProfilePage() {
                       </Button>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         loading={samlTestLoading}
                         onClick={testSamlConnection}
                       >
@@ -1641,7 +1695,7 @@ export default function ProfilePage() {
                     <StatusMessage status={samlStatus} />
                   </div>
                 ) : (
-                  <div className="space-y-5 border-t border-[var(--color-border)] pt-5">
+                  <div className="space-y-5 border-t border-[var(--border-subtle)] pt-5">
                     <div className="grid gap-4">
                       <Input
                         label="Issuer URL"
@@ -1689,9 +1743,9 @@ export default function ProfilePage() {
                         disabled={loading || oidcLoading}
                       />
                     </div>
-                    <div className="border-y border-[var(--color-border)] py-3">
+                    <div className="border-y border-[var(--border-subtle)] py-3">
                       <p className="text-sm font-medium">Redirect URI</p>
-                      <code className="data-text block overflow-wrap-anywhere text-xs text-[var(--color-text-muted)]">
+                      <code className="settings-code block text-xs text-[var(--text-muted)]">
                         {oidcRedirectUri}
                       </code>
                     </div>
@@ -1706,7 +1760,7 @@ export default function ProfilePage() {
                       </Button>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         loading={oidcTestLoading}
                         onClick={testOidcConnection}
                       >
@@ -1719,7 +1773,7 @@ export default function ProfilePage() {
                 )}
                 {(["oidc", "saml", "sso"].includes(settings.authMode) ||
                   settings.authMode === "both") && (
-                  <div className="flex items-start gap-2 border-t border-[var(--color-border)] pt-3 text-sm text-[var(--color-warning)]">
+                  <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm text-[var(--warning)]">
                     <Icon
                       name="warning"
                       size={17}
@@ -1734,28 +1788,25 @@ export default function ProfilePage() {
                 )}
               </div>
             )}
-          </section>
+          </SettingsSection>
 
-          <section
+          <SettingsSection
             id="routing"
-            tabIndex={-1}
-            className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24"
+            icon="route"
+            title="Routing"
+            description="Account and combo request distribution."
           >
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">03</span>
-              <h2 className="font-semibold">Routing</h2>
-            </header>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div>
                 <p className="font-medium">Account strategy</p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Choose priority order or distribute requests across accounts.
                 </p>
               </div>
               <div
                 role="group"
                 aria-label="Account routing strategy"
-                className="grid grid-cols-2 border border-[var(--color-border)]"
+                className="settings-segmented"
               >
                 {[
                   ["fill-first", "Fill first"],
@@ -1767,12 +1818,7 @@ export default function ProfilePage() {
                     aria-pressed={settings.fallbackStrategy === value}
                     onClick={() => updateFallbackStrategy(value)}
                     disabled={loading}
-                    className={cn(
-                      "min-h-11 border-r border-[var(--color-border)] px-3 text-sm last:border-r-0",
-                      settings.fallbackStrategy === value
-                        ? "bg-[var(--color-primary)] text-[var(--color-primary-contrast)]"
-                        : "bg-[var(--color-surface)]",
-                    )}
+                    className="settings-segmented__item"
                   >
                     {label}
                   </button>
@@ -1780,10 +1826,10 @@ export default function ProfilePage() {
               </div>
             </div>
             {settings.fallbackStrategy === "round-robin" && (
-              <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex items-center justify-between gap-4 px-4 py-3">
+              <div className="settings-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-medium">Account sticky limit</p>
-                  <p className="text-sm text-[var(--color-text-muted)]">
+                  <p className="text-sm text-[var(--text-muted)]">
                     Calls per account before switching.
                   </p>
                 </div>
@@ -1795,21 +1841,21 @@ export default function ProfilePage() {
                   value={settings.stickyRoundRobinLimit || 3}
                   onChange={(e) => updateStickyLimit(e.target.value)}
                   disabled={loading}
-                  className="w-20 text-center"
+                  className="w-24 shrink-0 text-center"
                 />
               </div>
             )}
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div>
                 <p className="font-medium">Combo strategy</p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Choose fallback order or rotate through combo models.
                 </p>
               </div>
               <div
                 role="group"
                 aria-label="Combo routing strategy"
-                className="grid grid-cols-2 border border-[var(--color-border)]"
+                className="settings-segmented"
               >
                 {[
                   ["fallback", "Fallback"],
@@ -1823,12 +1869,7 @@ export default function ProfilePage() {
                     }
                     onClick={() => updateComboStrategy(value)}
                     disabled={loading}
-                    className={cn(
-                      "min-h-11 border-r border-[var(--color-border)] px-3 text-sm last:border-r-0",
-                      (settings.comboStrategy || "fallback") === value
-                        ? "bg-[var(--color-primary)] text-[var(--color-primary-contrast)]"
-                        : "bg-[var(--color-surface)]",
-                    )}
+                    className="settings-segmented__item"
                   >
                     {label}
                   </button>
@@ -1836,10 +1877,10 @@ export default function ProfilePage() {
               </div>
             </div>
             {settings.comboStrategy === "round-robin" && (
-              <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex items-center justify-between gap-4 px-4 py-3">
+              <div className="settings-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-medium">Combo sticky limit</p>
-                  <p className="text-sm text-[var(--color-text-muted)]">
+                  <p className="text-sm text-[var(--text-muted)]">
                     Calls per combo model before switching.
                   </p>
                 </div>
@@ -1851,34 +1892,33 @@ export default function ProfilePage() {
                   value={settings.comboStickyRoundRobinLimit || 1}
                   onChange={(e) => updateComboStickyLimit(e.target.value)}
                   disabled={loading}
-                  className="w-20 text-center"
+                  className="w-24 shrink-0 text-center"
                 />
               </div>
             )}
-            <div className="px-4 py-3 text-sm text-[var(--color-text-muted)]">
-              <Icon name="route" size={16} className="mr-2 inline" />
-              {settings.fallbackStrategy === "round-robin"
-                ? `Accounts rotate after ${settings.stickyRoundRobinLimit || 3} calls.`
-                : "Accounts are used in priority order."}{" "}
-              {settings.comboStrategy === "round-robin"
-                ? `Combos rotate after ${settings.comboStickyRoundRobinLimit || 1} call${(settings.comboStickyRoundRobinLimit || 1) === 1 ? "" : "s"}.`
-                : "Combos begin with their first model."}
-            </div>
-          </section>
+            <p className="settings-footnote flex items-start gap-2 px-4 py-3 text-sm text-[var(--text-muted)]">
+              <Icon name="route" size={16} className="mt-0.5 shrink-0" />
+              <span>
+                {settings.fallbackStrategy === "round-robin"
+                  ? `Accounts rotate after ${settings.stickyRoundRobinLimit || 3} calls.`
+                  : "Accounts are used in priority order."}{" "}
+                {settings.comboStrategy === "round-robin"
+                  ? `Combos rotate after ${settings.comboStickyRoundRobinLimit || 1} call${(settings.comboStickyRoundRobinLimit || 1) === 1 ? "" : "s"}.`
+                  : "Combos begin with their first model."}
+              </span>
+            </p>
+          </SettingsSection>
 
-          <section
+          <SettingsSection
             id="network"
-            tabIndex={-1}
-            className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24"
+            icon="hub"
+            title="Network"
+            description="Outbound proxy for OAuth and provider requests."
           >
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">04</span>
-              <h2 className="font-semibold">Network</h2>
-            </header>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex items-start justify-between gap-4 px-4 py-4">
+            <div className="settings-row flex items-start justify-between gap-4">
               <div>
                 <p className="font-medium">Outbound proxy</p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Proxy OAuth and provider outbound requests.
                 </p>
               </div>
@@ -1894,11 +1934,11 @@ export default function ProfilePage() {
               />
             </div>
             {settings.outboundProxyEnabled === true && (
-              <form onSubmit={updateOutboundProxy} className="space-y-4 p-4">
+              <form onSubmit={updateOutboundProxy} className="settings-block space-y-4">
                 {settings.hasOutboundProxyAuth && (
-                  <div className="border-y border-[var(--color-border)] py-3">
+                  <div className="border-y border-[var(--border-subtle)] py-3">
                     <p className="text-sm font-medium">Configured proxy</p>
-                    <code className="data-text block overflow-wrap-anywhere text-xs text-[var(--color-text-muted)]">
+                    <code className="settings-code block text-xs text-[var(--text-muted)]">
                       {settings.outboundProxyUrlMasked || "hidden"}
                     </code>
                   </div>
@@ -1938,7 +1978,7 @@ export default function ProfilePage() {
                   disabled={loading || proxyLoading}
                   hint="Comma-separated hostnames or domains that bypass the proxy."
                 />
-                <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-4 sm:flex-row">
+                <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row">
                   <Button
                     type="button"
                     variant="secondary"
@@ -1959,21 +1999,18 @@ export default function ProfilePage() {
               </form>
             )}
             <StatusMessage status={proxyStatus} />
-          </section>
+          </SettingsSection>
 
-          <section
+          <SettingsSection
             id="observability"
-            tabIndex={-1}
-            className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24"
+            icon="bar_chart"
+            title="Observability"
+            description="Request capture and memory caps."
           >
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">05</span>
-              <h2 className="font-semibold">Observability</h2>
-            </header>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] flex items-start justify-between gap-4 px-4 py-4">
+            <div className="settings-row flex items-start justify-between gap-4">
               <div>
                 <p className="font-medium">Request observability</p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Record request details for inspection in the logs view.
                 </p>
               </div>
@@ -1984,7 +2021,7 @@ export default function ProfilePage() {
                 disabled={loading}
               />
             </div>
-            <div className="grid gap-4 p-4 sm:grid-cols-2">
+            <div className="settings-block grid gap-4 sm:grid-cols-2">
               <Input
                 label="Body cap (bytes)"
                 type="number"
@@ -2035,58 +2072,81 @@ export default function ProfilePage() {
                 hint="Maximum provider and model health entries retained."
               />
             </div>
-          </section>
+          </SettingsSection>
 
-          <section
+          <SettingsSection
             id="session"
-            tabIndex={-1}
-            className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24"
+            icon="power_settings_new"
+            title="Session"
+            description="Dashboard session and gateway process."
           >
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">06</span>
-              <h2 className="font-semibold">Session</h2>
-            </header>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div>
                 <p className="font-medium">Current session</p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Sign out without stopping the gateway.
                 </p>
               </div>
-              <Button variant="outline" icon="logout" onClick={handleLogout}>
+              <Button
+                variant="secondary"
+                icon="logout"
+                onClick={handleLogout}
+              >
                 Logout
               </Button>
             </div>
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div>
-                <p className="font-medium text-[var(--color-danger)]">
+                <p className="font-medium text-[var(--danger)]">
                   Shutdown gateway
                 </p>
-                <p className="text-sm text-[var(--color-text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Stop the local proxy server after confirmation.
                 </p>
               </div>
               <Button
-                variant="outline"
+                variant="danger"
                 icon="power_settings_new"
                 onClick={() => setShutdownOpen(true)}
-                className="border-[var(--color-danger)] text-[var(--color-danger)]"
               >
                 Shutdown
               </Button>
             </div>
-            <div className="grid gap-2 px-4 py-3 text-xs text-[var(--color-text-muted)] sm:grid-cols-2">
+            <div className="settings-row grid gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-2">
               <span>
                 {APP_CONFIG.name}{" "}
                 <span className="data-text">v{APP_CONFIG.version}</span>
               </span>
-              <span className="sm:text-right">
+              <span className="sm:text-end">
                 {isRemoteHost
                   ? "Remote mode"
                   : "Local mode · Data stored on this machine"}
               </span>
             </div>
-          </section>
+          </SettingsSection>
+
+          <SettingsSection
+            id="changelog"
+            icon="description"
+            title="Change Log"
+            description="Release history served by this deployment."
+          >
+            <div className="settings-row grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div>
+                <p className="font-medium">Release notes</p>
+                <p className="text-sm text-[var(--text-muted)]">
+                  Open the local changelog for shipped changes and fixes.
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                icon="menu_book"
+                onClick={() => setChangelogOpen(true)}
+              >
+                Open change log
+              </Button>
+            </div>
+          </SettingsSection>
         </div>
       </div>
 
@@ -2097,6 +2157,10 @@ export default function ProfilePage() {
           setLangOpen(false);
           setLocale(next);
         }}
+      />
+      <ChangelogModal
+        isOpen={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
       />
       <ConfirmModal
         isOpen={shutdownOpen}
@@ -2134,11 +2198,12 @@ export default function ProfilePage() {
           </>
         }
       >
-        <p className="mb-3 text-sm text-[var(--color-text-muted)]">
+        <p className="mb-3 text-sm text-[var(--text-muted)]">
           Enter your current password to{" "}
           {dbAuth.mode === "export" ? "export" : "import"} the database.
         </p>
         <Input
+          aria-label="Current password"
           type="password"
           value={dbAuth.password}
           onChange={(e) =>

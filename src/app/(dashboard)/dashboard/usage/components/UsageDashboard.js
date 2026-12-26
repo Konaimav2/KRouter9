@@ -89,35 +89,71 @@ function statusInfo(request) {
   return { text: !success && code && !status.includes(String(code)) ? `${status} · ${code}` : status, success };
 }
 
+function EmptyStateIcon() {
+  return <span className="usage-empty__icon" aria-hidden="true">
+    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 13.5 5.2 4.5h9.6L17 13.5v2H3z" />
+      <path d="M3 13.5h4l1 1.5h4l1-1.5h4" />
+    </svg>
+  </span>;
+}
+
 function RecentRequests({ requests = [] }) {
   return (
-    <div className="min-h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--ledger-border)] bg-[var(--ledger-bg)] xl:h-[480px]">
-      <div className="flex min-h-11 items-center gap-3 border-b border-border bg-surface-2 px-4 py-3"><h3 className="text-sm font-semibold">Recent requests</h3></div>
+    <div className="min-h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] xl:h-[480px]">
+      <div className="flex min-h-11 items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
+        <h3 className="usage-panel__title">Recent requests</h3>
+      </div>
       {!requests.length ? (
-        <div className="grid h-[260px] place-items-center px-6 text-center text-sm text-[var(--color-text-muted)]">No data yet. Send a request through <code>/v1</code>.</div>
+        <div className="usage-empty h-[260px]">
+          <p className="text-sm">No data yet. Send a request through <code className="rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1 py-0.5 font-mono text-xs text-[var(--text)]">/v1</code>.</p>
+        </div>
       ) : (
         <div className="max-h-[430px] w-full max-w-full overflow-auto custom-scrollbar" tabIndex={0} role="region" aria-label="Recent requests table">
-          <table className="w-full min-w-[400px] table-fixed border-collapse text-xs">
+          <table className="usage-data-table usage-table w-full min-w-[520px] table-fixed border-collapse">
             <colgroup>
+              <col className="w-[21%]" />
+              <col className="w-[21%]" />
+              <col className="w-[8%]" />
+              <col className="w-[9%]" />
+              <col className="w-[26%]" />
               <col className="w-[15%]" />
-              <col className="w-[18%]" />
-              <col className="w-[10%]" />
-              <col className="w-[12%]" />
-              <col className="w-[28%]" />
-              <col className="w-[17%]" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-[var(--table-header-bg)] text-[var(--color-text-muted)]"><tr><th className="sticky left-0 z-20 bg-[var(--table-header-bg)] px-3 py-2 text-left">Status</th><th className="px-2 py-2 text-left">Model / provider</th><th className="px-2 py-2 text-left">Key</th><th className="px-2 py-2 text-left">Error</th><th className="px-2 py-2 text-right">In / out</th><th className="px-2 py-2 text-right">Time</th></tr></thead>
-            <tbody>{requests.map((request, index) => {
-              const status = statusInfo(request);
-              return <tr key={`${request.timestamp}-${index}`} className="group border-t border-[var(--ledger-rule)] hover:bg-[var(--table-row-hover)]">
-                <td className={`sticky left-0 z-[1] bg-[var(--ledger-bg)] px-3 py-2 font-medium group-hover:bg-[var(--table-row-hover)] ${status.success ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}`}><span className="inline-flex max-w-full items-center gap-1.5 truncate">{status.success ? <CircleCheck aria-hidden="true" size={14} className="shrink-0" /> : <CircleX aria-hidden="true" size={14} className="shrink-0" />} {status.text}</span></td>
-                <td className="truncate px-2 py-2"><span className="font-mono tabular-nums block truncate text-[var(--color-text)]">{request.model}</span><span className="block truncate text-[var(--color-text-muted)]">{request.provider || "Unknown provider"}</span></td>
-                <td className="truncate px-2 py-2 font-mono text-[var(--color-text-muted)]">{request.keyName || request.apiKeyMasked || "-"}</td>
-                <td className="truncate px-2 py-2 text-[var(--color-danger)]">{request.errorExcerpt || request.error || "-"}</td>
-                <td className="truncate px-2 py-2 text-right font-mono tabular-nums"><span className="text-[var(--color-success)]">← {fmt(request.promptTokens)}</span> / <span className="text-[var(--color-danger)]">{fmt(request.completionTokens)} →</span></td>
-                <td className="truncate px-2 py-2 text-right text-[var(--color-text-muted)]"><TimeAgo timestamp={request.timestamp} /></td>
-              </tr>;
-            })}</tbody>
+            <thead className="text-[var(--text-muted)]">
+              <tr>
+                <th scope="col" className="px-3 py-2 text-start">Status</th>
+                <th scope="col" className="px-2 py-2 text-start">Model / provider</th>
+                <th scope="col" className="px-2 py-2 text-start">Key</th>
+                <th scope="col" className="px-2 py-2 text-start">Error</th>
+                <th scope="col" className="px-2 py-2 text-end">In / out</th>
+                <th scope="col" className="px-2 py-2 text-end">Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {requests.map((request, index) => {
+                const status = statusInfo(request);
+                return <tr key={`${request.timestamp}-${index}`} className="group border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]">
+                  <td className="px-3 py-2 font-medium">
+                    <span className={`usage-pill ${status.success ? "usage-pill--success" : "usage-pill--danger"}`}>
+                      {status.success ? <CircleCheck aria-hidden="true" size={14} className="shrink-0" /> : <CircleX aria-hidden="true" size={14} className="shrink-0" />}
+                      <span className="truncate">{status.text}</span>
+                    </span>
+                  </td>
+                  <td className="px-2 py-2">
+                    <span className="block truncate font-mono text-[var(--text)]">{request.model}</span>
+                    <span className="block truncate text-xs text-[var(--text-muted)]">{request.provider || "Unknown provider"}</span>
+                  </td>
+                  <td className="truncate px-2 py-2 font-mono text-[var(--text-muted)]">{request.keyName || request.apiKeyMasked || "N/A"}</td>
+                  <td className="truncate px-2 py-2 text-[var(--danger)]">{request.errorExcerpt || request.error || "N/A"}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-end font-mono tabular-nums">
+                    <span className="text-[var(--success)]">{`← ${fmt(request.promptTokens)}`}</span>
+                    <span className="mx-1 text-[var(--text-muted)]">/</span>
+                    <span className="text-[var(--danger)]">{`${fmt(request.completionTokens)} →`}</span>
+                  </td>
+                  <td className="truncate px-2 py-2 text-end text-[var(--text-muted)]"><TimeAgo timestamp={request.timestamp} /></td>
+                </tr>;
+              })}
+            </tbody>
           </table>
         </div>
       )}
@@ -176,7 +212,13 @@ function groupData(data, field, sortBy, sortOrder) {
 }
 
 function LoadingBands() {
-  return <div className="space-y-6" role="status" aria-busy="true"><span className="sr-only">Loading usage</span>{["Overview", "Route activity", "Trend", "Breakdown"].map((title) => <section key={title} className="border border-border bg-surface"><header className="border-b border-border bg-surface-2 px-4 py-3"><h2 className="font-semibold">{title}</h2></header><div aria-hidden="true" className={`${title === "Overview" ? "h-24" : "h-72"} animate-pulse motion-reduce:animate-none bg-[var(--color-surface-hover)]`} /></section>)}</div>;
+  return <div className="space-y-6" role="status" aria-busy="true">
+    <span className="sr-only">Loading usage</span>
+    {["Overview", "Route activity", "Trend", "Breakdown"].map((title) => <section key={title} className="usage-panel">
+      <header className="usage-panel__header"><h2 className="usage-panel__title">{title}</h2></header>
+      <div aria-hidden="true" className={`${title === "Overview" ? "h-24" : "h-72"} bg-[var(--surface-muted)]`} />
+    </section>)}
+  </div>;
 }
 
 export default function UsageDashboard({ period, mode, scopeQuery }) {
@@ -249,11 +291,11 @@ export default function UsageDashboard({ period, mode, scopeQuery }) {
     if (!stats) return null;
     const commonSummary = (count) => {
       function SummaryCells(group) {
-        return <>{Array.from({ length: count }, (_, index) => <td key={index} className="px-6 py-3 text-[var(--color-text-muted)]">-</td>)}<td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td><td className="px-6 py-3 text-right text-[var(--color-text-muted)]">{fmtTime(group.summary.lastUsed)}</td></>;
+        return <>{Array.from({ length: count }, (_, index) => <td key={index} className="px-3 py-2 text-[var(--text-muted)]">N/A</td>)}<td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text)]">{fmt(group.summary.requests)}</td><td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">{fmtTime(group.summary.lastUsed)}</td></>;
       }
       return SummaryCells;
     };
-    const detail = (item, first) => <><td className="px-6 py-3 font-medium">{first}</td>{tableView !== "model" && <td className="px-6 py-3 font-mono tabular-nums">{item.rawModel}</td>}<td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>{tableView === "account" && <td className="px-6 py-3">{item.accountName}</td>}<td className="px-6 py-3 text-right">{fmt(item.requests)}</td><td className="px-6 py-3 text-right text-[var(--color-text-muted)]">{fmtTime(item.lastUsed)}</td></>;
+    const detail = (item, first) => <><td className="px-3 py-2 font-medium text-[var(--text)]" title={first}>{first}</td>{tableView !== "model" && <td className="px-3 py-2 font-mono tabular-nums text-[var(--text-muted)]">{item.rawModel || "N/A"}</td>}<td className="px-3 py-2"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>{tableView === "account" && <td className="px-3 py-2 text-[var(--text)]">{item.accountName}</td>}<td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text)]">{fmt(item.requests)}</td><td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">{fmtTime(item.lastUsed)}</td></>;
     if (tableView === "account") return { columns: ACCOUNT_COLUMNS, groups: groupData(sortData(stats.byAccount, {}, sortBy, sortOrder), "accountName", sortBy, sortOrder), summary: commonSummary(2), detail: (item) => detail(item, item.accountName), empty: "No account-specific usage recorded yet." };
     if (tableView === "apiKey") return { columns: API_KEY_COLUMNS, groups: groupData(sortData(stats.byApiKey, {}, sortBy, sortOrder), "keyName", sortBy, sortOrder), summary: commonSummary(2), detail: (item) => detail(item, item.keyName), empty: "No API key usage recorded yet." };
     if (tableView === "endpoint") return { columns: ENDPOINT_COLUMNS, groups: groupData(sortData(stats.byEndpoint, {}, sortBy, sortOrder), "endpoint", sortBy, sortOrder), summary: commonSummary(2), detail: (item) => detail(item, item.endpoint), empty: "No endpoint usage recorded yet." };
@@ -277,27 +319,70 @@ export default function UsageDashboard({ period, mode, scopeQuery }) {
   if (loading && !stats) return <LoadingBands />;
   if (!stats) return <LoadFailedState title="Usage unavailable" message={statsError || "Usage statistics could not be loaded. Retry to load them again."} onRetry={fetchStats} retrying={fetching} />;
 
+  const nextPeriod = period === "30d" ? "60d" : "30d";
+  const widenBreakdownHref = `/dashboard/usage?tab=overview&period=${nextPeriod}&mode=${mode}&table=${tableView}`;
+  const toggleBreakdownModeHref = `/dashboard/usage?tab=overview&period=${period}&mode=${mode === "costs" ? "tokens" : "costs"}&table=${tableView}`;
+
   return <div className="w-full min-w-0 max-w-full space-y-[var(--space-6)]">
-    {(statsError || streamError) && <div className="border border-[var(--color-warning)] bg-[var(--color-warning-wash)] p-3 text-sm text-[var(--color-warning)]">{statsError || "Live updates disconnected. Displayed aggregate data may be stale."} <button type="button" onClick={fetchStats} className="inline-flex min-h-[var(--touch-min)] items-center px-2 font-semibold underline">Refresh</button></div>}
-    <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface"><header className="flex min-h-11 items-center gap-3 border-b border-border bg-surface-2 px-4 py-3"><h2 className="font-semibold">Overview</h2>{fetching && <span role="status" className="ml-auto text-xs text-[var(--color-text-muted)]">Refreshing…</span>}</header><OverviewCards stats={stats} viewMode={mode} density="compact" /></section>
-    <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface"><header className="flex min-h-11 items-center gap-3 border-b border-border bg-surface-2 px-4 py-3"><h2 className="font-semibold">Route activity</h2><span className="ml-auto font-mono tabular-nums text-xs text-[var(--color-text-muted)]">{stats.activeRequests?.length || 0} active</span></header><div className="grid min-w-0 max-w-full grid-cols-1 gap-0 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]"><ProviderTopology providers={providers} activeRequests={stats.activeRequests || []} lastProvider={stats.recentRequests?.[0]?.provider || ""} errorProvider={stats.errorProvider || ""} /><RecentRequests requests={stats.recentRequests || []} /></div></section>
-    <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface"><header className="flex min-h-11 items-center gap-3 border-b border-border bg-surface-2 px-4 py-3"><h2 className="font-semibold">Trend</h2><span className="ml-auto font-mono tabular-nums text-xs text-[var(--color-text-muted)]">{mode === "tokens" ? "Tokens" : "USD"}</span></header><UsageChart period={period} viewMode={mode} scopeQuery={query} /></section>
-    <section className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface"><header className="flex min-h-11 items-center gap-3 border-b border-border bg-surface-2 px-4 py-3 flex-wrap"><h2 className="font-semibold">Breakdown</h2><div className="ml-auto flex items-center gap-2"><label htmlFor="usage-breakdown" className="sr-only">Break down usage by</label><select id="usage-breakdown" value={tableView} onChange={(event) => { setTableView(event.target.value); const params = new URLSearchParams(searchParams.toString()); params.set("table", event.target.value); router.replace(`?${params.toString()}`, { scroll: false }); }} className="h-11 rounded-[var(--radius-control)] border border-[var(--input-border)] bg-[var(--color-surface)] px-3 text-sm">{TABLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div></header>{!breakdownMetric.hasRows || !config?.groups?.length ? (
-              <div className="flex flex-col items-center gap-1 px-4 py-10 text-center text-sm text-[var(--color-text-muted)]">
-                <span className="font-medium text-[var(--color-text)]">{config?.empty || "No usage recorded yet."}</span>
-                <span>Widen the period or clear the scope filter.</span>
-              </div>
-            ) : breakdownMetric.metric === 0 ? (
-              <div className="flex flex-col items-center gap-1 px-4 py-10 text-center text-sm text-[var(--color-text-muted)]">
-                <span className="font-medium text-[var(--color-text)]">
-                  {mode === "costs" ? "No measured cost for this period" : "No token counts for this period"}
-                </span>
-                <span>
-                  {breakdownMetric.requests > 0
-                    ? `${fmt(breakdownMetric.requests)} requests were recorded, but no ${mode === "costs" ? "cost was" : "tokens were"} measured.`
-                    : "Widen the period or clear the scope filter."}
-                </span>
-              </div>
-            ) : <UsageTable title="" columns={config.columns} groupedData={config.groups} tableType={tableView} sortBy={sortBy} sortOrder={sortOrder} onToggleSort={toggleSort} viewMode={mode} storageKey={`usage-ledger:${tableView}`} renderSummaryCells={config.summary} renderDetailCells={config.detail} emptyMessage={config.empty} />}{tableView === "apiKey" && config?.groups?.length > 0 && <div className="border-t border-[var(--ledger-rule)] p-3 text-xs text-[var(--color-text-muted)]">Deep-link a key group without copying credentials: {config.groups.slice(0, 3).map((group, index) => <Fragment key={group.groupKey}>{index ? " · " : ""}<Link className="text-[var(--color-primary)] underline" href={`?tab=overview&table=apiKey&key=${encodeURIComponent(group.groupKey)}`}>{group.groupKey}</Link></Fragment>)}</div>}</section>
+    {(statsError || streamError) && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] p-3 text-sm text-[var(--warning)]">{statsError || "Stream disconnected. Displayed aggregate data may be stale."} <button type="button" onClick={fetchStats} className="inline-flex min-h-[var(--touch-min)] items-center px-2 font-semibold underline">Refresh</button></div>}
+    <section className="min-w-0" aria-labelledby="usage-overview-title">
+      <div className="mb-2 flex flex-wrap items-center gap-3">
+        <h2 id="usage-overview-title" className="text-sm font-semibold text-[var(--text-muted)]">Overview</h2>
+        {fetching && <span role="status" className="ms-auto text-xs text-[var(--text-muted)]">Refreshing…</span>}
+      </div>
+      <OverviewCards stats={stats} viewMode={mode} density="compact" />
+    </section>
+    <section className="usage-panel">
+      <header className="usage-panel__header">
+        <h2 className="usage-panel__title">Route activity</h2>
+        <span className="ms-auto font-mono tabular-nums text-xs text-[var(--text-muted)]">{stats.activeRequests?.length || 0} active</span>
+      </header>
+      <div className="usage-activity-grid gap-0">
+        <ProviderTopology providers={providers} activeRequests={stats.activeRequests || []} lastProvider={stats.recentRequests?.[0]?.provider || ""} errorProvider={stats.errorProvider || ""} />
+        <RecentRequests requests={stats.recentRequests || []} />
+      </div>
+    </section>
+    <section className="usage-panel">
+      <header className="usage-panel__header">
+        <h2 className="usage-panel__title">Trend</h2>
+        <span className="ms-auto font-mono tabular-nums text-xs text-[var(--text-muted)]">{mode === "tokens" ? "Tokens" : "USD"}</span>
+      </header>
+      <UsageChart period={period} viewMode={mode} scopeQuery={query} />
+    </section>
+    <section className="usage-panel">
+      <header className="usage-panel__header">
+        <h2 className="usage-panel__title">Breakdown</h2>
+        <div className="ms-auto flex min-w-0 items-center gap-2">
+          <label htmlFor="usage-breakdown" className="sr-only">Break down usage by</label>
+          <select id="usage-breakdown" value={tableView} onChange={(event) => { setTableView(event.target.value); const params = new URLSearchParams(searchParams.toString()); params.set("table", event.target.value); router.replace(`?${params.toString()}`, { scroll: false }); }} className="h-11 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm">
+            {TABLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </div>
+      </header>
+      {!breakdownMetric.hasRows || !config?.groups?.length ? (
+        <div className="usage-empty">
+          <EmptyStateIcon />
+          <span className="font-medium text-[var(--text)]">{config?.empty || "No usage recorded yet."}</span>
+          <span className="text-sm">Widen the period or clear the scope filter.</span>
+          <Link href={widenBreakdownHref} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">Widen to {nextPeriod === "60d" ? "60 days" : "30 days"}</Link>
+        </div>
+      ) : breakdownMetric.metric === 0 ? (
+        <div className="usage-empty">
+          <EmptyStateIcon />
+          <span className="font-medium text-[var(--text)]">
+            {mode === "costs" ? "No measured cost for this period" : "No token counts for this period"}
+          </span>
+          <span className="text-sm">
+            {breakdownMetric.requests > 0
+              ? `${fmt(breakdownMetric.requests)} requests were recorded, but no ${mode === "costs" ? "cost was" : "tokens were"} measured.`
+              : "Widen the period or clear the scope filter."}
+          </span>
+          {mode === "costs" && breakdownMetric.requests > 0
+            ? <Link href={toggleBreakdownModeHref} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">View token counts</Link>
+            : <Link href={widenBreakdownHref} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">Widen to {nextPeriod === "60d" ? "60 days" : "30 days"}</Link>}
+        </div>
+      ) : <UsageTable title="" columns={config.columns} groupedData={config.groups} tableType={tableView} sortBy={sortBy} sortOrder={sortOrder} onToggleSort={toggleSort} viewMode={mode} storageKey={`usage-ledger:${tableView}`} renderSummaryCells={config.summary} renderDetailCells={config.detail} emptyMessage={config.empty} />}
+      {tableView === "apiKey" && config?.groups?.length > 0 && <div className="border-t border-[var(--border-subtle)] p-3 text-xs text-[var(--text-muted)]">Deep-link a key group without copying credentials: {config.groups.slice(0, 3).map((group, index) => <Fragment key={group.groupKey}>{index ? " · " : ""}<Link className="break-all text-[var(--accent)] underline" href={`?tab=overview&table=apiKey&key=${encodeURIComponent(group.groupKey)}`}>{group.groupKey}</Link></Fragment>)}</div>}
+    </section>
   </div>;
 }

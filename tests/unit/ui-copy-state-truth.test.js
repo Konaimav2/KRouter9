@@ -1,7 +1,8 @@
 // Regression guard for the approved copy/state-truth fixes:
 // - no em dash (U+2014) in user-facing strings/JSX text under the dashboard UI
 // - CLI Tools labels are honest about the catalog and guide flow
-// - Header gateway states are truthful, Last checked is visible, race guarded, no h1
+// - Header gateway states are truthful, race guarded, no h1, no Last checked;
+//   GatewayStatusPill owns the live status and sticky ServiceBanner owns Retry
 // - ConnectionRow separates enabled state from last-test error
 // - endpoint row defaults to Configured, not an unverified Reachable claim
 import React from "react";
@@ -186,25 +187,58 @@ function nodesOf(node, predicate, out = []) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function headerHarness(pathname) {
-  return createHarness("src/shared/components/Header.js", {
-    mocks: {
-      "next/navigation": { usePathname: () => pathname },
-      "@/shared/constants/config": {
-        APP_CONFIG: { version: "0.0.0" },
-        OAUTH_PROVIDERS: {},
-        APIKEY_PROVIDERS: { antigravity: { id: "antigravity", name: "Antigravity" } },
-      },
-      "@/shared/constants/providers": { MEDIA_PROVIDER_KINDS: [], AI_PROVIDERS: {} },
-      "@/shared/utils/providerIcon": { getProviderIconSrc: () => "" },
-      "@/i18n/runtime": { translate: (value) => value },
-      "@/store/headerSearchStore": { useHeaderSearchStore: () => undefined },
+const gatewayPillHarness = createHarness("src/shared/components/GatewayStatusPill.js");
+const serviceBannerHarness = createHarness("src/shared/components/ServiceBanner.js");
+
+function headerMocks(pathname) {
+  return {
+    "next/navigation": { usePathname: () => pathname },
+    "./GatewayStatusPill": { default: (props) => gatewayPillHarness.render(props) },
+    "@/shared/constants/config": {
+      APP_CONFIG: { version: "0.0.0" },
+      OAUTH_PROVIDERS: {},
+      APIKEY_PROVIDERS: { antigravity: { id: "antigravity", name: "Antigravity" } },
     },
-  });
+    "@/shared/constants/providers": { MEDIA_PROVIDER_KINDS: [], AI_PROVIDERS: {} },
+    "@/shared/utils/providerIcon": { getProviderIconSrc: () => "" },
+    "@/i18n/runtime": { translate: (value) => value },
+  };
+}
+
+function headerHarness(pathname) {
+  return createHarness("src/shared/components/Header.js", { mocks: headerMocks(pathname) });
+}
+
+function gatewayHealthHarness() {
+  return createHarness("src/shared/components/Header.js", { mocks: headerMocks("/dashboard/usage") });
 }
 
 describe("Header gateway state truthfulness and heading semantics", () => {
-  it("labels healthy, degraded, offline and checking states accurately, with visible Last checked", async () => {
+  it("renders GatewayStatusPill as a non-interactive status region for all five Warm Relay states", () => {
+    const labels = {
+      checking: "Checking gateway",
+      healthy: "Gateway healthy",
+      stale: "Gateway status stale",
+      degraded: "Gateway degraded",
+      unreachable: "Gateway unreachable",
+    };
+    for (const [state, label] of Object.entries(labels)) {
+      const html = renderToStaticMarkup(gatewayPillHarness.render({ state, version: "1.2.3" }));
+      expect(html, state).toContain(`gateway-pill--${state}`);
+      expect(html, state).toContain('role="status"');
+      expect(html, state).toContain('aria-live="polite"');
+      expect(html, state).toContain(label);
+      expect(html, state).toContain("v1.2.3");
+      expect(html, state).toContain(`title="${label} v1.2.3"`);
+      expect(html, state).not.toContain("<button");
+      expect(html, state).not.toContain("<a ");
+      expect(html, state).not.toMatch(/role="button"|tabindex=/);
+      expect(html, state).not.toContain("Retry");
+      expect(html, state).not.toContain("Last checked");
+    }
+  });
+
+  it("shows Checking gateway while health is pending, then Gateway healthy with version and no Last checked", async () => {
     const pending = [];
     vi.stubGlobal("fetch", vi.fn((url) => {
       if (String(url).endsWith("/api/health")) {
@@ -215,20 +249,24 @@ describe("Header gateway state truthfulness and heading semantics", () => {
     const h = headerHarness("/dashboard/usage");
     let tree = h.render();
     expect(renderToStaticMarkup(tree)).toContain("Checking gateway");
-    h.runEffects();
+    expect(renderToStaticMarkup(tree)).toContain("v0.0.0");
+    const cleanups = h.runEffects();
     expect(pending.length).toBe(1);
     pending[0]({ ok: true });
     await flush();
     tree = h.render();
     const html = renderToStaticMarkup(tree);
     expect(html).toContain("Gateway healthy");
+    expect(html).toContain("v0.0.0");
+    expect(html).not.toContain("Last checked");
     expect(html).not.toContain(">Local<");
-    expect(html).toContain("Last checked");
-    expect(html).not.toMatch(/sr-only">Last checked/);
     expect(html).not.toContain("Checking gateway");
+    expect(html).not.toContain("Retry");
+    expect(html).not.toMatch(/<input\b/);
+    cleanups.forEach((fn) => fn?.());
   });
 
-  it("ignores a stale health response after a remount/effect re-run and updates state+lastChecked together", async () => {
+  it("ignores a stale health response after a remount/effect re-run and keeps state truthful on retry", async () => {
     const pending = [];
     vi.stubGlobal("fetch", vi.fn((url) => {
       if (String(url).endsWith("/api/health")) {
@@ -236,60 +274,101 @@ describe("Header gateway state truthfulness and heading semantics", () => {
       }
       return Promise.resolve({ ok: true, json: async () => ({}) });
     }));
-    const h = headerHarness("/dashboard/usage");
-    h.render();
+    const h = gatewayHealthHarness();
+    h.render(true, "useGatewayHealth");
     const cleanups1 = h.runEffects();
     expect(pending.length).toBe(1);
     // Strict-mode style cleanup + re-effect: first check becomes stale.
-    cleanups1.forEach((cleanup) => cleanup());
-    h.render();
-    h.runEffects();
+    cleanups1.forEach((cleanup) => cleanup?.());
+    h.render(true, "useGatewayHealth");
+    const cleanups2 = h.runEffects();
     expect(pending.length).toBe(2);
     pending[1]({ ok: true });
     await flush();
-    h.render();
-    const healthy = h.states[2];
-    const checkedAt = h.states[3];
-    expect(healthy).toBe("connected");
-    expect(checkedAt).toBeInstanceOf(Date);
-    expect(renderToStaticMarkup(h.render())).toContain("Gateway healthy");
+    let health = h.render(true, "useGatewayHealth");
+    expect(health.state).toBe("healthy");
+    expect(health.browserOffline).toBe(false);
     // Late failure from the stale request must not overwrite the healthy state.
     pending[0]({ ok: false });
     await flush();
-    h.render();
-    expect(h.states[2]).toBe("connected");
-    expect(h.states[3]).toBe(checkedAt);
+    health = h.render(true, "useGatewayHealth");
+    expect(health.state).toBe("healthy");
+    // Retry triggers an immediate health check and can surface a degraded state.
+    health.retry();
+    expect(pending.length).toBe(3);
+    pending[2]({ ok: false });
+    await flush();
+    health = h.render(true, "useGatewayHealth");
+    expect(health.state).toBe("degraded");
+    cleanups2.forEach((cleanup) => cleanup?.());
   });
 
-  it("reports Degraded and Offline with Retry", async () => {
-    const h = headerHarness("/dashboard/usage");
+  it("reports degraded and unreachable gateway states truthfully while Retry lives in the service banner", async () => {
     vi.stubGlobal("fetch", vi.fn((url) => (
       String(url).endsWith("/api/health")
         ? Promise.resolve({ ok: false })
         : Promise.resolve({ ok: true, json: async () => ({}) })
     )));
-    h.render();
-    h.runEffects();
+    const degraded = headerHarness("/dashboard/usage");
+    degraded.render();
+    const degradedCleanups = degraded.runEffects();
     await flush();
-    let html = renderToStaticMarkup(h.render());
-    expect(html).toContain("Degraded");
-    expect(html).toContain("Retry");
+    const degradedHtml = renderToStaticMarkup(degraded.render());
+    expect(degradedHtml).toContain("Gateway degraded");
+    expect(degradedHtml).toContain('role="status"');
+    expect(degradedHtml).not.toContain("Retry");
+    expect(degradedHtml).not.toContain("Last checked");
+    degradedCleanups.forEach((fn) => fn?.());
 
-    const offline = headerHarness("/dashboard/usage");
     vi.stubGlobal("fetch", vi.fn((url) => (
       String(url).endsWith("/api/health")
         ? Promise.reject(new Error("network down"))
         : Promise.resolve({ ok: true, json: async () => ({}) })
     )));
-    offline.render();
-    offline.runEffects();
+    const unreachable = headerHarness("/dashboard/usage");
+    unreachable.render();
+    const unreachableCleanups = unreachable.runEffects();
     await flush();
-    html = renderToStaticMarkup(offline.render());
-    expect(html).toContain("Offline");
-    expect(html).toContain("Retry");
+    const unreachableHtml = renderToStaticMarkup(unreachable.render());
+    expect(unreachableHtml).toContain("Gateway unreachable");
+    expect(unreachableHtml).not.toContain("Retry");
+    expect(unreachableHtml).not.toContain("Last checked");
+    unreachableCleanups.forEach((fn) => fn?.());
   });
 
-  it("ribbon title and current breadcrumb are not headings, so each page keeps its own h1", () => {
+  it("renders the sticky ServiceBanner with Retry as a sibling outside role=status", () => {
+    const css = read("src/app/globals.css");
+    expect(css).toMatch(/\.service-banner\s*\{[^}]*position\s*:\s*sticky[^}]*top\s*:\s*var\(--topbar-height\)/);
+    const layout = read("src/shared/components/layouts/DashboardLayout.js");
+    expect(layout).toMatch(/<ServiceBanner[^>]*state=\{gateway\.state\}[^>]*onRetry=\{gateway\.retry\}/);
+
+    expect(serviceBannerHarness.render({ state: "checking" })).toBeNull();
+    expect(serviceBannerHarness.render({ state: "healthy" })).toBeNull();
+    const cases = [
+      [{ state: "stale" }, "Gateway status is stale. The last check did not finish."],
+      [{ state: "degraded" }, "Gateway is running with errors. Some requests may fail."],
+      [{ state: "unreachable" }, "Gateway unreachable. Check the local server, then retry."],
+      [{ state: "unreachable", browserOffline: true }, "No internet connection. Data may be stale."],
+    ];
+    for (const [props, copy] of cases) {
+      const onRetry = vi.fn();
+      const tree = serviceBannerHarness.render({ ...props, onRetry });
+      const statusNodes = nodesOf(tree, (node) => node.props?.role === "status");
+      expect(statusNodes, JSON.stringify(props)).toHaveLength(1);
+      expect(statusNodes[0].props["aria-live"]).toBe("polite");
+      expect(statusNodes[0].props.children).toBe(copy);
+      expect(nodesOf(statusNodes[0], (node) => node.type === "button")).toHaveLength(0);
+      const retries = nodesOf(tree, (node) => node.type === "button" && node.props?.children === "Retry");
+      expect(retries).toHaveLength(1);
+      const html = renderToStaticMarkup(tree);
+      expect(html).toContain(copy);
+      expect(html).toMatch(/role="status"[\s\S]*<\/span>\s*<button[^>]*>Retry<\/button>/);
+      retries[0].props.onClick();
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("top-bar title and current breadcrumb are not headings, so each page keeps its own h1", () => {
     for (const pathname of ["/dashboard/usage", "/dashboard", "/dashboard/providers/antigravity"]) {
       const h = headerHarness(pathname);
       const tree = h.render();
@@ -298,7 +377,16 @@ describe("Header gateway state truthfulness and heading semantics", () => {
     expect(read("src/shared/components/Header.js")).not.toContain("<h1");
   });
 
-  it("every route surface owns an h1 instead of relying on the ribbon", () => {
+  it("every route surface owns an h1, either inline or through PageHeader", () => {
+    const pageHeaderHarness = createHarness("src/shared/components/PageHeader.js", {
+      mocks: { "@/shared/utils/cn": { cn: (...parts) => parts.filter(Boolean).join(" ") } },
+    });
+    const headerHtml = renderToStaticMarkup(pageHeaderHarness.render({
+      title: "Combos",
+      description: "Ordered model routes behind one alias.",
+    }));
+    expect(headerHtml).toMatch(/<h1 class="page-title">Combos<\/h1>/);
+
     const routeSurfaces = [
       `${DASH}dashboard/basic-chat/BasicChatPageClient.js`,
       `${DASH}dashboard/cli-tools/CLIToolsPageClient.js`,
@@ -325,7 +413,7 @@ describe("Header gateway state truthfulness and heading semantics", () => {
       `${DASH}dashboard/usage/page.js`,
     ];
     for (const file of routeSurfaces) {
-      expect(read(file), file).toMatch(/<h1\b/);
+      expect(read(file), file).toMatch(/<h1\b|<PageHeader\b/);
     }
   });
 });
@@ -397,18 +485,27 @@ describe("ConnectionRow renders enabled state separately from last-test error", 
   });
 });
 
-describe("duplicate warning marker and clipped search placeholder", () => {
+describe("duplicate warning marker and page-level search", () => {
   it("RISK_NOTICE relies on the warning Icon instead of a duplicated emoji", () => {
     const display = read("src/shared/constants/providersDisplay.js");
     expect(display).toContain('export const RISK_NOTICE = "Risk Notice: ');
     expect(display).not.toContain("\u26a0\ufe0f");
   });
 
-  it("header search placeholder is short enough for the ribbon column", () => {
-    expect(read(`${DASH}dashboard/providers/page.js`)).toContain('registerSearch("Search")');
+  it("keeps search out of the top bar and in the providers page filter bar", () => {
     const header = read("src/shared/components/Header.js");
-    expect(header).toContain("header-search relative hidden sm:block");
-    expect(read("src/app/globals.css")).toMatch(/\.header-search\s*\{[^}]*width:clamp\(/);
-    expect(header).not.toContain("Search providers...");
+    expect(header).not.toContain("header-search");
+    expect(header).not.toContain("registerSearch");
+    expect(header).not.toContain("Search providers");
+    for (const file of [...walk(DASH), ...walk("src/shared/components")]) {
+      expect(read(file), file).not.toContain("registerSearch");
+    }
+    const providers = read(`${DASH}dashboard/providers/page.js`);
+    expect(providers).not.toContain("registerSearch");
+    expect(providers).toContain('htmlFor="providers-search"');
+    expect(providers).toContain('placeholder="Search providers"');
+    const html = renderToStaticMarkup(headerHarness("/dashboard/usage").render());
+    expect(html).not.toMatch(/<input\b/);
+    expect(html).not.toContain('type="search"');
   });
 });

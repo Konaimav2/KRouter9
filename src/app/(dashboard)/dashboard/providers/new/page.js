@@ -109,21 +109,21 @@ export default function NewProviderPage() {
 
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="mx-auto max-w-2xl">
       {/* Header */}
-      <div className="mb-8">
+      <header className="mb-6">
         <Link
           href="/dashboard/providers"
-          className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors"
+          className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--accent)]"
         >
           <Icon name="arrow_back" size={18} />
           Back to Providers
         </Link>
-        <h1 className="text-title font-semibold tracking-[-0.02em]">Add New Provider</h1>
-        <p className="text-text-muted mt-2">
+        <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Add New Provider</h1>
+        <p className="mt-2 text-sm text-[var(--text-muted)]">
           Configure a new AI provider to use with your applications.
         </p>
-      </div>
+      </header>
 
       {/* Form */}
       <Card>
@@ -143,14 +143,12 @@ export default function NewProviderPage() {
           {/* Provider Info */}
           {selectedProvider && (
             <Card.Section className="flex items-center gap-3">
-              <div
-                className="size-10 rounded-lg flex items-center justify-center bg-bg border border-border"
-              >
+              <div className="provider-icon-tile">
                 <Icon name={selectedProvider.icon} size={20} style={{ color: selectedProvider.color }} />
               </div>
               <div>
-                <p className="font-medium">{selectedProvider.name}</p>
-                <p className="text-sm text-text-muted">
+                <p className="font-medium text-[var(--text)]">{selectedProvider.name}</p>
+                <p className="text-sm text-[var(--text-muted)]">
                   Selected provider
                 </p>
               </div>
@@ -159,8 +157,8 @@ export default function NewProviderPage() {
 
           {/* Auth Method */}
           <div className="flex flex-col gap-3">
-            <p id="auth-method-label" className="text-sm font-medium">
-              Authentication Method <span className="text-[var(--color-danger)]" aria-hidden="true">*</span>
+            <p id="auth-method-label" className="text-sm font-medium text-[var(--text)]">
+              Authentication Method <span className="text-[var(--danger)]" aria-hidden="true">*</span>
             </p>
             <div role="group" aria-labelledby="auth-method-label" className="flex flex-col gap-3 sm:flex-row">
               {authMethodIds.map((id) => {
@@ -172,10 +170,10 @@ export default function NewProviderPage() {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => handleChange("authMethod", id)}
-                    className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border p-4 transition-all ${
+                    className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-control)] border p-4 transition-colors ${
                       selected
-                        ? "border-primary bg-primary/5 text-primary"
-                        : "border-border hover:border-primary/50"
+                        ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
+                        : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     <Icon name={AUTH_METHOD_ICONS[id] || "lock"} aria-hidden="true" />
@@ -203,20 +201,20 @@ export default function NewProviderPage() {
 
           {/* OAuth */}
           {isOAuth && (
-            <div data-testid="oauth-section" className="flex flex-col gap-3 rounded-lg border border-border p-4">
-              <p className="text-sm text-text-muted">
+            <div data-testid="oauth-section" className="provider-notice flex-col gap-3">
+              <p className="text-sm text-[var(--text-muted)]">
                 OAuth accounts are connected from the provider page, which opens the sign-in flow.
               </p>
               {selectedProvider ? (
                 <Link
                   href={`/dashboard/providers/${selectedProvider.id}`}
-                  className="inline-flex min-h-11 items-center gap-2 self-start rounded-lg border border-border px-4 text-sm font-medium hover:border-primary/50"
+                  className="provider-action-secondary self-start"
                 >
                   <Icon name="link" size={18} aria-hidden="true" />
                   Connect {selectedProvider.name} with OAuth
                 </Link>
               ) : (
-                <p className="text-sm text-text-muted">Select a provider first.</p>
+                <p className="text-sm text-[var(--text-muted)]">Select a provider first.</p>
               )}
             </div>
           )}
@@ -240,15 +238,15 @@ export default function NewProviderPage() {
 
           {/* Error Message */}
           {errors.submit && (
-            <div role="alert" className="p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm">
+            <div role="alert" className="provider-notice provider-notice--danger text-sm font-medium text-[var(--danger)]">
               {errors.submit}
             </div>
           )}
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4 border-t border-border">
+          <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-4 sm:flex-row">
             <Link href="/dashboard/providers" className="flex-1">
-              <Button type="button" variant="ghost" fullWidth>
+              <Button type="button" variant="secondary" fullWidth>
                 Cancel
               </Button>
             </Link>

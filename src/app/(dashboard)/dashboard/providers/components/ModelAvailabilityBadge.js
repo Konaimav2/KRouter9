@@ -3,8 +3,8 @@
 /**
  * ModelAvailabilityBadge — compact inline status indicator
  *
- * Shows green when all models are operational, or amber/red when there are
- * issues, with a hover popover for details and cooldown clearing.
+ * Shows the current model availability state with a disclosure popover for
+ * unhealthy models and cooldown clearing. Uses opaque Warm Relay status pills.
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -13,10 +13,17 @@ import Icon from "@/shared/components/Icon";
 import { useNotificationStore } from "@/store/notificationStore";
 
 const STATUS_CONFIG = {
-  available: { icon: "check_circle", color: "#22c55e", label: "Available" },
-  cooldown: { icon: "schedule", color: "#f59e0b", label: "Cooldown" },
-  unavailable: { icon: "error", color: "#ef4444", label: "Unavailable" },
-  unknown: { icon: "help", color: "#6b7280", label: "Unknown" },
+  available: { icon: "check_circle", tone: "success", label: "Available" },
+  cooldown: { icon: "schedule", tone: "warning", label: "Cooldown" },
+  unavailable: { icon: "error", tone: "danger", label: "Unavailable" },
+  unknown: { icon: "help", tone: "muted", label: "Unknown" },
+};
+
+const TONE_TEXT = {
+  success: "text-[var(--success)]",
+  warning: "text-[var(--warning)]",
+  danger: "text-[var(--danger)]",
+  muted: "text-[var(--text-muted)]",
 };
 
 export default function ModelAvailabilityBadge() {
@@ -47,13 +54,24 @@ export default function ModelAvailabilityBadge() {
     return () => clearInterval(interval);
   }, [fetchStatus]);
 
-  // Close popover on outside click
+  // Close popover on outside click or Escape.
   useEffect(() => {
+    if (!expanded) return undefined;
     const handleClick = (e) => {
       if (ref.current && !ref.current.contains(e.target)) setExpanded(false);
     };
-    if (expanded) document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    const handleKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setExpanded(false);
+      ref.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [expanded]);
 
   const handleClearCooldown = async (provider, model) => {
@@ -92,50 +110,67 @@ export default function ModelAvailabilityBadge() {
     byProvider[key].push(m);
   });
 
+  const summaryLabel = isHealthy
+    ? "All models operational"
+    : `${unavailableCount} model${unavailableCount !== 1 ? "s" : ""} with issues`;
+
   return (
     <div className="relative" ref={ref}>
-      {/* <button
-        onClick={() => setExpanded(!expanded)}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-          isHealthy
-            ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500 hover:bg-emerald-500/15"
-            : "bg-amber-500/10 border-amber-500/20 text-amber-500 hover:bg-amber-500/15"
-        }`}
+      <button
+        type="button"
+        onClick={() => setExpanded((value) => !value)}
+        aria-expanded={expanded}
+        aria-controls="model-availability-panel"
+        className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)]"
       >
-        <Icon name={isHealthy ? "check_circle" : "warning"} size={14} />
-        {isHealthy
-          ? "All models operational"
-          : `${unavailableCount} model${unavailableCount !== 1 ? "s" : ""} with issues`}
-      </button> */}
+        <span aria-hidden="true" className={`inline-flex items-center ${isHealthy ? "text-[var(--success)]" : "text-[var(--warning)]"}`}>
+          <Icon name={isHealthy ? "check_circle" : "warning"} size={14} />
+        </span>
+        <span>{summaryLabel}</span>
+        <Icon
+          name="expand_more"
+          size={14}
+          className={`text-[var(--text-muted)] transition-transform duration-[var(--duration-fast)] ${expanded ? "rotate-180" : ""}`}
+        />
+      </button>
 
       {expanded && (
-        <div className="absolute top-full right-0 mt-2 w-80 bg-surface border border-border rounded-xl shadow-2xl z-50 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg">
+        <div
+          id="model-availability-panel"
+          role="region"
+          aria-label="Model status"
+          className="absolute end-0 top-full z-[var(--z-popover)] mt-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-menu)]"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-2">
             <div className="flex items-center gap-2">
-              <Icon name={isHealthy ? "check_circle" : "warning"} size={16} style={{ color: isHealthy ? "#22c55e" : "#f59e0b" }} />
-              <span className="text-sm font-semibold text-text-main">Model Status</span>
+              <Icon
+                name={isHealthy ? "check_circle" : "warning"}
+                size={16}
+                className={isHealthy ? "text-[var(--success)]" : "text-[var(--warning)]"}
+              />
+              <span className="text-sm font-semibold text-[var(--text)]">Model status</span>
             </div>
             <button
               onClick={fetchStatus}
               type="button"
               aria-label="Refresh model status"
-              className="grid size-11 place-items-center -m-2 rounded-lg hover:bg-surface text-text-muted hover:text-text-main transition-colors"
+              className="inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
               title="Refresh"
             >
               <Icon name="refresh" size={14} />
             </button>
           </div>
 
-          <div className="px-4 py-3 max-h-60 overflow-y-auto">
+          <div className="max-h-60 overflow-y-auto px-4 py-3">
             {isHealthy ? (
-              <p className="text-sm text-text-muted text-center py-2">
+              <p className="py-2 text-center text-sm text-[var(--text-muted)]">
                 All models are responding normally.
               </p>
             ) : (
               <div className="flex flex-col gap-2.5">
                 {Object.entries(byProvider).map(([provider, provModels]) => (
                   <div key={provider}>
-                    <p className="text-xs font-semibold text-text-main mb-1.5 capitalize">{provider}</p>
+                    <p className="mb-1.5 text-xs font-semibold capitalize text-[var(--text)]">{provider}</p>
                     <div className="flex flex-col gap-1">
                       {provModels.map((m) => {
                         const status = STATUS_CONFIG[m.status] || STATUS_CONFIG.unknown;
@@ -143,11 +178,15 @@ export default function ModelAvailabilityBadge() {
                         return (
                           <div
                             key={`${m.provider}-${m.model}`}
-                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-surface/30"
+                            className="flex items-center justify-between gap-2 rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-2.5 py-1.5"
                           >
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <Icon name={status.icon === "schedule" ? "refresh" : status.icon === "help" ? "info" : status.icon} size={14} className="shrink-0" style={{ color: status.color }} />
-                              <span className="font-mono text-xs text-text-main truncate">{m.model}</span>
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <Icon
+                                name={status.icon === "schedule" ? "refresh" : status.icon === "help" ? "info" : status.icon}
+                                size={14}
+                                className={`shrink-0 ${TONE_TEXT[status.tone] || TONE_TEXT.muted}`}
+                              />
+                              <span className="truncate font-mono text-xs text-[var(--text)]">{m.model}</span>
                             </div>
                             {m.status === "cooldown" && (
                               <Button
@@ -155,9 +194,9 @@ export default function ModelAvailabilityBadge() {
                                 variant="ghost"
                                 onClick={() => handleClearCooldown(m.provider, m.model)}
                                 disabled={isClearing}
-                                className="text-micro px-1.5! py-0.5! ml-2"
+                                className="shrink-0 px-2"
                               >
-                                {isClearing ? "..." : "Clear"}
+                                {isClearing ? "Clearing..." : "Clear"}
                               </Button>
                             )}
                           </div>

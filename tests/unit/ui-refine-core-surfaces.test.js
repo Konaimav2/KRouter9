@@ -99,13 +99,16 @@ describe("Usage W2 recomposition", () => {
     expect(dashboard).toContain("No token counts for this period");
   });
 
-  it("uses chart series tokens instead of hardcoded indigo and amber", () => {
+  it("uses Warm Relay chart series tokens instead of hardcoded indigo and amber", () => {
+    const css = read("src/app/globals.css");
     expect(chart).toContain('stroke="var(--chart-series-primary)"');
     expect(chart).toContain('stroke="var(--chart-series-secondary)"');
-    expect(chart).toContain('stopColor="var(--chart-series-primary)"');
-    expect(chart).toContain('stopColor="var(--chart-series-secondary)"');
-    expect(chart).not.toContain("#6366f1");
-    expect(chart).not.toContain("#f59e0b");
+    expect(chart).toContain('fill="var(--chart-series-primary)"');
+    expect(chart).toContain('fill="var(--chart-series-secondary)"');
+    expect(chart).not.toContain("stopColor");
+    expect(chart).not.toMatch(/#(?:6366f1|f59e0b)/i);
+    expect(css).toMatch(/--chart-series-primary:\s*var\(--chart-1\)/);
+    expect(css).toMatch(/--chart-series-secondary:\s*var\(--chart-2\)/);
   });
 });
 
@@ -117,21 +120,27 @@ describe("Endpoint W2 single Open settings action", () => {
     expect(page.match(/href:\s*"\/dashboard\/profile"/g) || []).toHaveLength(1);
     expect(page).not.toContain('<a href="/dashboard/profile"');
     expect(page).toContain("Local gateway");
-    expect(page).toContain('status="Configured"');
+    expect(page).toMatch(/<Badge[^>]*>\s*Configured\s*<\/Badge>/);
   });
 });
 
 describe("Combos W2 routes first and routing model disclosure", () => {
   const src = read(`${DASH}combos/page.js`);
 
-  it("puts the routes list before a collapsed Routing model details element and capacity adapters last", () => {
+  it("puts the routes list before a collapsed Routing model disclosure and capacity adapters last", () => {
     const routes = src.indexOf('aria-labelledby="combo-track-title"');
-    const details = src.indexOf("<details");
+    const disclosure = src.search(/<Disclosure\b|<details\b/);
     const capacity = src.indexOf('aria-labelledby="capacity-route-title"');
     expect(routes).toBeGreaterThan(-1);
-    expect(details).toBeGreaterThan(routes);
-    expect(capacity).toBeGreaterThan(details);
-    expect(src).not.toContain("<details open");
+    expect(disclosure).toBeGreaterThan(routes);
+    expect(capacity).toBeGreaterThan(disclosure);
+    expect(src).toContain('id="routing-model"');
+    if (src.includes("<Disclosure")) {
+      expect(src).not.toMatch(/<Disclosure[^>]*\bdefaultOpen\b/);
+      expect(read("src/shared/components/Disclosure.js")).toContain("defaultOpen = false");
+    } else {
+      expect(src).not.toMatch(/<details[^>]*\bopen\b/);
+    }
     expect(src).toContain("Routing model");
     expect(src).toContain("Try each model in order until one succeeds.");
     expect(src).toContain("Rotate the starting model across requests.");

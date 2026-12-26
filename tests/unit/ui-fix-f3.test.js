@@ -24,34 +24,137 @@ const SRC_DIR = fileURLToPath(SRC);
 const read = (file) => readFileSync(new URL(file, SRC), "utf8");
 const css = readFileSync(new URL("src/app/globals.css", ROOT), "utf8");
 
-// ---- token resolution (same method as ui-fix-a-tokens / f2) -------------------
-function blockBody(selector) {
-  const start = css.indexOf(`${selector} {`);
-  if (start < 0) throw new Error(`missing block ${selector}`);
-  const open = css.indexOf("{", start);
-  return css.slice(open + 1, css.indexOf("}", open));
+// ---- token resolution (Warm Relay: :root light, .dark/.code-surface/.log-surface dark) ----
+function stripComments(input) {
+  return input.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+function parseBlocks(source) {
+  const blocks = [];
+  const clean = stripComments(source).replace(/@(?:import|custom-variant)[^;]*;\s*/g, "");
+  for (const m of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    blocks.push({ selectors: m[1].trim().split(",").map((s) => s.trim()), body: m[2] });
+  }
+  return blocks;
 }
 function parseVars(body) {
   const vars = {};
   for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
   return vars;
 }
-const darkVars = parseVars(blockBody(":root"));
-const lightVars = { ...darkVars, ...parseVars(blockBody(":root:not(.dark)")) };
-const themes = { dark: darkVars, light: lightVars };
-function resolve(vars, name, depth = 0) {
-  if (depth > 12) throw new Error(`var loop at ${name}`);
-  if (name.startsWith("#")) return name;
-  const raw = vars[name];
-  if (raw === undefined) return undefined;
-  const ref = raw.match(/^var\((--[\w-]+)\)$/);
-  return ref ? resolve(vars, ref[1], depth + 1) : raw;
+const blocks = parseBlocks(css);
+function scopeVars(selector) {
+  const vars = {};
+  for (const b of blocks) if (b.selectors.includes(selector)) Object.assign(vars, parseVars(b.body));
+  return vars;
 }
-function rgb(hex) {
-  let h = hex.replace("#", "");
-  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+function ruleBody(selector) {
+  const matched = blocks.filter((b) => b.selectors.includes(selector));
+  if (matched.length === 0) throw new Error(`missing rule ${selector}`);
+  return matched.map((b) => b.body).join(";");
 }
+const rootVars = scopeVars(":root");
+const themes = {
+  light: { ...rootVars },
+  dark: { ...rootVars, ...scopeVars(".dark") },
+  code: { ...rootVars, ...scopeVars(".code-surface") },
+  log: { ...rootVars, ...scopeVars(".log-surface") },
+};
+function splitTopLevel(input) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of input) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth -= 1;
+    if (ch === "," && depth === 0) { parts.push(current.trim()); current = ""; }
+    else current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+function parseHexColor(value) {
+  let h = value.slice(1);
+  if (h.length === 3 || h.length === 4) h = h.split("").map((c) => c + c).join("");
+  return {
+    r: parseInt(h.slice(0, 2), 16),
+    g: parseInt(h.slice(2, 4), 16),
+    b: parseInt(h.slice(4, 6), 16),
+    a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+  };
+}
+function parseRgbColor(value) {
+  const inner = value.slice(value.indexOf("(") + 1, value.lastIndexOf(")")).trim();
+  let channels;
+  let alphaStr;
+  if (inner.includes(",")) {
+    const parts = inner.split(",").map((s) => s.trim());
+    channels = parts.slice(0, 3);
+    alphaStr = parts[3];
+  } else {
+    const [rgbPart, alphaPart] = inner.split("/").map((s) => s.trim());
+    channels = rgbPart.split(/\s+/).slice(0, 3);
+    alphaStr = alphaPart;
+  }
+  const channel = (v) => (v.endsWith("%") ? (parseFloat(v) / 100) * 255 : parseFloat(v));
+  const alpha = (v) => (v === undefined ? 1 : v.endsWith("%") ? parseFloat(v) / 100 : parseFloat(v));
+  return { r: channel(channels[0]), g: channel(channels[1]), b: channel(channels[2]), a: alpha(alphaStr) };
+}
+function colorResolver(vars, label) {
+  const cache = new Map();
+  const active = new Set();
+  function resolve(name) {
+    if (cache.has(name)) return cache.get(name);
+    if (!(name in vars)) throw new Error(`${label}: unknown token ${name}`);
+    if (active.has(name)) throw new Error(`${label}: var loop at ${name}`);
+    active.add(name);
+    const color = parseValue(vars[name]);
+    active.delete(name);
+    cache.set(name, color);
+    return color;
+  }
+  function parseMixPart(part) {
+    let text = part.trim();
+    let percent;
+    const trailing = text.match(/^(.*?)\s+(\d+(?:\.\d+)?)%$/);
+    const leading = text.match(/^(\d+(?:\.\d+)?)%\s+(.*)$/);
+    if (trailing) { text = trailing[1].trim(); percent = parseFloat(trailing[2]); }
+    else if (leading) { percent = parseFloat(leading[1]); text = leading[2].trim(); }
+    return { color: parseValue(text), percent };
+  }
+  function parseColorMix(value) {
+    const inner = value.slice(value.indexOf("(") + 1, value.lastIndexOf(")"));
+    const parts = splitTopLevel(inner);
+    if (parts.length < 3 || !/^in\s+srgb$/i.test(parts[0])) throw new Error(`${label}: unsupported color-mix ${value}`);
+    const first = parseMixPart(parts[1]);
+    const second = parseMixPart(parts[2]);
+    let p1 = first.percent;
+    let p2 = second.percent;
+    if (p1 === undefined && p2 === undefined) { p1 = 50; p2 = 50; }
+    else if (p1 === undefined) p1 = 100 - p2;
+    else if (p2 === undefined) p2 = 100 - p1;
+    const total = p1 + p2;
+    const w1 = p1 / total;
+    const w2 = p2 / total;
+    const c1 = first.color;
+    const c2 = second.color;
+    const a = c1.a * w1 + c2.a * w2;
+    if (a === 0) return { r: 0, g: 0, b: 0, a: 0 };
+    const channel = (key) => (c1[key] * c1.a * w1 + c2[key] * c2.a * w2) / a;
+    return { r: channel("r"), g: channel("g"), b: channel("b"), a };
+  }
+  function parseValue(raw) {
+    const value = raw.trim().replace(/\s*!important\s*$/i, "");
+    const ref = value.match(/^var\((--[\w-]+)\)$/);
+    if (ref) return resolve(ref[1]);
+    if (/^#[0-9a-f]{3,8}$/i.test(value)) return parseHexColor(value);
+    if (/^rgba?\(/i.test(value)) return parseRgbColor(value);
+    if (value.toLowerCase() === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+    if (/^color-mix\(/i.test(value)) return parseColorMix(value);
+    throw new Error(`${label}: unresolved token value ${raw}`);
+  }
+  return resolve;
+}
+const resolvers = Object.fromEntries(Object.entries(themes).map(([name, vars]) => [name, colorResolver(vars, name)]));
 function lum([r, g, b]) {
   const [R, G, B] = [r, g, b].map((v) => v / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * R + 0.7152 * G + 0.0722 * B;
@@ -63,9 +166,10 @@ function ratio(a, b) {
 // fg at `alpha` composited over bg
 const mix = (fg, bg, alpha) => fg.map((c, i) => Math.round(c * alpha + bg[i] * (1 - alpha)));
 const tok = (theme, name) => {
-  const v = resolve(themes[theme], name);
-  if (!(v || "").startsWith("#")) throw new Error(`${theme}: ${name}=${v} unresolved`);
-  return rgb(v);
+  const resolve = resolvers[theme];
+  if (!resolve) throw new Error(`unknown theme ${theme}`);
+  const c = resolve(name);
+  return [c.r, c.g, c.b];
 };
 
 // ---- source walking -----------------------------------------------------------
@@ -86,6 +190,7 @@ const SMALL = /(?:^|[\s"'`:])(?:h-(?:[5-9]|10)|min-h-(?:[5-9]|10)|size-(?:[5-9]|
 const TALL44 = /(?:^|[\s"'`])(?:min-h-11|h-11|size-11|min-h-12|h-12|size-12)(?=[\s"'`]|$)/;
 const WIDE44 = /(?:^|[\s"'`])(?:min-w-11|w-11|size-11|min-w-12|w-12|size-12|w-full)(?=[\s"'`]|$)/;
 const HIT = /(?:^|[\s"'`])hit-target(?=[\s"'`]|$)/;
+const MEDIA_44 = /(?:^|[\s"'`])media-icon-btn(?=[\s"'`]|$)/;
 
 function hasText(children) {
   return children.some((c) => {
@@ -121,7 +226,7 @@ function interactiveElements(file) {
   return out;
 }
 const ELEMENTS = UI_SRC.flatMap(interactiveElements);
-const meets44 = (el) => HIT.test(el.className) || (TALL44.test(el.className) && (el.text || ["select", "input", "textarea"].includes(el.tag) || WIDE44.test(el.className)));
+const meets44 = (el) => HIT.test(el.className) || MEDIA_44.test(el.className) || (TALL44.test(el.className) && (el.text || ["select", "input", "textarea"].includes(el.tag) || WIDE44.test(el.className)));
 
 describe("F3 T1: no interactive control below 44px in src/", () => {
   it("the scan sees the dashboard's controls (sanity)", () => {
@@ -168,7 +273,7 @@ describe("F3 T2: inline clear buttons are named and 44px", () => {
     expect(ELEMENTS.filter(isClear).length).toBeGreaterThan(8);
   });
   it("every inline clear button has an aria-label and a 44px hit area", () => {
-    const bad = ELEMENTS.filter(isClear).filter((el) => !(el.attrs["aria-label"] && (HIT.test(el.className) || (TALL44.test(el.className) && WIDE44.test(el.className))))).map((el) => `${el.file}:${el.line}`);
+    const bad = ELEMENTS.filter(isClear).filter((el) => !(el.attrs["aria-label"] && (HIT.test(el.className) || MEDIA_44.test(el.className) || (TALL44.test(el.className) && WIDE44.test(el.className))))).map((el) => `${el.file}:${el.line}`);
     expect(bad).toEqual([]);
   });
   it("hit-target never forces position:relative onto an absolutely positioned button", () => {
@@ -212,13 +317,13 @@ describe("F3 T3: cline/roo '01' step label contrast", () => {
   // so axe sampled it mid-fade (Tailwind pulse dips to opacity .5): primary on
   // surface at alpha .5 is below 4.5:1 in dark. The fade belongs on the
   // placeholder bars only; the label stays at full opacity.
-  it("primary at the pulse trough is below AA (documents the defect)", () => {
-    const bg = tok("dark", "--color-surface");
-    expect(ratio(mix(tok("dark", "--color-primary"), bg, 0.5), bg)).toBeLessThan(4.5);
+  it("accent at the pulse trough is below AA (documents the defect)", () => {
+    const bg = tok("dark", "--surface");
+    expect(ratio(mix(tok("dark", "--accent"), bg, 0.5), bg)).toBeLessThan(4.5);
   });
-  it("primary at full opacity meets 4.5:1 on every ledger surface in both themes", () => {
-    for (const theme of ["dark", "light"]) for (const bg of ["--color-surface", "--color-surface-raised", "--color-surface-hover"]) {
-      expect(ratio(tok(theme, "--color-primary"), tok(theme, bg)), `${theme} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  it("accent at full opacity meets 4.5:1 on every ledger surface in both themes", () => {
+    for (const theme of ["dark", "light"]) for (const bg of ["--surface", "--surface-raised", "--surface-hover"]) {
+      expect(ratio(tok(theme, "--accent"), tok(theme, bg)), `${theme} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });
   for (const file of ["app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.js", "app/(dashboard)/dashboard/cli-tools/CLIToolsPageClient.js"]) {
@@ -249,22 +354,43 @@ describe("F3 T4: themed not-found page", () => {
     const link = s.match(/<(?:Link|a)\b[^>]*href="\/dashboard"[^>]*>/)?.[0] || "";
     expect(link).toMatch(/min-h-11|h-11/);
   });
-  it("uses theme tokens for its surfaces and text at >=4.5:1 in both themes", () => {
+  it("uses Warm Relay theme tokens for its surfaces and text at >=4.5:1 in both themes", () => {
     const s = read(file);
-    const vars = [...s.matchAll(/(?:bg|text)-\[var\((--[\w-]+)\)\]/g)].map((m) => m[1]);
-    const bg = s.match(/bg-\[var\((--color-[\w-]+)\)\]/)?.[1];
-    const fgs = [...s.matchAll(/text-\[var\((--color-[\w-]+)\)\]/g)].map((m) => m[1]);
-    expect(vars.length).toBeGreaterThan(1);
-    expect(bg).toBeTruthy();
-    expect(fgs.length).toBeGreaterThan(0);
-    for (const theme of ["dark", "light"]) {
-      for (const fg of fgs) {
-        // link text sits on the primary button surface, not the page
-        const surface = fg === "--color-on-primary" ? "--color-primary" : bg;
-        expect(ratio(tok(theme, fg), tok(theme, surface)), `${theme} ${fg} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    expect(s).toMatch(/warm-error-shell/);
+    expect(s).toMatch(/warm-error__code/);
+    expect(s).toMatch(/btn-primary/);
+    expect(s).toMatch(/btn-secondary/);
+    expect(s).not.toMatch(/\b(?:bg-black|text-black|bg-white|text-white)\b/);
+
+    const declaration = (body, prop) => {
+      const match = body.match(new RegExp(`(?:^|[;\\s])${prop}:\\s*([^;]+);`));
+      return match?.[1].trim();
+    };
+    const token = (body, prop) => declaration(body, prop)?.match(/^var\((--[\w-]+)\)$/)?.[1];
+    const shell = ruleBody(".warm-error-shell");
+    const panel = ruleBody(".warm-error");
+    const code = ruleBody(".warm-error .warm-error__code");
+    const heading = ruleBody(".warm-error h1");
+    const copy = ruleBody(".warm-error p");
+    const primary = ruleBody(".warm-error .btn-primary");
+    const secondary = ruleBody(".warm-error .btn-secondary");
+    const panelBg = token(panel, "background");
+    const checks = [
+      [token(shell, "color"), token(shell, "background"), "shell"],
+      [token(panel, "color"), panelBg, "panel"],
+      [token(code, "color"), panelBg, "error code"],
+      [token(heading, "color"), panelBg, "heading"],
+      [token(copy, "color"), panelBg, "body copy"],
+      [token(primary, "color"), token(primary, "background"), "primary link"],
+      [token(secondary, "color"), token(secondary, "background"), "secondary link"],
+    ];
+    for (const [fg, bg, label] of checks) {
+      expect(fg, `${label} foreground token`).toBeTruthy();
+      expect(bg, `${label} background token`).toBeTruthy();
+      for (const theme of ["dark", "light"]) {
+        expect(ratio(tok(theme, fg), tok(theme, bg)), `${theme} ${label}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
-    expect(s).not.toMatch(/\b(?:bg-black|text-black|bg-white|text-white)\b/);
   });
 });
 

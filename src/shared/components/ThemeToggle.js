@@ -8,35 +8,27 @@ export default function ThemeToggle({ className, variant = "default" }) {
   const { isDark, toggleTheme } = useTheme();
 
   const variants = {
-    default: cn(
-      "flex items-center justify-center size-11 rounded-full",
-      "text-text-muted hover:text-text-main",
-      "hover:bg-surface-2 transition-colors"
-    ),
-    card: cn(
-      "flex items-center justify-center size-11 rounded-full",
-      "bg-surface/60 hover:bg-surface",
-      "border border-border",
-      "backdrop-blur-md shadow-sm hover:shadow-[var(--shadow-warm)]",
-      "text-text-muted hover:text-brand-500",
-      "transition-all group"
-    ),
+    default:
+      "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] active:bg-[var(--surface-muted)]",
+    card:
+      "border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] active:bg-[var(--surface-muted)]",
   };
+
+  const label = `Switch to ${isDark ? "light" : "dark"} mode`;
 
   return (
     <button
+      type="button"
       onClick={toggleTheme}
-      className={cn(variants[variant], className)}
-      aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-      title={`Switch to ${isDark ? "light" : "dark"} mode`}
+      className={cn(
+        "wr-icon-btn hit-target inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
+        variants[variant] || variants.default,
+        className
+      )}
+      aria-label={label}
+      title={label}
     >
-      <Icon
-        name={isDark ? "sun" : "moon"}
-        size={22}
-        className={cn(
-          variant === "card" && "transition-transform duration-300 group-hover:rotate-12"
-        )}
-      />
+      <Icon name={isDark ? "sun" : "moon"} size={20} />
     </button>
   );
 }

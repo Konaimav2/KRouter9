@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import PropTypes from "prop-types";
 import { Input } from "@/shared/components";
 
@@ -7,6 +8,8 @@ import { Input } from "@/shared/components";
 // Shared by Add-/EditCompatibleNodeModal. Header parse/serialize lives in
 // @/shared/utils/nodeHeaders (unit-tested).
 export default function AdvancedNodeFields({ timeoutMs, onTimeoutMs, headersText, onHeadersText }) {
+  const hintId = useId();
+  const headersId = useId();
   return (
     <div className="flex flex-col gap-4">
       <Input
@@ -18,17 +21,25 @@ export default function AdvancedNodeFields({ timeoutMs, onTimeoutMs, headersText
         placeholder="60000"
         hint="Max time to wait for response headers. Blank = inherit provider default."
       />
-      <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-text">Custom Headers</label>
+      <div className="flex flex-col gap-2">
+        <label htmlFor={headersId} className="text-sm font-medium text-[var(--text)]">
+          Custom Headers
+        </label>
         <textarea
-          className="min-h-24 w-full rounded-md border border-border bg-surface-2 px-3 py-2 font-mono text-sm text-text outline-none focus:border-primary"
+          id={headersId}
+          aria-describedby={hintId}
+          className="wr-field min-h-24 w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[16px] leading-6 text-[var(--text)] placeholder:text-[var(--input-placeholder)] transition-colors duration-[var(--duration-fast)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] sm:text-[13px] sm:leading-[18px]"
           value={headersText}
           onChange={(e) => onHeadersText(e.target.value)}
           placeholder={"X-Example: value\nX-Another: value"}
         />
-        <span className="text-xs text-text-muted">
-          One <code>Key: Value</code> per line. Sent on every upstream request from this node.
-        </span>
+        <p id={hintId} className="text-xs text-[var(--text-muted)]">
+          One{" "}
+          <code className="rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1 font-mono text-[var(--text)]">
+            Key: Value
+          </code>{" "}
+          per line. Sent on every upstream request from this node.
+        </p>
       </div>
     </div>
   );

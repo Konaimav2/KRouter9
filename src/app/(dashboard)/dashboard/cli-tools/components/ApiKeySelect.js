@@ -123,7 +123,7 @@ export default function ApiKeySelect({
 
   if (noKeys) {
     return (
-      <span className={`min-w-0 rounded bg-surface/40 px-2 py-2 text-xs text-text-muted sm:py-1.5 ${className}`}>
+      <span className={`min-w-0 rounded-[var(--radius-control)] bg-[var(--surface-muted)] px-2 py-2 text-xs text-[var(--text-muted)] sm:py-1.5 ${className}`}>
         {cloudEnabled ? "No API keys - Create one in Keys page" : "sk_krouter9 (default)"}
       </span>
     );
@@ -136,7 +136,7 @@ export default function ApiKeySelect({
           aria-label={ariaLabel}
           value={mode}
           onChange={handleSelect}
-          className="flex-1 min-w-0 px-2 py-2 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+          className="flex-1 min-w-0 px-2 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] text-xs border border-[var(--border-strong)] focus:border-[var(--accent)] sm:py-1.5"
         >
           <option value="">Select a key…</option>
           {options.map((o) => (
@@ -144,15 +144,15 @@ export default function ApiKeySelect({
           ))}
         </select>
         {isSaved && (
-          <button type="button" onClick={handleDeleteSaved} className="-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded text-text-muted transition-colors hover:text-red-500" title="Delete saved key" aria-label="Delete saved key">
+          <button type="button" onClick={handleDeleteSaved} className="-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:text-[var(--danger)]" title="Delete saved key" aria-label="Delete saved key">
             <Icon name="delete" className="text-[14px]" />
           </button>
         )}
       </div>
       {revealError && (
-        <span role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-red-500">
+        <span role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--danger)]">
           <span className="break-words">{revealError}</span>
-          {onRetry && <button type="button" onClick={onRetry} className="min-h-11 px-1 underline hover:text-primary">Retry</button>}
+          {onRetry && <button type="button" onClick={onRetry} className="min-h-11 px-1 underline hover:text-[var(--accent)]">Retry</button>}
         </span>
       )}
       {(isCustom || isSaved) && (
@@ -165,9 +165,9 @@ export default function ApiKeySelect({
             placeholder={isSaved ? `Key for ${savedName}` : "sk-..."}
             autoComplete="off"
             spellCheck={false}
-            className="w-full min-w-0 px-2 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+            className="w-full min-w-0 px-2 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs focus:border-[var(--accent)] sm:py-1.5"
           />
-          <span className="text-[11px] text-text-muted">Typed keys are not saved. Add reusable keys on the Keys page.</span>
+          <span className="text-[11px] text-[var(--text-muted)]">Typed keys are not saved. Add reusable keys on the Keys page.</span>
         </>
       )}
     </div>

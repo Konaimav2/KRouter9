@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import Icon from "@/shared/components/Icon";
 import { getGatewayOrigin } from "@/shared/utils/gatewayOrigin";
 import { CLI_TOOLS } from "@/shared/constants/cliTools";
 import LoadFailedState from "@/shared/components/LoadFailedState";
 import { readKeyPresets } from "../components/cliEndpointPresets";
+import BaseUrlSelect from "../components/BaseUrlSelect";
+import ApiKeySelect from "../components/ApiKeySelect";
 import {
   getModelsByProviderId,
   PROVIDER_ID_TO_ALIAS,
@@ -51,22 +53,38 @@ const TOOL_COMMANDS = {
 
 function CopySetupValue({ label, value }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // clipboard write failed
+    }
   };
 
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-sm)] border border-[var(--button-border)] px-3 py-2 text-xs font-medium text-text-main hover:border-primary hover:text-primary"
-      aria-label={`${label}: ${copied ? "copied" : "copy"}`}
-    >
-      {copied ? "Copied" : "Copy"}
-    </button>
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        onClick={copy}
+        className="cli-copy-button inline-flex min-h-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+        aria-label={`${label}: ${copied ? "copied" : "copy"}`}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
+    </span>
   );
 }
 
@@ -84,6 +102,8 @@ export default function ToolDetailClient({ toolId, machineId }) {
   const [keysLoadError, setKeysLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [setupKeyId, setSetupKeyId] = useState("");
+  const [setupCustomKey, setSetupCustomKey] = useState("");
+  const [setupBaseUrl, setSetupBaseUrl] = useState("");
   // Resolved after mount so the visible base URL matches between SSR and the
   // first client render, then shows the port the dashboard is served on.
   const [gatewayOrigin, setGatewayOrigin] = useState("");
@@ -230,7 +250,8 @@ export default function ToolDetailClient({ toolId, machineId }) {
       install: `# Install ${tool.name} from its official distribution`,
       verify: `${toolId} --version`,
     };
-    const baseUrl = getBaseUrl();
+    const defaultBaseUrl = getBaseUrl();
+    const baseUrl = setupBaseUrl || defaultBaseUrl;
     const availableModels = getAllAvailableModels();
     const selectedModel = availableModels[0]?.value || "provider/model-id";
     const selectedKey = apiKeys.find((key) => String(key.id) === setupKeyId);
@@ -243,27 +264,46 @@ export default function ToolDetailClient({ toolId, machineId }) {
       {
         title: "Set the base URL",
         detail: "Use this gateway origin in the client provider or environment settings.",
+        control: (
+          <BaseUrlSelect
+            value={baseUrl}
+            onChange={setSetupBaseUrl}
+            requiresExternalUrl={tool.requiresExternalUrl}
+            tunnelEnabled={tunnelEnabled}
+            tunnelPublicUrl={tunnelPublicUrl}
+            tailscaleEnabled={tailscaleEnabled}
+            tailscaleUrl={tailscaleUrl}
+            cloudEnabled={cloudEnabled}
+            cloudUrl={CLOUD_URL}
+            withV1={false}
+            currentUrl={defaultBaseUrl}
+            ariaLabel="Base URL for this client"
+          />
+        ),
         value: baseUrl,
       },
       {
         title: "Choose an API key",
         detail: "Select an existing KRouter9 key. The secret remains masked; paste the key from its secure source when the client asks for it.",
         control: (
-          <select
-            aria-label="API key for this client"
-            value={setupKeyId}
-            onChange={(event) => setSetupKeyId(event.target.value)}
-            className="min-h-11 w-full border border-border bg-surface-2 px-3 text-sm text-text-main sm:max-w-md"
-          >
-            <option value="">Select a key ({apiKeys.length} available)</option>
-            {apiKeys.map((key, index) => (
-              <option key={key.id || index} value={String(key.id || index)}>
-                {key.name || key.label || `API key ${index + 1}`}
-              </option>
-            ))}
-          </select>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <ApiKeySelect
+              value={setupCustomKey}
+              onChange={setSetupCustomKey}
+              keyId={setupKeyId}
+              onKeyIdChange={setSetupKeyId}
+              apiKeys={apiKeys}
+              cloudEnabled={cloudEnabled}
+              ariaLabel="API key for this client"
+            />
+            <span className="text-xs text-[var(--text-muted)]">
+              {apiKeys.length} keys available on this gateway.
+            </span>
+          </div>
         ),
-        value: selectedKey ? selectedKey.name || selectedKey.label || "Selected API key" : "sk-your-krouter9-key",
+        value: selectedKey
+          ? selectedKey.name || selectedKey.label || "Selected API key"
+          : setupCustomKey || "sk-your-krouter9-key",
       },
       {
         title: "Map a model",
@@ -278,20 +318,22 @@ export default function ToolDetailClient({ toolId, machineId }) {
     ];
 
     return (
-      <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
-        <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-          <h2 className="font-semibold">Manual setup ledger</h2>
+      <section className="surface-panel" aria-labelledby="tool-manual-setup-heading">
+        <header className="surface-panel__header">
+          <h2 id="tool-manual-setup-heading" className="text-lg font-semibold text-[var(--text)]">Manual setup ledger</h2>
         </header>
-        <ol>
+        <ol className="divide-y divide-[var(--border-subtle)]">
           {steps.map((step, index) => (
-            <li key={step.title} className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">{String(index + 1).padStart(2, "0")}</span>
-              <div className="min-w-0 space-y-2">
-                <div><h3 className="font-medium text-text-main">{step.title}</h3><p className="text-sm leading-6 text-text-muted">{step.detail}</p></div>
+            <li key={step.title} className="grid gap-3 px-4 py-4 sm:grid-cols-[2rem_minmax(0,1fr)]">
+              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">{String(index + 1).padStart(2, "0")}</span>
+              <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">{step.title}</h3>
+                  <p className="text-sm leading-6 text-[var(--text-muted)]">{step.detail}</p>
+                </div>
                 {step.control}
-                <div className="flex min-w-0 items-center gap-2 border border-border bg-surface-2 p-2">
-                  <code tabIndex={0} aria-label={`${step.title} value`} className="min-w-0 flex-1 overflow-x-auto whitespace-pre text-xs text-text-main">{step.value}</code>
+                <div className="cli-code-panel code-surface">
+                  <code tabIndex={0} aria-label={`${step.title} value`}>{step.value}</code>
                   <CopySetupValue label={step.title} value={step.value} />
                 </div>
               </div>
@@ -462,34 +504,34 @@ export default function ToolDetailClient({ toolId, machineId }) {
   // Guard removed/unknown tools (e.g. disabled Cowork) to avoid crash on direct URL.
   if (!tool) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-1 sm:px-0">
+      <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-4 px-1 sm:px-0">
         <Link
           href="/dashboard/cli-tools"
-          className="inline-flex min-h-11 items-center gap-1 text-sm text-text-muted hover:text-primary w-fit"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]"
         >
           <Icon name="arrow_back" size={18} />
           Back to CLI Tools
         </Link>
-        <p className="text-sm text-text-muted">Tool not found or disabled.</p>
+        <p className="text-sm text-[var(--text-muted)]">Tool not found or disabled.</p>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-1 sm:px-0">
+    <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-4 px-1 sm:px-0">
       <Link
         href="/dashboard/cli-tools"
-        className="inline-flex min-h-11 items-center gap-1 text-sm text-text-muted hover:text-primary w-fit"
+        className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]"
       >
         <Icon name="arrow_back" size={18} />
         Back to CLI Tools
       </Link>
-      <div className="flex flex-col gap-1">
-        <h1 className="text-title font-semibold tracking-[-0.02em] text-text-main">
+      <header className="flex flex-col gap-1">
+        <h1 className="page-title text-title font-semibold text-[var(--text)]">
           {tool.name}
         </h1>
-        <p className="text-sm text-text-muted">{tool.description}</p>
-      </div>
+        <p className="text-sm text-[var(--text-muted)]">{tool.description}</p>
+      </header>
       {keysLoadError && !loading ? (
         <LoadFailedState
           title="Tool data unavailable"
@@ -499,26 +541,24 @@ export default function ToolDetailClient({ toolId, machineId }) {
         />
       ) : null}
       {loading ? (
-        <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
-          <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-            <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-            <h2 className="font-semibold">Configuration</h2>
+        <section className="surface-panel" aria-busy="true" role="status">
+          <span className="sr-only">Loading configuration</span>
+          <header className="surface-panel__header">
+            <span className="h-5 w-40 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
           </header>
-          <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
-            <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span>
-            <span className="h-8 animate-pulse bg-[var(--color-surface-raised)]" />
-            <span className="h-10 w-24 animate-pulse bg-[var(--color-surface-raised)]" />
+          <div className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_6rem] sm:items-center">
+            <span className="h-8 w-full max-w-md rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+            <span className="h-10 w-24 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
           </div>
         </section>
       ) : (
         <>
           {renderSetupLedger()}
-          <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)]">
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">02</span>
-              <h2 className="font-semibold">Client-specific configuration</h2>
-            </header>
-            <div className="p-4">{renderToolCard()}</div>
+          <section className="min-w-0 flex flex-col gap-3" aria-labelledby="tool-client-config-heading">
+            <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] pb-2">
+              <h2 id="tool-client-config-heading" className="text-lg font-semibold text-[var(--text)]">Client-specific configuration</h2>
+            </div>
+            {renderToolCard()}
           </section>
         </>
       )}

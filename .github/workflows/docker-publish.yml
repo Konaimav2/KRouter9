@@ -16,6 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify Warm Relay design tokens
+        run: node scripts/verify-design-tokens.mjs
+
       # GHCR references must be lowercase. github.repository preserves the owner's
       # casing (e.g. Konaimav2/KRouter9), which is valid for the metadata-action tags
       # but rejected outright by buildx for the registry cache refs.

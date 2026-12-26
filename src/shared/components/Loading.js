@@ -3,7 +3,7 @@
 import Icon from "@/shared/components/Icon";
 import { cn } from "@/shared/utils/cn";
 
-// Spinner loading
+// Spinner loading: animation is CSS-driven and disabled under reduced motion.
 export function Spinner({ size = "md", className }) {
   const sizes = {
     sm: "size-4",
@@ -15,11 +15,9 @@ export function Spinner({ size = "md", className }) {
   return (
     <Icon
       name="progress_activity"
-      className={cn(
-        "animate-spin text-brand-500",
-        sizes[size],
-        className
-      )}
+      role="img"
+      aria-label="Loading"
+      className={cn("wr-spinner text-[var(--accent)]", sizes[size], className)}
     />
   );
 }
@@ -27,35 +25,45 @@ export function Spinner({ size = "md", className }) {
 // Full page loading
 export function PageLoading({ message = "Loading..." }) {
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-bg">
+    <div
+      role="status"
+      aria-busy="true"
+      className="fixed inset-0 z-[var(--z-modal)] flex flex-col items-center justify-center gap-4 bg-[var(--bg)] p-6 text-center"
+    >
       <Spinner size="xl" />
-      <p className="mt-4 text-text-muted">{message}</p>
+      <p className="text-sm text-[var(--text-muted)]">{message}</p>
     </div>
   );
 }
 
-// Skeleton loading
+// Skeleton loading: static blocks, optional single fade-in, never pulsing.
 export function Skeleton({ className, ...props }) {
   return (
     <div
-      className={cn(
-        "animate-pulse rounded-[var(--radius-md)] bg-surface-2",
-        className
-      )}
+      aria-hidden="true"
+      className={cn("wr-skeleton rounded-[var(--radius-compact)] bg-[var(--surface-muted)]", className)}
       {...props}
     />
   );
 }
 
 // Card skeleton
-export function CardSkeleton() {
+export function CardSkeleton({ className }) {
   return (
-    <div className="p-6 rounded-[var(--radius-md)] border border-border-subtle bg-surface shadow-[var(--shadow-soft)]">
-      <div className="flex items-center justify-between mb-4">
+    <div
+      role="status"
+      aria-busy="true"
+      className={cn(
+        "wr-skeleton rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-panel)]",
+        className
+      )}
+    >
+      <span className="sr-only">Loading</span>
+      <div className="mb-4 flex items-center justify-between">
         <Skeleton className="h-4 w-24" />
-        <Skeleton className="size-10 rounded-[var(--radius-md)]" />
+        <Skeleton className="size-10" />
       </div>
-      <Skeleton className="h-8 w-16 mb-2" />
+      <Skeleton className="mb-2 h-8 w-16" />
       <Skeleton className="h-3 w-20" />
     </div>
   );

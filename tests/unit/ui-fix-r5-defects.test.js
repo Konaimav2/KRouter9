@@ -19,12 +19,25 @@ describe("QA r5 defects", () => {
     expect(read("src/shared/components/ProviderInfoCard.js").match(/min-h-11/g).length).toBe(2);
     expect(read("src/app/(dashboard)/dashboard/providers/components/ModelsCard.js")).toMatch(/flex min-h-11 items-center gap-1.5/);
   });
-  it("D4 landing feature icons exist in the icon map", () => {
-    const icon = read("src/shared/components/Icon.js");
-    const map = icon.match(/const ICONS = \{([\s\S]*?)\n\};/)[1];
-    const names = [...read("src/app/landing/components/Features.js").matchAll(/icon: "(\w+)"/g)].map((m) => m[1]);
-    expect(names.length).toBeGreaterThan(5);
-    for (const n of names) expect(map).toMatch(new RegExp(`\\b${n}:`));
+  it("D4 landing capabilities are the six-entry numbered Warm Relay ledger, not icon cards", () => {
+    const features = read("src/app/landing/components/Features.js");
+    expect(features).toMatch(/<ol\b[^>]*\blanding-ledger\b/);
+    expect(features).toContain("landing-ledger__item");
+    expect(features).not.toMatch(/<Icon\b|icon:\s*"|@\/shared\/components\/Icon/);
+    const numbers = [...features.matchAll(/number:\s*"(\d{2})"/g)].map((m) => m[1]);
+    expect(numbers).toEqual(["01", "02", "03", "04", "05", "06"]);
+    for (const title of [
+      "Unified endpoint",
+      "Ordered fallback routes",
+      "Usage and spend ledger",
+      "Quota and account health",
+      "CLI tools and proxy pools",
+      "Secret-safe dashboard",
+    ]) {
+      expect(features).toContain(title);
+    }
+    expect(features).toMatch(/var\(--text\)/);
+    expect(features).not.toMatch(/#f97815|#181411|animate-blob|animate-ping|animate-pulse|linear-gradient|radial-gradient|font-black|--color-|seamless|powerful|One-Click|unlock|supercharge/i);
   });
   it("legacy key presets are scrubbed at page load", () => {
     expect(read("src/app/(dashboard)/dashboard/cli-tools/CLIToolsPageClient.js")).toMatch(/readKeyPresets\(\)/);

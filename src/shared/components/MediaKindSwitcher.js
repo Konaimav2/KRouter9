@@ -38,7 +38,7 @@ export default function MediaKindSwitcher() {
 
   return (
     <nav aria-label="Media kinds" className="mb-4 min-w-0">
-      <ul className="flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+      <ul className="p-1 -m-1 flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
         {links.map((link) => {
           const selected = link.href === current;
           return (
@@ -47,10 +47,10 @@ export default function MediaKindSwitcher() {
                 href={link.href}
                 aria-current={selected ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors focus-visible:shadow-[var(--focus-ring)]",
+                  "wr-kind-switcher__link inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-[var(--duration-fast)]",
                   selected
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                    : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]",
+                    ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
+                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]",
                 )}
               >
                 <Icon name={link.icon} size={18} aria-hidden="true" />

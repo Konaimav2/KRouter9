@@ -96,17 +96,23 @@ function clientExample(endpoint) {
 
 const QUICKSTART = curlExample(ENDPOINTS[0][1][0]);
 
+const SECTION_SCROLL_MARGIN = "calc(var(--docs-header-offset, 4.5rem) + 1rem)";
+
 function CodeExample({ label, text, language = "json" }) {
   return (
-    <div className="overflow-hidden border border-[var(--color-border)] bg-[var(--color-code-bg)] text-[var(--color-code-fg)]">
-      <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-code-muted)]">
-        <span className="data-text">{label}</span>
+    <div className="code-surface min-w-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)]">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
+        <span className="data-text min-w-0 text-xs text-[var(--code-muted)]">{label}</span>
         <CopyButton label={`Copy ${label}`} text={text} tone="code" />
       </div>
-      <pre tabIndex={0} aria-label={label} className="overflow-x-auto p-4 text-xs text-[var(--color-code-fg)]"><code className={`language-${language}`}>{text}</code></pre>
+      <pre tabIndex={0} role="group" aria-label={label} className="overflow-x-auto p-4 text-xs leading-5 text-[var(--code-fg)]"><code className={`language-${language}`}>{text}</code></pre>
     </div>
   );
 }
+
+const panelClass = "docs-section min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]";
+const panelHeaderClass = "flex min-h-12 flex-wrap items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3 sm:px-5";
+const sectionNumberClass = "data-text shrink-0 text-xs font-semibold tabular-nums text-[var(--accent)]";
 
 export default function DocsPage() {
   const index = [
@@ -117,46 +123,85 @@ export default function DocsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-text)]">
+    <div className="docs-shell min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <a href="#docs-main" className="skip-link">Skip to content</a>
-      <header className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--workbar-border)] bg-[var(--workbar-bg)]">
+      <header className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--border-subtle)] bg-[var(--surface)]">
         <div className="fluid-frame flex min-h-16 flex-wrap items-center gap-3 py-3 sm:flex-nowrap sm:py-0">
-          <img src="/krouter9.png" alt="" className="size-8 object-contain" />
-          <span className="font-semibold">KRouter9</span><span className="text-[var(--color-text-subtle)]">/</span>
-          <span className="text-sm text-[var(--color-text-muted)]">API Reference</span>
-          <nav className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
-            <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] border border-[var(--button-border)] px-3 py-2 text-sm">Dashboard</Link>
-            <a href="/api/docs/openapi.yaml" className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-on-primary)]">OpenAPI YAML</a>
+          <Link href="/landing" className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] text-[var(--text)] no-underline">
+            <img src="/krouter9.png" alt="" className="size-8 object-contain" />
+            <span className="font-semibold">KRouter9</span>
+          </Link>
+          <span aria-hidden="true" className="hidden text-[var(--text-subtle)] sm:inline">/</span>
+          <span className="text-sm text-[var(--text-muted)]">API Reference</span>
+          <nav aria-label="Documentation actions" className="flex w-full flex-wrap items-center gap-2 sm:ms-auto sm:w-auto sm:flex-nowrap">
+            <Link href="/dashboard" className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-sm font-medium text-[var(--text)] no-underline transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]">Dashboard</Link>
+            <a href="/api/docs/openapi.yaml" className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent)] px-3.5 text-sm font-semibold text-[var(--on-accent)] no-underline transition-colors hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] active:border-[var(--accent-active)] active:bg-[var(--accent-active)]">OpenAPI YAML</a>
           </nav>
         </div>
       </header>
       <div className="docs-layout">
-        <aside className="hidden lg:block"><nav aria-label="Documentation sections" className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto border-l border-[var(--color-border)] pl-4"><p className="mb-3 text-xs font-semibold tracking-[var(--tracking-label)] text-[var(--color-text-subtle)]">Sections</p><DocsJumpMenu sections={index} variant="links" /></nav></aside>
+        <aside aria-label="Page sections" className="hidden lg:block">
+          <nav aria-label="Documentation sections" className="docs-side border-s border-[var(--border)] ps-4">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[var(--tracking-label)] text-[var(--text-subtle)]">Sections</p>
+            <DocsJumpMenu sections={index} variant="links" />
+          </nav>
+        </aside>
         <main id="docs-main" tabIndex={-1} className="min-w-0">
           <DocsJumpMenu sections={index} />
-          <section id="quickstart" tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] scroll-mt-24">
-            <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span><h1 className="text-title font-semibold">Quickstart</h1></header>
-            <div className="space-y-4 p-5"><p className="text-sm leading-6 text-[var(--color-text-muted)]">Set <code>$BASE</code> to your gateway origin. Create an API key in Endpoint &amp; Key. Replace the placeholder key before sending the request. Add <code>&quot;stream&quot;: true</code> for server-sent events.</p><CodeExample label="shell" text={QUICKSTART} language="shell" /></div>
+          <section id="quickstart" tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={panelClass}>
+            <header className={panelHeaderClass}>
+              <span className={sectionNumberClass}>01</span>
+              <h1 className="page-title text-title font-semibold text-[var(--text)]">Quickstart</h1>
+            </header>
+            <div className="docs-prose space-y-4 p-4 sm:p-5">
+              <p className="text-sm leading-6 text-[var(--text-muted)]">Set <code>$BASE</code> to your gateway origin. Create an API key in Endpoint &amp; Key. Replace the placeholder key before sending the request. Add <code>&quot;stream&quot;: true</code> for server-sent events.</p>
+              <CodeExample label="shell" text={QUICKSTART} language="shell" />
+            </div>
           </section>
-          <section id="authentication" tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] mt-8 scroll-mt-24"><header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">02</span><h2 className="font-semibold">Authentication</h2></header><ul className="list-disc space-y-2 p-5 pl-10 text-sm leading-6 text-[var(--color-text-muted)]"><li><strong className="text-[var(--color-text)]">LLM API</strong>: send <code>Authorization: Bearer &lt;key&gt;</code> or <code>x-api-key</code>. The Gemini-native <code>/v1beta/*</code> surface also accepts <code>x-goog-api-key</code> and <code>?key=</code>.</li><li><strong className="text-[var(--color-text)]">Dashboard API</strong>: same-origin session cookie/JWT or <code>x-9r-cli-token</code>.</li><li>Per-key limits: RPM, TPM, model allow/deny, credit and token quota (0 = unlimited).</li></ul></section>
-          <section id="errors" tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] mt-8 scroll-mt-24"><header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">03</span><h2 className="font-semibold">Errors</h2></header><div className="space-y-3 p-5"><pre tabIndex={0} aria-label="Error response shape" className="overflow-x-auto bg-[var(--color-code-bg)] p-4 text-xs text-[var(--color-code-fg)]"><code>{`{ "error": { "message": "...", "type": "...", "code": "..." } }`}</code></pre><p className="text-sm text-[var(--color-text-muted)]">400 bad request · 401 missing/invalid key · 402 credit exhausted · 403 model not allowed · 404 model not found · 429 rate/token limit · 502/503/504 upstream failure</p></div></section>
+          <section id="authentication" tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
+            <header className={panelHeaderClass}>
+              <span className={sectionNumberClass}>02</span>
+              <h2 className="text-lg font-semibold text-[var(--text)]">Authentication</h2>
+            </header>
+            <ul className="docs-prose list-disc space-y-2 p-4 ps-8 text-sm leading-6 text-[var(--text-muted)] sm:p-5 sm:ps-9">
+              <li><strong className="text-[var(--text)]">LLM API</strong>: send <code>Authorization: Bearer &lt;key&gt;</code> or <code>x-api-key</code>. The Gemini-native <code>/v1beta/*</code> surface also accepts <code>x-goog-api-key</code> and <code>?key=</code>.</li>
+              <li><strong className="text-[var(--text)]">Dashboard API</strong>: same-origin session cookie/JWT or <code>x-9r-cli-token</code>.</li>
+              <li>Per-key limits: RPM, TPM, model allow/deny, credit and token quota (0 = unlimited).</li>
+            </ul>
+          </section>
+          <section id="errors" tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
+            <header className={panelHeaderClass}>
+              <span className={sectionNumberClass}>03</span>
+              <h2 className="text-lg font-semibold text-[var(--text)]">Errors</h2>
+            </header>
+            <div className="docs-prose space-y-3 p-4 sm:p-5">
+              <pre tabIndex={0} role="group" aria-label="Error response shape" className="code-surface overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] p-4 text-xs leading-5 text-[var(--code-fg)]"><code>{`{ "error": { "message": "...", "type": "...", "code": "..." } }`}</code></pre>
+              <p className="text-sm leading-6 text-[var(--text-muted)]">400 bad request · 401 missing/invalid key · 402 credit exhausted · 403 model not allowed · 404 model not found · 429 rate/token limit · 502/503/504 upstream failure</p>
+            </div>
+          </section>
           {ENDPOINTS.map(([title, endpoints], sectionIndex) => (
-            <section id={slug(title)} key={title} tabIndex={-1} className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] mt-8 scroll-mt-24">
-              <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"><span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">{String(sectionIndex + 4).padStart(2, "0")}</span><h2 className="font-semibold">{title}</h2></header>
-              <div className="divide-y divide-[var(--color-border)]">
+            <section id={slug(title)} key={title} tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
+              <header className={panelHeaderClass}>
+                <span className={sectionNumberClass}>{String(sectionIndex + 4).padStart(2, "0")}</span>
+                <h2 className="text-lg font-semibold text-[var(--text)]">{title}</h2>
+              </header>
+              <div className="divide-y divide-[var(--border-subtle)]">
                 {endpoints.map((endpoint) => {
                   const curl = curlExample(endpoint);
                   const client = clientExample(endpoint);
                   const response = endpoint.responseText || json(endpoint.response);
                   return (
-                    <article key={endpoint.path} className="space-y-4 px-4 py-5">
-                      <div className="grid gap-2 sm:grid-cols-[64px_minmax(180px,1fr)_minmax(180px,1fr)_auto] sm:items-center">
-                        <span className={`data-text rounded-[var(--radius-xs)] border px-2 py-1 text-center text-xs font-semibold ${endpoint.method === "GET" ? "border-[var(--color-info)] text-[var(--color-info)]" : "border-[var(--color-success)] text-[var(--color-success)]"}`}>{endpoint.method}</span>
-                        <code className="break-all text-sm">{endpoint.path}</code>
-                        <span className="text-sm text-[var(--color-text-muted)]">{endpoint.description}</span>
-                        <CopyButton label={`Copy ${endpoint.method} ${endpoint.path} URL`} path={endpoint.path} />
+                    <article key={endpoint.path} className="docs-prose min-w-0 space-y-4 px-4 py-5 sm:px-5">
+                      <div className="grid min-w-0 gap-2 sm:grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
+                        <span className={`docs-method justify-self-start sm:justify-self-center ${endpoint.method === "GET" ? "docs-method--get" : "docs-method--post"}`}>{endpoint.method}</span>
+                        <code className="min-w-0 break-all text-sm text-[var(--text)]">{endpoint.path}</code>
+                        <span className="min-w-0 text-sm text-[var(--text-muted)]">{endpoint.description}</span>
+                        <div className="min-w-0 justify-self-start sm:justify-self-end"><CopyButton label={`Copy ${endpoint.method} ${endpoint.path} URL`} path={endpoint.path} /></div>
                       </div>
-                      <div className="grid gap-3 xl:grid-cols-2"><CodeExample label="curl request" text={curl} language="shell" /><CodeExample label="response" text={response} /></div>
+                      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
+                        <CodeExample label="curl request" text={curl} language="shell" />
+                        <CodeExample label="response" text={response} />
+                      </div>
                       <CodeExample label="JavaScript client" text={client} language="javascript" />
                     </article>
                   );
@@ -165,7 +210,13 @@ export default function DocsPage() {
             </section>
           ))}
         </main>
-        <aside className="hidden xl:block"><div className="sticky top-24 text-sm text-[var(--color-text-muted)]"><p className="font-medium text-[var(--color-text)]">On this page</p><p className="mt-2">Every endpoint includes a copyable curl request, representative response, and JavaScript client snippet. Examples use non-secret placeholder credentials.</p></div></aside>
+        <aside aria-label="On this page" className="hidden lg:block">
+          <div className="docs-side text-sm text-[var(--text-muted)]">
+            <p className="font-medium text-[var(--text)]">On this page</p>
+            <p className="mt-2 leading-6">Every endpoint includes a copyable curl request, representative response, and JavaScript client snippet. Examples use non-secret placeholder credentials.</p>
+            <p className="mt-3 leading-6">Sections are anchored. Use the section navigation to jump and the copy button on each block to reuse the command or snippet.</p>
+          </div>
+        </aside>
       </div>
     </div>
   );

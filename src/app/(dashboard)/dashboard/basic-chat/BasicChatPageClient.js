@@ -13,7 +13,6 @@ import {
   normalizeStaticModel,
   normalizeCuratedModel,
   selectConnectionCuratedIds,
-  isComboShadowed,
   dedupeModels,
   filterDisabledPickerModels,
   buildComboGroup,
@@ -23,6 +22,12 @@ import {
 
 const NEW_CHAT_COOLDOWN_SECONDS = 3;
 const NEW_CHAT_COOLDOWN_MS = NEW_CHAT_COOLDOWN_SECONDS * 1000;
+
+const EXAMPLE_PROMPTS = [
+  "Summarize these notes in three bullet points.",
+  "Explain how fallback routing picks the next model.",
+  "Draft a concise release note for a routing change.",
+];
 
 export function canCreateChat(lastCreatedAtMs, nowMs, cooldownMs = 3000) {
   return nowMs - lastCreatedAtMs >= cooldownMs;
@@ -197,6 +202,7 @@ export default function BasicChatPageClient() {
   const deleteTriggerRef = useRef(null);
   const newChatCreationRef = useRef(false);
   const lastChatCreatedAtRef = useRef(0);
+  const composerRef = useRef(null);
 
   const restoreFocus = useCallback((ref) => {
     globalThis.requestAnimationFrame?.(() => ref.current?.focus());
@@ -317,7 +323,7 @@ export default function BasicChatPageClient() {
 
         for (const connection of connections) {
           const providerId = connection.provider || connection.id;
-          // Per-provider label (U1) — key names never reach the picker.
+          // Per-provider label (U1) - key names never reach the picker.
           const providerName = getProviderGroupLabel(connection, providerId);
           const providerType = isOpenAICompatibleProvider(providerId)
             ? "openai-compatible"
@@ -356,26 +362,8 @@ export default function BasicChatPageClient() {
           }
         }
 
-        let comboNames = new Set();
-        try {
-          const combosPre = await fetch("/api/combos", { cache: "no-store" });
-          const combosPreData = await combosPre.json().catch(() => ({}));
-          if (combosPre.ok) {
-            const list = combosPreData.combos || combosPreData;
-            if (Array.isArray(list)) comboNames = new Set(list.map((c) => c?.name).filter(Boolean));
-          }
-        } catch {
-          // combos unavailable — phantom filter stays off, models still listed.
-        }
         for (const group of providerMap.values()) {
-          // F04: drop curated rows shadowed by a combo of the same bare tail —
-          // they resolve via the combo path, never this connection; the bare
-          // combo entry (built below) already advertises them.
-          group.models.push(
-            ...(group.curatedCache || []).filter(
-              (m) => !isComboShadowed(m.requestModel || m.id, comboNames)
-            )
-          );
+          group.models.push(...(group.curatedCache || []));
           delete group.curatedCache;
         }
 
@@ -394,7 +382,7 @@ export default function BasicChatPageClient() {
           .sort((a, b) => String(a.providerName).localeCompare(String(b.providerName)));
 
         // Combos live outside connections, so static catalogs and curated models
-        // can never surface them — prepend as their own group (fail-open: a combos
+        // can never surface them - prepend as their own group (fail-open: a combos
         // fetch failure only hides the group, never the providers).
         try {
           const combosRes = await fetch("/api/combos", { cache: "no-store" });
@@ -1026,6 +1014,11 @@ export default function BasicChatPageClient() {
     }
   };
 
+  const applyExamplePrompt = (prompt) => {
+    setDraft(prompt);
+    globalThis.requestAnimationFrame?.(() => composerRef.current?.focus());
+  };
+
   const handleScopeKeyDown = (event, index) => {
     let next = index;
     if (event.key === "Home") next = 0;
@@ -1041,48 +1034,66 @@ export default function BasicChatPageClient() {
 
   const modelLabel = activeModel ? `${activeModel.name}` : "Select model";
   const modelSubLabel = activeModel ? activeModel.requestModel : "Choose from connected providers";
+  const configProviderName = loadingData ? "Loading" : activeModel?.providerName || activeProviderGroup?.providerName || "N/A";
+  const configModelName = loadingData ? "Loading" : activeModel?.name || "N/A";
+  const configRequestModel = loadingData ? "Loading" : activeModel?.requestModel || activeModel?.id || "N/A";
+  const configThinkingLevel = activeThinkingLevels ? thinkingLevel : "N/A";
+  const configSessionTitle = currentSession?.title || "New chat";
+  const configSessionUpdated = currentSession?.updatedAt
+    ? `Updated ${formatRelativeTime(currentSession.updatedAt)} ago`
+    : "Not recorded";
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-canvas)] text-[var(--color-text)]" role="region" aria-label="Playground routing instrument">
-      <div className="relative mx-auto flex h-full min-h-0 w-full max-w-[var(--layout-content-max)] flex-1 flex-col lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="hidden min-h-0 border-r border-[var(--color-border)] bg-[var(--color-surface)] lg:flex lg:flex-col lg:row-span-2">
-          <div className="border-b border-[var(--color-border)] p-3"><Button fullWidth icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2 custom-scrollbar">
-            <p className="px-2 py-2 text-micro font-semibold uppercase tracking-[.12em] text-[var(--color-text-muted)]">Sessions</p>
-            {sessionItems.length === 0 ? <p className="px-2 py-4 text-sm text-[var(--color-text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}
+    <div className="playground-shell relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]" role="region" aria-label="Playground routing instrument">
+      <div className="relative mx-auto flex h-full min-h-0 w-full max-w-[var(--layout-content-max)] flex-1 flex-col lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_272px]">
+        <aside className="hidden min-h-0 border-e border-[var(--border)] bg-[var(--surface)] lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col" aria-label="Session list">
+          <div className="border-b border-[var(--border)] p-3"><Button fullWidth icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <p className="px-2 py-2 text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Sessions</p>
+            {sessionItems.length === 0 ? <p className="px-2 py-4 text-sm text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}
             {sessionItems.map((session, index) => {
               const isActive = session.id === activeSessionId;
-              return <div key={session.id} className={`group mb-1 flex min-h-14 items-center gap-2 rounded-[var(--radius-sm)] px-3 ${isActive ? "bg-[var(--color-primary-wash)] before:bg-[var(--color-route-line-active)]" : ""}`}>
-                <button type="button" onClick={() => handleSelectSession(session.id)} className="min-w-0 flex-1 text-left"><span className="data-text mr-2 text-micro text-[var(--color-text-muted)]">{String(index + 1).padStart(2, "0")}</span><span className="truncate text-sm font-medium">{session.title}</span><span className="mt-0.5 block truncate text-[11px] text-[var(--color-text-muted)]">{session.providerName} · {session.modelName}</span></button>
-                <button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 place-items-center text-[var(--color-text-muted)]"><Icon name="edit" className="text-[16px]" /></button>
-                <button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 place-items-center text-[var(--color-danger)]"><Icon name="delete" className="text-[16px]" /></button>
+              return <div key={session.id} className={`group relative mb-1 flex min-h-14 items-center gap-1 rounded-[var(--radius-control)] px-2 ${isActive ? "bg-[var(--accent-wash)]" : "hover:bg-[var(--surface-hover)]"}`}>
+                {isActive ? <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" /> : null}
+                <button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] py-1 text-left">
+                  <span className="data-text me-2 text-micro text-[var(--text-muted)]">{String(index + 1).padStart(2, "0")}</span>
+                  <span className={`truncate text-sm font-medium ${isActive ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{session.title}</span>
+                  <span className="data-text mt-0.5 block truncate text-micro text-[var(--text-muted)]">{session.providerName} · {session.modelName}</span>
+                </button>
+                <button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[16px]" /></button>
+                <button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[16px]" /></button>
               </div>;
             })}
           </div>
         </aside>
 
-        <div className="relative flex min-h-0 flex-col lg:col-start-2 lg:row-span-2">
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5"><h1 className="text-title font-semibold tracking-[-0.02em]">Playground</h1></div>
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
-            <div ref={modelMenuRef} className="relative min-w-0">
-              <button ref={modelTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={modelMenuOpen} onClick={() => { if (modelMenuOpen) closeModelMenu(); else { setPickerScopeId(activeProviderId || providerGroups[0]?.providerId || ""); setModelMenuOpen(true); } }} className="flex min-h-11 max-w-[min(62vw,32rem)] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--button-border)] bg-[var(--button-secondary-bg)] px-3 text-left">
-                <Icon name="route" className="text-[18px] text-[var(--color-primary)]" /><span className="min-w-0"><span className="block truncate text-sm font-semibold">{modelLabel}</span><span className="data-text block truncate text-micro text-[var(--color-text-muted)]">{modelSubLabel}</span></span><Icon name="expand_more" className="text-[18px]" />
+        <div className="relative flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-start-1">
+          <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+            <div className="min-w-0">
+              <h1 className="page-title text-title font-semibold tracking-[-0.02em] text-[var(--text)]">Playground</h1>
+              <p className="mt-1 max-w-prose text-sm leading-5 text-[var(--text-muted)]">Send a prompt through a connected model and inspect the response.</p>
+            </div>
+          </header>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+            <div ref={modelMenuRef} className="relative min-w-0 max-w-full">
+              <button ref={modelTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={modelMenuOpen} onClick={() => { if (modelMenuOpen) closeModelMenu(); else { setPickerScopeId(activeProviderId || providerGroups[0]?.providerId || ""); setModelMenuOpen(true); } }} className="flex min-h-11 max-w-[min(62vw,32rem)] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-left text-[var(--text)] hover:bg-[var(--surface-hover)]">
+                <Icon name="route" className="text-[18px] text-[var(--accent)]" /><span className="min-w-0"><span className="block truncate text-sm font-semibold">{modelLabel}</span><span className="data-text block truncate text-micro text-[var(--text-muted)]">{modelSubLabel}</span></span><Icon name="expand_more" className="text-[18px]" />
               </button>
-              {modelMenuOpen ? <div ref={modelDialogRef} role="dialog" aria-modal="true" aria-label="Choose a model" className="fixed inset-4 z-[var(--z-menu)] flex min-h-0 flex-col overflow-hidden border border-[var(--dialog-border)] bg-[var(--dialog-bg)] shadow-[var(--shadow-dialog)] sm:absolute sm:inset-auto sm:left-0 sm:top-[calc(100%+8px)] sm:h-[min(66vh,620px)] sm:w-[min(680px,calc(100vw-2rem))]">
-                <div className="flex items-center gap-2 border-b border-[var(--color-border)] p-3"><label className="sr-only" htmlFor="playground-model-search">Search models</label><input id="playground-model-search" autoFocus value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={searchAllConfigured ? "Search all configured models" : `Search ${pickerScope?.providerName || "current scope"}`} className="h-11 min-w-0 flex-1 rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm outline-none focus:border-[var(--input-border-focus)]" /><button type="button" onClick={closeModelMenu} className="grid size-11 shrink-0 place-items-center" aria-label="Close model picker"><Icon name="close" /></button></div>
-                <label className="flex min-h-11 items-center gap-2 border-b border-[var(--color-border)] px-3 text-xs text-[var(--color-text-muted)]"><input type="checkbox" checked={searchAllConfigured} onChange={(event) => setSearchAllConfigured(event.target.checked)} />Search all configured</label>
+              {modelMenuOpen ? <div ref={modelDialogRef} role="dialog" aria-modal="true" aria-label="Choose a model" className="fixed inset-4 z-[var(--z-popover)] flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)] sm:absolute sm:inset-auto sm:start-0 sm:top-[calc(100%+8px)] sm:h-[min(66vh,620px)] sm:w-[min(680px,calc(100vw-2rem))]">
+                <div className="flex items-center gap-2 border-b border-[var(--border)] p-3"><label className="sr-only" htmlFor="playground-model-search">Search models</label><input id="playground-model-search" autoFocus value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={searchAllConfigured ? "Search all configured models" : `Search ${pickerScope?.providerName || "current scope"}`} className="h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]" /><button type="button" onClick={closeModelMenu} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" aria-label="Close model picker"><Icon name="close" /></button></div>
+                <label className="flex min-h-11 items-center gap-2 border-b border-[var(--border)] px-3 text-xs text-[var(--text-muted)]"><input type="checkbox" checked={searchAllConfigured} onChange={(event) => setSearchAllConfigured(event.target.checked)} />Search all configured</label>
                 <div className="grid min-h-0 flex-1 grid-cols-[minmax(120px,34%)_minmax(0,1fr)]">
-                  <nav aria-label="Model provider scopes" className="overflow-y-auto border-r border-[var(--color-border)] bg-[var(--color-surface-strong)] p-2 custom-scrollbar">{providerGroups.map((group, index) => <button key={group.providerId} type="button" onKeyDown={(event) => handleScopeKeyDown(event, index)} aria-pressed={!searchAllConfigured && pickerScope?.providerId === group.providerId} onClick={() => { setPickerScopeId(group.providerId); setSearchAllConfigured(false); }} className={`mb-1 flex min-h-11 w-full items-center justify-between gap-2 px-2 text-left text-sm ${pickerScope?.providerId === group.providerId && !searchAllConfigured ? "bg-[var(--color-primary-wash)] text-[var(--color-primary)]" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"}`}><span className="min-w-0 break-words">{group.providerName}</span><span className="font-mono text-micro tabular-nums">{group.models.length}</span></button>)}</nav>
-                  <div className="min-h-0 overflow-y-auto p-2 custom-scrollbar">{loadingData ? <div className="space-y-2" role="status" aria-busy="true"><span className="sr-only">Loading models</span>{Array.from({ length: 5 }, (_, index) => <div key={index} className="h-12 opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-base)] ease-[var(--ease-enter)] bg-[var(--color-surface-strong)]" />)}</div> : !visibleGroups.some((group) => group.models.length > 0) ? <div className="p-4 text-sm text-[var(--color-text-muted)]"><p>{modelSearch ? "No models match this search." : "No picked models in this provider."}</p>{!modelSearch ? <Link href="/dashboard/providers" className="mt-3 inline-flex min-h-11 items-center text-[var(--color-primary)]">Open provider model policy</Link> : null}</div> : visibleGroups.map((group) => <section key={group.providerId} className="mb-3"><header className="flex items-center justify-between border-b border-[var(--color-border)] px-2 py-2"><h3 className="text-sm font-semibold">{group.providerName}</h3><span className="data-text text-micro text-[var(--color-text-muted)]">{group.models.length} picked</span></header>{group.models.map((model, index) => <button key={model.id} type="button" onClick={() => handleSelectModel(model.id)} className={`flex min-h-12 w-full items-center gap-3 px-2 py-2 text-left ${model.id === activeModelId ? "bg-[var(--color-primary-wash)] before:bg-[var(--color-route-line-active)]" : ""}`}><span className="data-text w-6 text-micro text-[var(--color-text-muted)]">{String(index + 1).padStart(2, "0")}</span><span className="min-w-0 flex-1"><span className="block break-words text-sm">{model.name}</span><span title={model.requestModel} className="data-text block truncate text-micro text-[var(--color-text-muted)]">{model.requestModel}</span></span><span className="text-micro text-[var(--color-text-muted)]">{model.source === "combo" ? "Route" : "Chat"}</span>{model.id === activeModelId ? <Icon name="check_circle" className="text-[18px] text-[var(--color-primary)]" /> : null}</button>)}</section>)}</div>
+                  <nav aria-label="Model provider scopes" className="overflow-y-auto border-e border-[var(--border)] bg-[var(--surface-muted)] p-2">{providerGroups.map((group, index) => <button key={group.providerId} type="button" onKeyDown={(event) => handleScopeKeyDown(event, index)} aria-pressed={!searchAllConfigured && pickerScope?.providerId === group.providerId} onClick={() => { setPickerScopeId(group.providerId); setSearchAllConfigured(false); }} className={`mb-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-compact)] px-2 text-left text-sm ${pickerScope?.providerId === group.providerId && !searchAllConfigured ? "bg-[var(--accent-wash)] text-[var(--accent)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"}`}><span className="min-w-0 break-words">{group.providerName}</span><span className="data-text text-micro tabular-nums">{group.models.length}</span></button>)}</nav>
+                  <div className="min-h-0 overflow-y-auto p-2">{loadingData ? <div className="space-y-2" role="status" aria-busy="true"><span className="sr-only">Loading models</span>{Array.from({ length: 5 }, (_, index) => <div key={index} className="h-12 rounded-[var(--radius-compact)] opacity-100 starting:opacity-50 motion-reduce:transition-none transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-enter)] bg-[var(--surface-muted)]" />)}</div> : !visibleGroups.some((group) => group.models.length > 0) ? <div className="p-4 text-sm text-[var(--text-muted)]"><p>{modelSearch ? "No models match this search." : "No picked models in this provider."}</p>{!modelSearch ? <Link href="/dashboard/providers" className="mt-3 inline-flex min-h-11 items-center text-[var(--accent)] underline underline-offset-2">Open provider model policy</Link> : null}</div> : visibleGroups.map((group) => <section key={group.providerId} className="mb-3"><header className="flex items-center justify-between border-b border-[var(--border)] px-2 py-2"><h3 className="text-sm font-semibold text-[var(--text)]">{group.providerName}</h3><span className="data-text text-micro text-[var(--text-muted)]">{group.models.length} picked</span></header>{group.models.map((model, index) => <button key={model.id} type="button" onClick={() => handleSelectModel(model.id)} className={`flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-compact)] px-2 py-2 text-left ${model.id === activeModelId ? "bg-[var(--accent-wash)]" : "hover:bg-[var(--surface-hover)]"}`}><span className="data-text w-6 text-micro text-[var(--text-muted)]">{String(index + 1).padStart(2, "0")}</span><span className="min-w-0 flex-1"><span className="block break-words text-sm text-[var(--text)]">{model.name}</span><span title={model.requestModel} className="data-text block truncate text-micro text-[var(--text-muted)]">{model.requestModel}</span></span><span className="text-micro text-[var(--text-muted)]">{model.source === "combo" ? "Route" : "Chat"}</span>{model.id === activeModelId ? <Icon name="check_circle" className="text-[18px] text-[var(--accent)]" /> : null}</button>)}</section>)}</div>
                 </div>
               </div> : null}
             </div>
-            <div className="flex items-center gap-2">{activeThinkingLevels ? <select value={thinkingLevel} onChange={(e) => setThinkingLevel(e.target.value)} aria-label="Thinking level" className="h-11 rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm"><option value="auto">Thinking: Auto</option>{activeThinkingLevels.map((level) => <option key={level} value={level}>{level}</option>)}</select> : null}<button ref={historyTriggerRef} type="button" onClick={() => setHistoryOpen(true)} className="grid size-11 place-items-center rounded-[var(--radius-sm)] border border-[var(--button-border)] lg:hidden" aria-label="Open session history"><Icon name="history" /></button><Button variant="secondary" size="sm" icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0} className="hidden sm:flex lg:hidden">{newChatCooldown > 0 ? `New (${newChatCooldown}s)` : "New"}</Button></div>
+            <div className="flex flex-wrap items-center gap-2">{activeThinkingLevels ? <select value={thinkingLevel} onChange={(e) => setThinkingLevel(e.target.value)} aria-label="Thinking level" className="h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"><option value="auto">Thinking: Auto</option>{activeThinkingLevels.map((level) => <option key={level} value={level}>{level}</option>)}</select> : null}<button ref={historyTriggerRef} type="button" onClick={() => setHistoryOpen(true)} className="grid size-11 place-items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text)] lg:hidden" aria-label="Open session history"><Icon name="history" /></button><Button variant="secondary" size="sm" icon="add" onClick={handleNewChat} disabled={!activeModel || newChatCooldown > 0} className="hidden sm:flex lg:hidden">{newChatCooldown > 0 ? `New (${newChatCooldown}s)` : "New"}</Button></div>
           </div>
 
-          {historyOpen ? <div className="fixed inset-0 z-[var(--z-drawer)] lg:hidden"><button type="button" aria-label="Close history" onClick={closeHistory} className="absolute inset-0 bg-[var(--color-overlay)]" /><div ref={historyMenuRef} role="dialog" aria-modal="true" aria-label="Session history" className="absolute inset-y-0 left-0 flex w-[min(88vw,320px)] flex-col border-r border-[var(--dialog-border)] bg-[var(--dialog-bg)] shadow-[var(--shadow-float)]"><div className="flex min-h-16 items-center justify-between border-b border-[var(--color-border)] px-4"><h2 className="font-semibold">Sessions</h2><button type="button" aria-label="Close history" onClick={closeHistory} className="grid size-11 place-items-center"><Icon name="close" /></button></div><div className="p-3"><Button fullWidth icon="add" disabled={!activeModel || newChatCooldown > 0} onClick={() => { if (handleNewChat()) closeHistory(); }}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div><div className="flex-1 overflow-y-auto p-2">{sessionItems.length === 0 ? <p className="px-3 py-4 text-sm text-[var(--color-text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}{sessionItems.map((session) => <div key={session.id} className="flex items-center gap-2 px-3 py-3"><button type="button" onClick={() => handleSelectSession(session.id)} className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-medium">{session.title}</span><span className="data-text text-micro text-[var(--color-text-muted)]">{formatRelativeTime(session.updatedAt)} · {session.modelName}</span></button><button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 place-items-center"><Icon name="edit" className="text-[18px]" /></button><button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 place-items-center text-[var(--color-danger)]"><Icon name="delete" className="text-[18px]" /></button></div>)}</div></div></div> : null}
+          {historyOpen ? <div className="fixed inset-0 z-[var(--z-drawer)] lg:hidden"><button type="button" aria-label="Close history" onClick={closeHistory} className="absolute inset-0 bg-[var(--overlay)]" /><div ref={historyMenuRef} role="dialog" aria-modal="true" aria-label="Session history" className="absolute inset-y-0 start-0 flex w-[min(88vw,320px)] flex-col border-e border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)]"><div className="flex min-h-16 items-center justify-between border-b border-[var(--border)] px-4"><h2 className="text-lg font-semibold text-[var(--text)]">Sessions</h2><button type="button" aria-label="Close history" onClick={closeHistory} className="grid size-11 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="close" /></button></div><div className="p-3"><Button fullWidth icon="add" disabled={!activeModel || newChatCooldown > 0} onClick={() => { if (handleNewChat()) closeHistory(); }}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div><div className="flex-1 overflow-y-auto p-2">{sessionItems.length === 0 ? <p className="px-3 py-4 text-sm text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}{sessionItems.map((session) => <div key={session.id} className="flex items-center gap-1 px-2 py-2"><button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] px-1 text-left"><span className="block truncate text-sm font-medium text-[var(--text)]">{session.title}</span><span className="data-text text-micro text-[var(--text-muted)]">{formatRelativeTime(session.updatedAt)} · {session.modelName}</span></button><button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[18px]" /></button><button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[18px]" /></button></div>)}</div></div></div> : null}
         {loadError ? (
-          <div role="alert" className="mx-4 mt-4 border border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-4 py-3 text-[var(--color-danger)]">
+          <div role="alert" className="mx-4 mt-4 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-[var(--danger)]">
             <div className="flex items-start gap-3">
               <Icon name="error" className="text-[20px]" />
               <div><p className="text-sm leading-6">{loadError}</p>{loadError.includes("expired") ? <Link href="/login" className="mt-2 inline-flex min-h-11 items-center font-medium underline">Log in again</Link> : loadError.startsWith("No providers") ? <Link href="/dashboard/providers" className="mt-2 inline-flex min-h-11 items-center font-medium underline">Open providers</Link> : <button type="button" onClick={() => window.location.reload()} className="mt-2 inline-flex min-h-11 items-center font-medium underline">Retry</button>}</div>
@@ -1090,20 +1101,35 @@ export default function BasicChatPageClient() {
           </div>
         ) : null}
 
-        <div className="flex flex-1 flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto py-4 custom-scrollbar">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex-1 overflow-y-auto py-4">
             {currentMessages.length === 0 ? (
-              <div className="flex min-h-[50vh] items-center justify-center px-4 text-center">
-                <div className="max-w-xl space-y-4">
-                  <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-primary)]">
+              <div className="flex min-h-[50vh] items-center justify-center px-4 py-6 text-center">
+                <div className="w-full max-w-xl">
+                  <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-panel)]">
                     <Icon name="chat" className="text-[30px]" />
                   </div>
-                  <div className="space-y-2">
-                    <h2 className="text-2xl font-semibold text-[var(--color-text)]">Route a prompt</h2>
-                    <p className="text-sm leading-6 text-[var(--color-text-muted)]">
+                  <div className="mt-4 space-y-2">
+                    <h2 className="text-xl font-semibold text-[var(--text)]">Route a prompt</h2>
+                    <p className="mx-auto max-w-md text-sm leading-6 text-[var(--text-muted)]">
                       Choose a connected model, attach supported input, then inspect response timing and token metrics.
                     </p>
                   </div>
+                  <section className="mt-5" aria-labelledby="playground-examples-title">
+                    <h3 id="playground-examples-title" className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Example prompts</h3>
+                    <div className="mt-2 grid gap-2 text-left sm:grid-cols-3">
+                      {EXAMPLE_PROMPTS.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          onClick={() => applyExamplePrompt(prompt)}
+                          className="playground-example min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-left text-sm leading-5 text-[var(--text)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--surface-hover)]"
+                        >
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
                 </div>
               </div>
             ) : null}
@@ -1116,21 +1142,21 @@ export default function BasicChatPageClient() {
                 const content = textValue(message.content) || (isAssistant ? streamingText : "");
 
                 return (
-                  <div key={message.id} className={`flex w-full ${isUser ? "justify-end" : "justify-start"} mb-6`}>
-                    <div className={`max-w-[min(88%,42rem)] ${isUser ? "rounded-3xl bg-[var(--color-surface-strong)] px-5 py-3.5 text-[var(--color-text)]" : "text-[var(--color-text-muted)]"}`}>
+                  <div key={message.id} className={`mb-5 flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
+                    <div className={`max-w-[min(88%,42rem)] min-w-0 ${isUser ? "rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-[var(--text)]" : "text-[var(--text)]"}`}>
                       <div className="mb-1 flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold">{isUser ? "You" : activeModel?.name || "Assistant"}</span>
+                        <span className="text-xs font-semibold text-[var(--text-muted)]">{isUser ? "You" : activeModel?.name || "Assistant"}</span>
                       </div>
 
                       {message.attachments?.length ? (
-                        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 mt-2">
+                        <div className="mb-3 mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                           {message.attachments.map((attachment) => (
                             attachment?.dataUrl ? (
-                            <a key={attachment.id} href={attachment.dataUrl} target="_blank" rel="noreferrer" className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-code-bg)]">
+                            <a key={attachment.id} href={attachment.dataUrl} target="_blank" rel="noreferrer" className="block min-h-11 overflow-hidden rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)]">
                               <img src={attachment.dataUrl} alt={attachment.name} className="h-28 w-full object-cover" loading="lazy" decoding="async" />
                             </a>
                             ) : (
-                            <span key={attachment.id} title={attachment.name} className="flex items-center gap-2 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-code-bg)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                            <span key={attachment.id} title={attachment.name} className="flex min-h-11 items-center gap-2 overflow-hidden rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--text-muted)]">
                               <Icon name="description" className="text-[16px]" />
                               <span className="truncate">{attachment.name}</span>
                             </span>
@@ -1139,12 +1165,12 @@ export default function BasicChatPageClient() {
                         </div>
                       ) : null}
 
-                      <div className="whitespace-pre-wrap break-words text-[15px] leading-7">
+                      <div className="whitespace-pre-wrap break-words text-md text-[var(--text)]">
                         {content}
-                        {isAssistant && isStreaming && !streamingText ? <span className="inline-block animate-pulse">▋</span> : null}
+                        {isAssistant && isStreaming && !streamingText ? <span aria-hidden="true" className="data-text ml-0.5 inline-block text-[var(--accent)]">▋</span> : null}
                       </div>
                       {isAssistant && message.status === "done" && message.metrics ? (
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--color-text-muted)]">
+                        <div className="data-text mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-[var(--text-muted)]">
                           {message.metrics.ttftMs != null ? <span>TTFT {message.metrics.ttftMs}ms</span> : null}
                           <span>Total {message.metrics.totalMs}ms</span>
                           {message.metrics.usage ? (
@@ -1167,9 +1193,9 @@ export default function BasicChatPageClient() {
             {attachments.length > 0 ? (
               <div className="mx-auto mb-3 flex w-full max-w-3xl flex-wrap gap-2 px-4">
                 {attachments.map((attachment) => (
-                  <div key={attachment.id} className="flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2">
-                    <span className="text-xs text-[var(--color-text-muted)] max-w-[12rem] truncate">{attachment.name}</span>
-                    <button type="button" onClick={() => removeAttachment(attachment.id)} className="-my-2 -mr-2 grid size-11 place-items-center text-[var(--color-text-muted)] hover:text-[var(--color-text)]" aria-label="Remove attachment">
+                  <div key={attachment.id} className="flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5">
+                    <span className="data-text max-w-[12rem] truncate text-xs text-[var(--text-muted)]">{attachment.name}</span>
+                    <button type="button" onClick={() => removeAttachment(attachment.id)} className="-my-2 -me-2 grid size-11 place-items-center text-[var(--text-muted)] hover:text-[var(--text)]" aria-label="Remove attachment">
                       <Icon name="close" className="text-[18px]" />
                     </button>
                   </div>
@@ -1178,30 +1204,31 @@ export default function BasicChatPageClient() {
             ) : null}
 
             <div className="mx-auto w-full max-w-3xl px-4 pb-2">
-              <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-strong)] px-3 pt-3 pb-2 border border-[var(--color-border)]">
+              <div className="playground-composer rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 pb-2 pt-3 shadow-[var(--shadow-panel)] focus-within:border-[var(--accent)]">
                 <textarea
                   id="playground-composer"
+                  ref={composerRef}
                   aria-label="Message"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder="Message AI"
                   rows={composerExpanded ? 10 : Math.min(6, Math.max(1, draft.split("\n").length))}
-                  className={`min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] leading-6 text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-muted)] custom-scrollbar overflow-y-auto ${composerExpanded ? "max-h-[50vh]" : "max-h-[25vh]"}`}
+                  className={`min-h-11 w-full resize-none bg-transparent px-1 py-1.5 text-md leading-6 text-[var(--text)] outline-none placeholder:text-[var(--input-placeholder)] custom-scrollbar overflow-y-auto ${composerExpanded ? "max-h-[50vh]" : "max-h-[25vh]"}`}
                 />
 
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1">
                     <div className="relative" data-attach-menu>
-                      <button type="button" onClick={() => setAttachMenuOpen((v) => !v)} disabled={!activeModel || loadingData} aria-label="Attach" className="grid size-11 place-items-center text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition rounded-full hover:bg-[var(--color-surface-raised)]">
+                      <button type="button" onClick={() => setAttachMenuOpen((v) => !v)} disabled={!activeModel || loadingData} aria-label="Attach" className="grid size-11 place-items-center rounded-full text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]">
                         <Icon name="add" className="text-[20px]" />
                       </button>
                       {attachMenuOpen ? (
-                        <div className="opacity-100 starting:opacity-0 transition-opacity duration-[var(--duration-base)] ease-[var(--ease-enter)] motion-reduce:transition-none [&:has(:focus-visible)]:transition-none absolute bottom-[calc(100%+8px)] left-0 z-30 w-44 overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] shadow-2xl shadow-black/50">
-                          <button type="button" onClick={() => { setAttachMenuOpen(false); fileInputRef.current?.click(); }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]">
+                        <div className="absolute bottom-[calc(100%+8px)] start-0 z-[var(--z-popover)] w-44 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] opacity-100 shadow-[var(--shadow-menu)] starting:opacity-0 transition-opacity duration-[var(--duration-standard)] ease-[var(--ease-enter)] motion-reduce:transition-none [&:has(:focus-visible)]:transition-none">
+                          <button type="button" onClick={() => { setAttachMenuOpen(false); fileInputRef.current?.click(); }} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-hover)]">
                             <Icon name="image" className="text-[18px]" /> Images
                           </button>
-                          <button type="button" title="Plain text, Markdown, JSON, CSV, logs (max 256KB each)" onClick={() => { setAttachMenuOpen(false); textFileInputRef.current?.click(); }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]">
+                          <button type="button" title="Plain text, Markdown, JSON, CSV, logs (max 256KB each)" onClick={() => { setAttachMenuOpen(false); textFileInputRef.current?.click(); }} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-hover)]">
                             <Icon name="description" className="text-[18px]" /> Text files
                           </button>
                         </div>
@@ -1209,17 +1236,17 @@ export default function BasicChatPageClient() {
                     </div>
                     <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleAttachFiles} />
                     <input ref={textFileInputRef} type="file" accept=".txt,.md,.json,.csv,.log,.yaml,.yml,.xml,text/plain" multiple className="hidden" onChange={handleAttachTextFiles} />
-                    <span className="text-xs font-medium text-[var(--color-text-muted)] truncate max-w-[120px]">{activeModel ? activeModel.name : "No model"}</span>
+                    <span className="data-text min-w-0 max-w-[120px] truncate text-xs font-medium text-[var(--text-muted)]">{activeModel ? activeModel.name : "No model"}</span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button type="button" aria-label={composerExpanded ? "Collapse composer" : "Expand composer"} aria-expanded={composerExpanded} aria-controls="playground-composer" onClick={() => setComposerExpanded((value) => !value)} className="grid size-11 shrink-0 place-items-center text-[var(--color-text-muted)] hover:text-[var(--color-text)]"><Icon name={composerExpanded ? "close_fullscreen" : "open_in_full"} className="text-[18px]" /></button>
+                  <div className="flex items-center gap-1">
+                    <button type="button" aria-label={composerExpanded ? "Collapse composer" : "Expand composer"} aria-expanded={composerExpanded} aria-controls="playground-composer" onClick={() => setComposerExpanded((value) => !value)} className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name={composerExpanded ? "close_fullscreen" : "open_in_full"} className="text-[18px]" /></button>
                     {isSending ? (
-                      <button type="button" onClick={handleStop} aria-label="Stop generating" className="grid h-11 w-11 place-items-center rounded-[var(--radius-sm)] bg-[var(--color-danger-wash)] text-[var(--color-danger)] hover:bg-white/20 transition rounded-full ">
+                      <button type="button" onClick={handleStop} aria-label="Stop generating" className="grid h-11 w-11 place-items-center rounded-full border border-[var(--danger)] bg-[var(--danger-wash)] text-[var(--danger)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--danger-pill-bg)]">
                         <Icon name="stop" className="text-[16px]" />
                       </button>
                     ) : null}
-                    <button type="button" aria-label="Send message" onClick={sendMessage} disabled={!canSend} className={`h-11 w-11 shrink-0 rounded-full flex items-center justify-center transition ${canSend ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]' : 'bg-[var(--color-surface-raised)] text-[var(--color-text-disabled)] cursor-not-allowed'}`}>
+                    <button type="button" aria-label="Send message" onClick={sendMessage} disabled={!canSend} className={`h-11 w-11 shrink-0 rounded-full flex items-center justify-center transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] ${canSend ? "bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]" : "bg-[var(--surface-muted)] text-[var(--text-subtle)] cursor-not-allowed"}`}>
                       <Icon name="arrow_upward" className="text-[16px]" />
                     </button>
                   </div>
@@ -1228,12 +1255,54 @@ export default function BasicChatPageClient() {
             </div>
           </div>
 
-          <p className="mx-auto mt-2 max-w-3xl px-4 pb-4 text-center text-[11px] text-[var(--color-text-muted)]">Models are loaded from connected providers.</p>
+          <p className="data-text mx-auto mt-2 max-w-3xl px-4 pb-4 text-center text-micro text-[var(--text-muted)]">Models are loaded from connected providers.</p>
         </div>
 
-        {renamingSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel rename" className="absolute inset-0 bg-[var(--color-overlay)]" onClick={closeRename} /><form ref={renameDialogRef} role="dialog" aria-modal="true" aria-labelledby="rename-session-label" className="relative w-full max-w-sm rounded-[var(--dialog-radius)] border border-[var(--dialog-border)] bg-[var(--dialog-bg)] p-5 shadow-[var(--shadow-float)]" onSubmit={(event) => { event.preventDefault(); commitRenameSession(renamingSessionId); }}><label id="rename-session-label" htmlFor="rename-session" className="mb-2 block text-sm font-medium">Session name</label><input id="rename-session" autoFocus value={renameDraft} onChange={(e) => setRenameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") closeRename(); }} className="h-11 w-full rounded-[var(--input-radius)] border border-[var(--input-border)] bg-[var(--input-bg)] px-3" /><div className="mt-4 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={closeRename}>Cancel</Button><Button type="submit">Rename</Button></div></form></div> : null}
-        {deleteSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel deletion" className="absolute inset-0 bg-[var(--color-overlay)]" onClick={closeDelete} /><div ref={deleteDialogRef} role="dialog" aria-modal="true" aria-labelledby="delete-chat-title" className="relative w-full max-w-sm rounded-[var(--dialog-radius)] border border-[var(--dialog-border)] bg-[var(--dialog-bg)] p-5 shadow-[var(--shadow-float)]"><h2 id="delete-chat-title" className="font-semibold">Delete this session?</h2><p className="mt-2 text-sm text-[var(--color-text-muted)]">Messages in this session will be removed from local history.</p><div className="mt-4 flex justify-end gap-2"><Button data-autofocus variant="secondary" onClick={closeDelete}>Cancel</Button><Button variant="danger" onClick={() => { removeSessionById(deleteSessionId); closeDelete(); }}>Delete</Button></div></div></div> : null}
-      </div>
+        {renamingSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel rename" className="absolute inset-0 bg-[var(--overlay)]" onClick={closeRename} /><form ref={renameDialogRef} role="dialog" aria-modal="true" aria-labelledby="rename-session-label" className="relative w-full max-w-sm rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)]" onSubmit={(event) => { event.preventDefault(); commitRenameSession(renamingSessionId); }}><label id="rename-session-label" htmlFor="rename-session" className="mb-2 block text-sm font-medium">Session name</label><input id="rename-session" autoFocus value={renameDraft} onChange={(e) => setRenameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") closeRename(); }} className="h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3" /><div className="mt-4 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={closeRename}>Cancel</Button><Button type="submit">Rename</Button></div></form></div> : null}
+        {deleteSessionId ? <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"><button type="button" aria-label="Cancel deletion" className="absolute inset-0 bg-[var(--overlay)]" onClick={closeDelete} /><div ref={deleteDialogRef} role="dialog" aria-modal="true" aria-labelledby="delete-chat-title" className="relative w-full max-w-sm rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)]"><h2 id="delete-chat-title" className="text-lg font-semibold text-[var(--text)]">Delete this session?</h2><p className="mt-2 text-sm text-[var(--text-muted)]">Messages in this session will be removed from local history.</p><div className="mt-4 flex justify-end gap-2"><Button data-autofocus variant="secondary" onClick={closeDelete}>Cancel</Button><Button variant="danger" onClick={() => { removeSessionById(deleteSessionId); closeDelete(); }}>Delete</Button></div></div></div> : null}
+        </div>
+
+        <aside className="playground-pane hidden min-h-0 flex-col overflow-y-auto border-s border-[var(--border)] bg-[var(--surface)] xl:col-start-3 xl:row-start-1 xl:flex" aria-label="Run configuration">
+          <div className="border-b border-[var(--border)] px-4 py-3">
+            <h2 className="text-lg font-semibold text-[var(--text)]">Configuration</h2>
+            <p className="mt-1 text-xs leading-4 text-[var(--text-muted)]">Active model and session for this run.</p>
+          </div>
+          <dl className="m-0">
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Provider</dt>
+              <dd className="mt-1 break-words text-sm text-[var(--text)]">{configProviderName}</dd>
+            </div>
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Model</dt>
+              <dd className="mt-1 break-words text-sm text-[var(--text)]">{configModelName}</dd>
+            </div>
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Request model</dt>
+              <dd className="data-text mt-1 break-all text-[13px] leading-[18px] text-[var(--text)]">{configRequestModel}</dd>
+            </div>
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Thinking level</dt>
+              <dd className="data-text mt-1 text-[13px] leading-[18px] text-[var(--text)]">{configThinkingLevel}</dd>
+            </div>
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Run state</dt>
+              <dd className="mt-1 inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-xs text-[var(--text)]">
+                <span aria-hidden="true" className={`size-1.5 rounded-full ${isSending ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"}`} />
+                {isSending ? "Streaming" : "Idle"}
+              </dd>
+            </div>
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Messages</dt>
+              <dd className="data-text mt-1 text-[13px] leading-[18px] text-[var(--text)]">{currentMessages.length}</dd>
+            </div>
+            <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+              <dt className="text-micro font-semibold uppercase tracking-[.12em] text-[var(--text-muted)]">Session</dt>
+              <dd className="mt-1 break-words text-sm text-[var(--text)]">{configSessionTitle}</dd>
+              <dd className="data-text mt-1 text-micro text-[var(--text-muted)]">{configSessionUpdated}</dd>
+            </div>
+          </dl>
+          <p className="mt-auto border-t border-[var(--border)] px-4 py-3 text-xs leading-4 text-[var(--text-muted)]">Enter sends the message. Shift+Enter adds a new line. Sessions stay in this browser only.</p>
+        </aside>
       </div>
     </div>
   );

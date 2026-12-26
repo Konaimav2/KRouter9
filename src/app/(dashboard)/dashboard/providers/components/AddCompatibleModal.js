@@ -56,6 +56,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
   const [uaHeadersText, setUaHeadersText] = useState("");
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
+  const [submitError, setSubmitError] = useState("");
 
   // openai: reset baseUrl when apiType changes; anthropic: reset checks when opened
   useEffect(() => {
@@ -71,6 +72,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
     setSubmitting(true);
+    setSubmitError("");
     try {
       const userAgent = resolveNodeUserAgentPreset(uaPreset, uaCustom);
       const customHeaders = textToHeaders(uaHeadersText);
@@ -98,9 +100,12 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
         setUaTimeout("");
         setUaHeadersText("");
         setValidationResult(null);
+      } else {
+        setSubmitError(data.error || `Could not create the endpoint (HTTP ${res.status}). Check the gateway and retry.`);
       }
     } catch (error) {
       console.log(`Error creating ${config.errorLabel} node:`, error);
+      setSubmitError("Could not create the endpoint. Check the gateway and retry.");
     } finally {
       setSubmitting(false);
     }
@@ -136,7 +141,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
         <>
           <Badge variant="success">Valid</Badge>
           {method === "chat" && (
-            <span className="text-sm text-text-muted">(via inference test)</span>
+            <span className="text-sm text-[var(--text-muted)]">(via inference test)</span>
           )}
         </>
       );
@@ -144,7 +149,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
     return (
       <div className="flex flex-col gap-1">
         <Badge variant="error">Invalid</Badge>
-        {error && <span className="text-sm text-red-500">{error}</span>}
+        {error && <span className="text-sm text-[var(--danger)]">{error}</span>}
       </div>
     );
   };
@@ -226,6 +231,11 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
           </Button>
           {renderValidationResult()}
         </div>
+        {submitError ? (
+          <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-pill-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+            {submitError}
+          </p>
+        ) : null}
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             onClick={handleSubmit}

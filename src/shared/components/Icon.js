@@ -110,6 +110,7 @@ import Brush from "lucide-react/dist/esm/icons/brush";
 import Mic from "lucide-react/dist/esm/icons/mic";
 import Clapperboard from "lucide-react/dist/esm/icons/clapperboard";
 import Music from "lucide-react/dist/esm/icons/music";
+import Package from "lucide-react/dist/esm/icons/package";
 
 const ICONS = {
   add: Plus, api: Link2, link: Link2, account_circle: User, account_tree: GitBranch, arrow_downward: ArrowDown,
@@ -119,7 +120,7 @@ const ICONS = {
   close: X, code: Code2, computer: Monitor, content_copy: Copy, copy: Copy, data_object: Braces, data_usage: Gauge, delete: Trash2,
   cookie: Cookie, description: FileText, dns: Database, edit: Settings, error: AlertCircle,
   download: Download, expand_more: ChevronDown, extension: Zap, file_upload: FileUp, gavel: Gavel, graphic_eq: Activity,
-  grid_view: Layers3, history: PanelLeft, image: Image, info: AlertCircle,
+  grid_view: Layers3, history: PanelLeft, image: Image, info: AlertCircle, inventory_2: Package, package: Package,
   hub: Network, key: KeyRound, language: Languages, layers: Layers3, lan: Network,
   link_off: Link2Off, lock: Lock, lock_open: LockOpen, logout: LogOut, menu: Menu, menu_book: BookOpen, moon: Moon,
   monitor_heart: HeartPulse, more_horiz: MoreHorizontal, open_in_new: ExternalLink, pause: Pause, pause_circle: CirclePause,
@@ -131,7 +132,7 @@ const ICONS = {
   warning: AlertTriangle, chat: MessageSquare, smart_toy: Bot, sun: Sun,
   apps: AppWindow, block: Ban, checklist: ListChecks, cloud: Cloud, cloud_off: CloudOff,
   cloud_upload: Cloud, expand_less: ChevronDown, filter_alt_off: FilterX, health_and_safety: HeartPulse,
-  hourglass_top: Hourglass, restart_alt: RotateCcw, rocket_launch: Rocket, schedule: Clock3,
+  hourglass_top: Hourglass, restart_alt: RotateCcw, rocket_launch: Rocket, schedule: Clock3, timer: Clock3,
   toggle_off: Square, toggle_on: CheckCircle2, triangle: Triangle, verified_user: BadgeCheck, volunteer_activism: Heart, wifi_tethering: RadioTower,
   stop_circle: StopCircle, help: CircleHelp, tune: SlidersHorizontal, public: Globe, group: Users, sync: RefreshCw, playlist_add: ListPlus,
   vpn_key: KeyRound, monitor: Monitor, cast: Cast, folder_open: FolderOpen, qr_code_scanner: ScanLine, wifi_off: WifiOff, devices: MonitorSmartphone,

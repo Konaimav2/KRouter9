@@ -40,7 +40,6 @@ import {
   QUOTA_SORT_OPTIONS,
   maskEmail,
 } from "./utils";
-import Card from "@/shared/components/Card";
 import { ConfirmModal, EditConnectionModal } from "@/shared/components";
 import { USAGE_SUPPORTED_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -821,81 +820,81 @@ export default function ProviderLimits() {
 
   if (!connectionsLoading && connectionsError) {
     return (
-      <Card padding="lg">
+      <section className="usage-panel p-6">
         <div className="flex flex-col items-start gap-3 py-6" role="alert">
-          <p className="text-sm text-[var(--color-danger)]">{connectionsError}</p>
-          <button type="button" onClick={() => fetchConnections()} className="min-h-11 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-sm font-medium hover:bg-[var(--color-surface-hover)]">
+          <p className="text-sm text-[var(--danger)]">{connectionsError}</p>
+          <button type="button" onClick={() => fetchConnections()} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">
             Retry
           </button>
         </div>
-      </Card>
+      </section>
     );
   }
 
   if (!connectionsLoading && !hasEligibleConnections) {
     return (
-      <Card padding="lg">
-        <div className="text-center py-12">
-          <Icon name="cloud_off" size={64} className="text-text-muted opacity-20" />
-          <h3 className="mt-4 text-lg font-semibold text-text">
+      <section className="usage-panel">
+        <div className="usage-empty py-12">
+          <span className="usage-empty__icon" aria-hidden="true"><Icon name="cloud_off" size={22} /></span>
+          <h3 className="text-lg font-semibold text-[var(--text)]">
             No Providers Connected
           </h3>
-          <p className="mt-2 text-sm text-text-muted max-w-md mx-auto">
+          <p className="max-w-md text-sm text-[var(--text-muted)]">
             Connect to providers with OAuth to track your API quota limits and
             usage.
           </p>
         </div>
-      </Card>
+      </section>
     );
   }
 
   if (!connectionsLoading && !hasVisibleConnections) {
     return (
-      <Card padding="lg">
-        <div className="text-center py-12">
-          <Icon name={emptyState.icon} size={64} className="text-text-muted opacity-20" />
-          <h3 className="mt-4 text-lg font-semibold text-text">
+      <section className="usage-panel">
+        <div className="usage-empty py-12">
+          <span className="usage-empty__icon" aria-hidden="true"><Icon name={emptyState.icon} size={22} /></span>
+          <h3 className="text-lg font-semibold text-[var(--text)]">
             {emptyState.title}
           </h3>
-          <p className="mt-2 text-sm text-text-muted max-w-md mx-auto">
+          <p className="max-w-md text-sm text-[var(--text-muted)]">
             {emptyState.description}
           </p>
         </div>
-      </Card>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="wr-usage space-y-4">
       {/* Header Controls */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-end">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative">
+      <div className="usage-filter-band">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="relative min-w-0">
             <button
               type="button"
               onClick={() => setProviderMenuOpen((prev) => !prev)}
-              className="flex h-11 items-center justify-between gap-1 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+              className="flex h-11 items-center justify-between gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
               aria-haspopup="menu"
               aria-expanded={providerMenuOpen}
               title="Filter quota providers"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 {providerFilter === "all" ? (
-                  <Icon name="apps" size={14} className="text-text-muted" />
+                  <Icon name="apps" size={14} className="text-[var(--text-muted)]" />
                 ) : (
                   <ProviderIcon
                     src={`/providers/${providerFilter}.png`}
                     alt={providerFilter}
                     size={18}
-                    className="size-[18px] rounded object-contain"
+                    className="size-[18px] rounded-[var(--radius-compact)] object-contain"
                     fallbackText={providerFilter.slice(0, 2).toUpperCase()}
                   />
                 )}
-                <span className="truncate hidden lg:inline">
+                <span className="hidden truncate lg:inline">
                   {selectedProviderLabel}
                 </span>
               </span>
-              <Icon name="expand_more" size={14} className="text-text-muted" />
+              <Icon name="expand_more" size={14} className="text-[var(--text-muted)]" />
             </button>
 
             {providerMenuOpen && (
@@ -906,7 +905,7 @@ export default function ProviderLimits() {
                   aria-label="Close provider filter"
                   onClick={() => setProviderMenuOpen(false)}
                 />
-                <div className="absolute left-0 z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-black/10 bg-surface/95 p-1.5 shadow-xl shadow-black/10 backdrop-blur dark:border-white/10 dark:bg-surface/95 sm:w-72">
+                <div className="absolute start-0 z-[var(--z-popover)] mt-2 w-64 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1.5 shadow-[var(--shadow-menu)] sm:w-72">
                   <button
                     type="button"
                     onClick={() => {
@@ -916,16 +915,16 @@ export default function ProviderLimits() {
                       setProviderFilter("all");
                       setProviderMenuOpen(false);
                     }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${providerFilter === "all" ? "bg-primary/10 text-primary" : "text-text hover:bg-black/5 dark:hover:bg-white/10"}`}
+                    className={`flex min-h-[var(--touch-min)] w-full items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-start text-sm transition-colors ${providerFilter === "all" ? "bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}
                   >
                     <Icon name="apps" size={22} />
                     <span className="font-medium">All providers</span>
                     {providerFilter === "all" && (
-                      <Icon name="check" size={20} className="ml-auto" />
+                      <Icon name="check" size={20} className="ms-auto" />
                     )}
                   </button>
-                  <div className="my-1 h-px bg-black/10 dark:bg-white/10" />
-                  <div className="max-h-72 overflow-y-auto pr-1">
+                  <div className="my-1 h-px bg-[var(--border-subtle)]" />
+                  <div className="max-h-72 overflow-y-auto pe-1">
                     {providerOptions.map((provider) => (
                       <button
                         key={provider}
@@ -937,20 +936,20 @@ export default function ProviderLimits() {
                           setProviderFilter(provider);
                           setProviderMenuOpen(false);
                         }}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${providerFilter === provider ? "bg-primary/10 text-primary" : "text-text hover:bg-black/5 dark:hover:bg-white/10"}`}
+                        className={`flex min-h-[var(--touch-min)] w-full items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-start text-sm transition-colors ${providerFilter === provider ? "bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}
                       >
                         <ProviderIcon
                           src={`/providers/${provider}.png`}
                           alt={provider}
                           size={24}
-                          className="size-6 rounded-md object-contain"
+                          className="size-6 rounded-[var(--radius-compact)] object-contain"
                           fallbackText={provider.slice(0, 2).toUpperCase()}
                         />
                         <span className="font-medium">
                           {providerDisplayName(provider)}
                         </span>
                         {providerFilter === provider && (
-                          <Icon name="check" size={20} className="ml-auto" />
+                          <Icon name="check" size={20} className="ms-auto" />
                         )}
                       </button>
                     ))}
@@ -968,7 +967,7 @@ export default function ProviderLimits() {
               }
               setAccountFilter(nextValue);
             }}
-            className="h-11 min-w-11 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+            className="h-11 min-w-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] outline-none transition-colors hover:bg-[var(--surface-hover)]"
             aria-label="Filter accounts by status"
           >
             {ACCOUNT_FILTER_OPTIONS.map((option) => (
@@ -983,7 +982,7 @@ export default function ProviderLimits() {
             title={showEmails ? "Hide account emails" : "Show account emails"}
             aria-label={showEmails ? "Hide account emails" : "Show account emails"}
             aria-pressed={showEmails}
-            className="h-11 min-w-11 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+            className="h-11 min-w-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] outline-none transition-colors hover:bg-[var(--surface-hover)]"
           >
             <Icon name={showEmails ? "visibility" : "visibility_off"} size={18} className="align-middle" />
           </button>
@@ -992,7 +991,7 @@ export default function ProviderLimits() {
             <select
               value={quotaSortMode}
               onChange={(event) => setQuotaSortMode(event.target.value)}
-              className="h-11 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+              className="h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] outline-none transition-colors hover:bg-[var(--surface-hover)]"
               aria-label="Sort Codex quotas by remaining"
             >
               {QUOTA_SORT_OPTIONS.map((option) => (
@@ -1007,7 +1006,7 @@ export default function ProviderLimits() {
             type="button"
             onClick={() => toggleExpiringSort(setPage, setExpiringFirst)}
             aria-pressed={expiringFirst}
-            className={`flex min-h-11 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs transition-colors ${expiringFirst ? "border-amber-500/40 bg-amber-500/10 text-amber-500" : "border-black/10 text-text hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5"}`}
+            className={`flex min-h-11 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border px-2 text-xs transition-colors ${expiringFirst ? "border-[var(--warning)] bg-[var(--warning-pill-bg)] text-[var(--warning)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}
             aria-label={expiringFirst ? "Expiring first: switch to A-Z account order" : "A-Z: switch to expiring account order"}
             title={expiringFirst ? "Switch to A-Z account order" : "Switch to expiring account order"}
           >
@@ -1020,7 +1019,7 @@ export default function ProviderLimits() {
             type="button"
             onClick={handleDisableDepleted}
             disabled={bulkToggling}
-            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-danger/30 px-2 text-xs text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
+            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--danger-pill-bg)] px-2 text-xs text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)] disabled:opacity-50"
             title="Disable connections with depleted quota on the current page"
           >
             <Icon name="block" size={14} />
@@ -1032,7 +1031,7 @@ export default function ProviderLimits() {
             type="button"
             onClick={handleEnableAvailable}
             disabled={bulkToggling}
-            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-success/30 px-2 text-xs text-success transition-colors hover:bg-success/10 disabled:opacity-50"
+            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--success-pill-bg)] px-2 text-xs text-[var(--success)] transition-colors hover:bg-[var(--success-wash)] disabled:opacity-50"
             title="Enable connections that still have quota on the current page"
           >
             <Icon name="check_circle" size={14} />
@@ -1042,27 +1041,26 @@ export default function ProviderLimits() {
           {/* Auto-refresh toggle */}
           <button
             onClick={() => setAutoRefresh((prev) => !prev)}
-            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-black/10 px-2 text-xs transition-colors hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5"
+            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
             title={autoRefresh ? "Disable auto-refresh" : "Enable auto-refresh"}
           >
-            <Icon name={autoRefresh ? "toggle_on" : "toggle_off"} size={14} className={autoRefresh ? "text-primary" : "text-text-muted"} />
-            <span className="hidden text-text sm:inline">
+            <Icon name={autoRefresh ? "toggle_on" : "toggle_off"} size={14} className={autoRefresh ? "text-[var(--accent)]" : "text-[var(--text-muted)]"} />
+            <span className="hidden text-[var(--text)] sm:inline">
               Auto-refresh
             </span>
             {autoRefresh && (
-              <span className="text-micro text-text-muted tabular-nums">
+              <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
                 ({countdown}s)
               </span>
             )}
           </button>
-
 
           {/* Refresh all button */}
           <button
             type="button"
             onClick={() => refreshAll(true)}
             disabled={refreshingAll}
-            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-black/10 px-2 text-xs text-text transition-colors hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5 disabled:opacity-50"
+            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
             title="Refresh all"
           >
             <Icon name="refresh" size={14} className={refreshingAll ? "animate-spin" : ""} />
@@ -1070,16 +1068,16 @@ export default function ProviderLimits() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3 border-b border-border pb-3 text-xs text-text-muted"><span>Earlier reset</span><span className="ml-auto">Later or unknown reset</span></div>
+      <div className="flex items-center gap-3 border-b border-[var(--border-subtle)] pb-3 text-xs text-[var(--text-muted)]"><span>Earlier reset</span><span className="ms-auto">Later or unknown reset</span></div>
 
       {/* Global reset runway */}
       {expiringFirst && (
-        <div className="border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary">
+        <div className="rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--accent-wash)] px-3 py-2 text-xs text-[var(--accent)]">
           Expiring-first is active. Ordering is requested from the server before this page is rendered.
         </div>
       )}
 
-      <div className="relative space-y-0 border-l-2 border-primary/50 pl-4">
+      <div className="relative space-y-3">
         {sortedConnections.map((conn) => {
           const quota = quotaData[conn.id];
           const isLoading = loading[conn.id];
@@ -1106,13 +1104,12 @@ export default function ProviderLimits() {
           return (
             <div
               key={conn.id}
-              className={`relative min-w-0 border-b border-border bg-surface ${isInactive ? "bg-surface-2/40" : ""}`}
+              className={`min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] shadow-[var(--shadow-panel)] ${isInactive ? "bg-[var(--surface-muted)]" : "bg-[var(--surface)]"}`}
             >
-              <span className="absolute -left-[1.32rem] top-5 size-2.5 border-2 border-primary bg-surface" aria-hidden="true" />
-              <div className="px-3 py-2 border-b border-black/10 dark:border-white/10">
+              <div className="border-b border-[var(--border-subtle)] px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 basis-[14rem] items-center gap-2">
-                    <div className="w-8 h-8 shrink-0 rounded-md flex items-center justify-center overflow-hidden">
+                    <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-compact)] bg-[var(--surface-muted)]">
                       <ProviderIcon
                         src={`/providers/${conn.provider}.png`}
                         alt={conn.provider}
@@ -1124,40 +1121,40 @@ export default function ProviderLimits() {
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-text break-words [overflow-wrap:anywhere]" title={providerDisplayName(conn.provider)}>
+                      <h3 className="break-words text-sm font-semibold text-[var(--text)] [overflow-wrap:anywhere]" title={providerDisplayName(conn.provider)}>
                         {providerDisplayName(conn.provider)}
                       </h3>
                       {getConnectionLabel(conn) ? (
-                        <p className="text-xs text-text-muted break-words [overflow-wrap:anywhere]" title={displayAccountText(getConnectionLabel(conn))}>
+                        <p className="break-words text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]" title={displayAccountText(getConnectionLabel(conn))}>
                           {displayAccountText(getConnectionLabel(conn))}
                         </p>
                       ) : null}
                       {getConnectionSecondaryLabel(conn) ? (
-                        <p className="text-[11px] text-text-muted break-words [overflow-wrap:anywhere]" title={displayAccountText(getConnectionSecondaryLabel(conn))}>
+                        <p className="break-words text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]" title={displayAccountText(getConnectionSecondaryLabel(conn))}>
                           {displayAccountText(getConnectionSecondaryLabel(conn))}
                         </p>
                       ) : null}
                       {conn.provider === "kiro" && (
                         <div className="mt-1 flex flex-wrap items-center gap-1">
-                          <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-micro font-semibold text-brand-600 dark:text-brand-300">
+                          <span className="usage-pill usage-pill--accent">
                             {kiroMethodLabel(conn)}
                           </span>
                           {kiroRegion(conn) && (
-                            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-micro font-semibold text-blue-600 dark:text-blue-400">
+                            <span className="usage-pill usage-pill--info">
                               {kiroRegion(conn)}
                             </span>
                           )}
                           <span
-                            className={`rounded-full px-2 py-0.5 text-micro font-semibold ${
+                            className={`usage-pill ${
                               isInactive
-                                ? "bg-surface-2 text-text-muted"
+                                ? "usage-pill--neutral"
                                 : conn.testStatus === "active" || conn.testStatus === "success"
-                                  ? "bg-green-500/10 text-green-600 dark:text-green-400"
+                                  ? "usage-pill--success"
                                   : conn.testStatus === "refresh-invalid"
-                                    ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
+                                    ? "usage-pill--warning"
                                     : conn.testStatus === "error" || conn.testStatus === "expired" || conn.testStatus === "unavailable"
-                                      ? "bg-red-500/10 text-red-600 dark:text-red-400"
-                                      : "bg-surface-2 text-text-muted"
+                                      ? "usage-pill--danger"
+                                      : "usage-pill--neutral"
                             }`}
                             title={conn.lastError ? `${errorClassLabel(normalizeErrorClass(conn))}: ${conn.lastError}` : undefined}
                           >
@@ -1168,7 +1165,7 @@ export default function ProviderLimits() {
                               type="button"
                               onClick={() => copy(conn.providerSpecificData.profileArn, conn.id)}
                               title={conn.providerSpecificData.profileArn}
-                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border-subtle px-2 py-0.5 text-micro text-text-muted transition-colors hover:text-primary"
+                              className="hit-target inline-flex max-w-full items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs text-[var(--text-muted)] transition-colors hover:text-[var(--accent)]"
                             >
                               <Icon name={copied === conn.id ? "check" : "content_copy"} size={12} />
                               <code className="truncate font-mono">
@@ -1188,7 +1185,7 @@ export default function ProviderLimits() {
                       aria-expanded={!isCollapsed}
                       aria-controls={`quota-body-${conn.id}`}
                       onClick={() => setCollapsedAccounts((current) => ({ ...current, [conn.id]: !isCollapsed }))}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
+                      className="flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
                     >
                       <Icon name={isCollapsed ? "expand_more" : "expand_less"} size={18} />
                     </button>
@@ -1210,10 +1207,10 @@ export default function ProviderLimits() {
                                 ? `Use one Codex reset credit. ${resetCreditCount} available.`
                                 : "No Codex reset credits available"
                             }
-                            className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                            className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-control)] border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                               resetCreditCount > 0
-                                ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
-                                : "border-black/10 bg-black/[0.02] text-text-muted dark:border-white/10 dark:bg-white/[0.03]"
+                                ? "border-[var(--border-strong)] bg-[var(--accent-pill-bg)] text-[var(--accent)] hover:bg-[var(--accent-wash)]"
+                                : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
                             }`}
                           >
                             <Icon name={isResettingLimit ? "progress_activity" : "restart_alt"} size={15} className={isResettingLimit ? "animate-spin" : ""} />
@@ -1226,7 +1223,7 @@ export default function ProviderLimits() {
                             onClick={() => handleViewCodexResetCredits(conn)}
                             disabled={isLoading || rowBusy}
                             aria-label="View Codex reset credit expiry"
-                            className="flex h-11 w-11 items-center justify-center rounded-lg border border-black/10 text-text-muted transition-colors hover:bg-black/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/5"
+                            className="flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <Icon name="schedule" size={17} />
                           </button>
@@ -1239,7 +1236,7 @@ export default function ProviderLimits() {
                           type="button"
                           onClick={() => toggleAutoPing(conn.id, conn.provider, !(autoPingMaps[conn.provider]?.[conn.id] === true))}
                           aria-label="Toggle auto-ping"
-                          className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-black/5 dark:hover:bg-white/5 ${autoPingMaps[conn.provider]?.[conn.id] === true ? "text-primary" : "text-text-muted"}`}
+                          className={`flex size-11 items-center justify-center rounded-[var(--radius-control)] transition-colors hover:bg-[var(--surface-hover)] ${autoPingMaps[conn.provider]?.[conn.id] === true ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
                         >
                           <Icon name="bolt" size={18} />
                         </button>
@@ -1251,9 +1248,9 @@ export default function ProviderLimits() {
                         onClick={() => refreshProvider(conn.id, conn.provider)}
                         disabled={isLoading || rowBusy}
                         aria-label="Refresh quota"
-                        className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                        className="flex size-11 items-center justify-center rounded-[var(--radius-control)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
                       >
-                        <Icon name="refresh" size={18} className={`text-text-muted ${isLoading ? "animate-spin" : ""}`} />
+                        <Icon name="refresh" size={18} className={`text-[var(--text-muted)] ${isLoading ? "animate-spin" : ""}`} />
                       </button>
                     </Tooltip>
                     <Tooltip text="Edit connection">
@@ -1265,7 +1262,7 @@ export default function ProviderLimits() {
                         }}
                         disabled={rowBusy}
                         aria-label="Edit connection"
-                        className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary transition-colors disabled:opacity-50"
+                        className="flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--accent)] disabled:opacity-50"
                       >
                         <Icon name="edit" size={18} />
                       </button>
@@ -1276,13 +1273,13 @@ export default function ProviderLimits() {
                         onClick={() => handleDeleteConnection(conn.id)}
                         disabled={rowBusy}
                         aria-label="Delete connection"
-                        className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-red-500/10 text-red-600 transition-colors disabled:opacity-50"
+                        className="flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)] disabled:opacity-50"
                       >
-                        <Icon name="delete" size={18} className={deletingId === conn.id ? "animate-pulse" : ""} />
+                        <Icon name="delete" size={18} />
                       </button>
                     </Tooltip>
                     <div
-                      className="inline-flex items-center pl-0.5"
+                      className="inline-flex items-center ps-0.5"
                       title={
                         (conn.isActive ?? true)
                           ? "Disable connection"
@@ -1303,34 +1300,35 @@ export default function ProviderLimits() {
                 </div>
               </div>
 
-              <div id={`quota-body-${conn.id}`} hidden={isCollapsed} className="px-2 py-1.5">
+              <div id={`quota-body-${conn.id}`} hidden={isCollapsed} className="px-4 py-3">
                 {!isCollapsed && <>
                 {isLoading ? (
-                  <div className="text-center py-5 text-text-muted">
+                  <div role="status" className="py-5 text-center text-[var(--text-muted)]">
                     <Icon name="progress_activity" size={28} className="animate-spin" />
+                    <span className="sr-only">Loading quota</span>
                   </div>
                 ) : error ? (
-                  <div className="text-center py-5">
-                    <Icon name="error" size={28} className="text-red-500" />
-                    <p className="mt-1.5 break-words line-clamp-3 text-xs text-text-muted" title={error}>{error}</p>
+                  <div className="py-5 text-center">
+                    <Icon name="error" size={28} className="text-[var(--danger)]" />
+                    <p className="mt-1.5 line-clamp-3 break-words text-xs text-[var(--text-muted)]" title={error}>{error}</p>
                   </div>
                 ) : quota?.message && hasNoQuotas ? (
-                  <div className="text-center py-5">
-                    <p className="break-words line-clamp-3 text-xs text-text-muted" title={quota.message}>{quota.message}</p>
+                  <div className="py-5 text-center">
+                    <p className="line-clamp-3 break-words text-xs text-[var(--text-muted)]" title={quota.message}>{quota.message}</p>
                   </div>
                 ) : hasNoQuotas ? (
-                  <div className="text-center py-5">
-                    <Icon name="data_usage" size={28} className="text-text-muted opacity-40" />
-                    <p className="mt-1.5 text-xs text-text-muted">No quota reported by this provider</p>
+                  <div className="py-5 text-center">
+                    <Icon name="data_usage" size={28} className="text-[var(--text-muted)]" />
+                    <p className="mt-1.5 text-xs text-[var(--text-muted)]">No quota reported by this provider</p>
                   </div>
                 ) : (
                   <>
                     {isDepleted && (
-                      <div className="mb-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-2 py-1 text-center text-[11px] font-medium text-red-600 dark:text-red-400">
+                      <div className="mb-2 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-pill-bg)] px-2 py-1 text-center text-xs font-medium text-[var(--danger)]">
                         Quota depleted. Resets at the time shown below
                       </div>
                     )}
-                    {noQuotaRows.map((row) => <p key={getQuotaVisibilityKey(row) || row.name} className="break-words px-1 py-2 text-xs text-text-muted">{row.name}: No quota reported by this provider</p>)}
+                    {noQuotaRows.map((row) => <p key={getQuotaVisibilityKey(row) || row.name} className="break-words px-1 py-2 text-xs text-[var(--text-muted)]">{row.name}: No quota reported by this provider</p>)}
                     <QuotaTable
                       quotas={reportedQuotas}
                       compact
@@ -1343,12 +1341,12 @@ export default function ProviderLimits() {
                   </>
                 )}
                 {quota?.message && !hasNoQuotas && !error && !isLoading && (
-                  <p className="mt-2 px-1 text-micro leading-relaxed text-text-muted">
+                  <p className="mt-2 px-1 text-xs leading-relaxed text-[var(--text-muted)]">
                     {quota.message}
                   </p>
                 )}
                 {hiddenQuotaRows.length > 0 && (
-                  <div className="mt-2 flex min-w-0 items-center gap-1 border-t border-black/5 pt-2 text-micro text-text-muted dark:border-white/5">
+                  <div className="mt-2 flex min-w-0 items-center gap-1 border-t border-[var(--border-subtle)] pt-2 text-xs text-[var(--text-muted)]">
                     <Icon name="visibility_off" size={14} className="shrink-0" />
                     <span className="shrink-0">Hidden:</span>
                     <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap pb-2">
@@ -1357,7 +1355,7 @@ export default function ProviderLimits() {
                           key={getQuotaVisibilityKey(quotaRow)}
                           type="button"
                           onClick={() => handleShowQuota(conn.provider, quotaRow)}
-                          className="shrink-0 rounded-md border border-black/10 px-1.5 py-0.5 transition-colors hover:bg-black/5 hover:text-text dark:border-white/10 dark:hover:bg-white/5"
+                          className="hit-target shrink-0 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
                           title="Show this quota row"
                         >
                           {quotaRow.name}
@@ -1373,9 +1371,9 @@ export default function ProviderLimits() {
         })}
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-black/[0.02] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+      <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow-panel)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-text-muted">{connectionsPageSummary}</span>
+            <span className="text-xs text-[var(--text-muted)]">{connectionsPageSummary}</span>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={isCustomPageSize ? "custom" : String(pageSize)}
@@ -1389,7 +1387,7 @@ export default function ProviderLimits() {
                     setCustomPageSizeInput(String(nextPageSize));
                   }
                 }}
-                className="h-11 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+                className="h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] outline-none transition-colors hover:bg-[var(--surface-hover)]"
                 aria-label="Accounts per page"
               >
                 {ACCOUNT_PAGE_SIZE_OPTIONS.map((option) => (
@@ -1429,20 +1427,20 @@ export default function ProviderLimits() {
                   setPageSize(nextPageSize);
                   setCustomPageSizeInput(String(nextPageSize));
                 }}
-                className="h-11 w-20 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+                className="h-11 w-20 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs text-[var(--text)] outline-none transition-colors hover:bg-[var(--surface-hover)]"
                 aria-label="Custom accounts per page"
                 placeholder="Custom"
               />
-              <span className="text-xs text-text-muted">Page {pagination.page} / {pagination.totalPages}</span>
+              <span className="text-xs text-[var(--text-muted)]">Page {pagination.page} / {pagination.totalPages}</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPage(1)}
                 disabled={
                   pagination.page <= 1 || connectionsLoading || refreshingAll
                 }
-                className="flex h-11 shrink-0 items-center rounded-lg border border-black/10 px-3 text-xs text-text transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
+                className="flex h-11 shrink-0 items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 First Page
               </button>
@@ -1454,7 +1452,7 @@ export default function ProviderLimits() {
                 disabled={
                   pagination.page <= 1 || connectionsLoading || refreshingAll
                 }
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-black/10 text-text transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
+                className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Previous accounts page"
               >
                 <Icon name="chevron_left" size={16} />
@@ -1471,7 +1469,7 @@ export default function ProviderLimits() {
                   connectionsLoading ||
                   refreshingAll
                 }
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-black/10 text-text transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
+                className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Next accounts page"
               >
                 <Icon name="chevron_right" size={16} />
@@ -1484,7 +1482,7 @@ export default function ProviderLimits() {
                   connectionsLoading ||
                   refreshingAll
                 }
-                className="flex h-11 shrink-0 items-center rounded-lg border border-black/10 px-3 text-xs text-text transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
+                className="flex h-11 shrink-0 items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Last Page
               </button>
@@ -1512,62 +1510,62 @@ export default function ProviderLimits() {
       />
 
       {resetCreditsState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl overflow-hidden rounded-[var(--dialog-radius)] border border-[var(--dialog-border)] bg-[var(--dialog-bg)] shadow-[var(--shadow-float)]">
-            <div className="flex items-start justify-between gap-3 border-b border-black/10 bg-black/[0.03] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--overlay)] p-4">
+          <div className="w-full max-w-2xl overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)]">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
               <div className="min-w-0">
-                <h3 className="text-base font-semibold text-text">Codex Reset Credit Expiry</h3>
-                <p className="mt-0.5 truncate text-xs text-text-muted">
+                <h3 className="text-base font-semibold text-[var(--text)]">Codex Reset Credit Expiry</h3>
+                <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                   {getConnectionLabel(resetCreditsState.connection) || "Codex account"}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setResetCreditsState(null)}
-                className="flex size-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-black/5 hover:text-text dark:hover:bg-white/5"
+                className="flex size-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
                 aria-label="Close reset credit expiry modal"
               >
                 <Icon name="close" size={18} />
               </button>
             </div>
 
-            <div className="max-h-[70vh] overflow-auto bg-[var(--dialog-bg)] p-4">
+            <div className="max-h-[70vh] overflow-auto bg-[var(--surface-raised)] p-4">
               {resetCreditsState.loading ? (
-                <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-muted">
+                <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--text-muted)]">
                   <Icon name="progress_activity" size={20} className="animate-spin" />
                   Loading reset credits...
                 </div>
               ) : resetCreditsState.error ? (
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+                <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-pill-bg)] px-3 py-2 text-sm text-[var(--danger)]">
                   {resetCreditsState.error}
                 </div>
               ) : resetCreditsState.data?.credits?.length ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-xl border border-black/10 bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--text-muted)]">
                     <span>{resetCreditsState.data.credits.length} reset credit{resetCreditsState.data.credits.length === 1 ? "" : "s"}</span>
                     <span>{resetCreditsState.data.availableCount ?? 0} available</span>
                   </div>
-                  <div className="overflow-x-auto rounded-xl border border-black/10 dark:border-white/10">
-                    <table className="w-full min-w-[560px] text-left text-sm">
-                      <thead className="bg-black/[0.03] text-xs uppercase tracking-wide text-text-muted dark:bg-white/[0.04]">
+                  <div className="usage-table-scroll rounded-[var(--radius-control)] border border-[var(--border)]">
+                    <table className="usage-data-table usage-table w-full min-w-[560px] text-start">
+                      <thead className="text-[var(--text-muted)]">
                         <tr>
-                          <th className="px-3 py-2 font-medium">Status</th>
-                          <th className="px-3 py-2 font-medium">Granted At</th>
-                          <th className="px-3 py-2 font-medium">Expires At</th>
-                          <th className="px-3 py-2 font-medium">Remaining</th>
+                          <th scope="col" className="px-3 py-2 text-start">Status</th>
+                          <th scope="col" className="px-3 py-2 text-start">Granted At</th>
+                          <th scope="col" className="px-3 py-2 text-start">Expires At</th>
+                          <th scope="col" className="px-3 py-2 text-start">Remaining</th>
                         </tr>
                       </thead>
                       <tbody>
                         {resetCreditsState.data.credits.map((credit, index) => (
-                          <tr key={`${credit.status}-${credit.expiresAt || index}`} className="border-t border-black/5 dark:border-white/5">
+                          <tr key={`${credit.status}-${credit.expiresAt || index}`} className="border-t border-[var(--border-subtle)]">
                             <td className="px-3 py-2">
-                              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                              <span className="usage-pill usage-pill--accent">
                                 {credit.status || "unknown"}
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-text-muted">{formatCreditDate(credit.grantedAt)}</td>
-                            <td className="px-3 py-2 text-text">{formatCreditDate(credit.expiresAt)}</td>
-                            <td className="px-3 py-2 font-medium text-text">{formatTimeRemaining(credit.expiresAt)}</td>
+                            <td className="px-3 py-2 text-[var(--text-muted)]">{formatCreditDate(credit.grantedAt)}</td>
+                            <td className="px-3 py-2 text-[var(--text)]">{formatCreditDate(credit.expiresAt)}</td>
+                            <td className="px-3 py-2 font-medium text-[var(--text)]">{formatTimeRemaining(credit.expiresAt)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1575,7 +1573,7 @@ export default function ProviderLimits() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-black/10 bg-black/[0.02] px-3 py-8 text-center text-sm text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-8 text-center text-sm text-[var(--text-muted)]">
                   No reset credit details returned for this account.
                 </div>
               )}

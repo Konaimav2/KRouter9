@@ -37,40 +37,154 @@ const css = readFileSync(new URL("src/app/globals.css", ROOT), "utf8");
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-// ---- token resolution (same method as ui-fix-a-tokens) ------------------------
-function blockBody(selector) {
-  const start = css.indexOf(`${selector} {`);
-  if (start < 0) throw new Error(`missing block ${selector}`);
-  const open = css.indexOf("{", start);
-  return css.slice(open + 1, css.indexOf("}", open));
+// ---- token resolution (Warm Relay: :root light, .dark/.code-surface/.log-surface dark) ----
+function stripComments(input) {
+  return input.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+function parseBlocks(source) {
+  const blocks = [];
+  const clean = stripComments(source).replace(/@(?:import|custom-variant)[^;]*;\s*/g, "");
+  for (const m of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    blocks.push({ selectors: m[1].trim().split(",").map((s) => s.trim()), body: m[2] });
+  }
+  return blocks;
 }
 function parseVars(body) {
   const vars = {};
   for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
   return vars;
 }
-const darkVars = parseVars(blockBody(":root"));
-const lightVars = { ...darkVars, ...parseVars(blockBody(":root:not(.dark)")) };
-const themes = { dark: darkVars, light: lightVars };
-function resolve(vars, name, depth = 0) {
-  if (depth > 12) throw new Error(`var loop at ${name}`);
-  if (name.startsWith("#")) return name;
-  const raw = vars[name];
-  if (raw === undefined) return undefined;
-  const ref = raw.match(/^var\((--[\w-]+)\)$/);
-  return ref ? resolve(vars, ref[1], depth + 1) : raw;
+const blocks = parseBlocks(css);
+function scopeVars(selector) {
+  const vars = {};
+  for (const b of blocks) if (b.selectors.includes(selector)) Object.assign(vars, parseVars(b.body));
+  return vars;
 }
-function luminance(hex) {
-  let h = hex.replace("#", "");
-  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const rootVars = scopeVars(":root");
+const themes = {
+  light: { ...rootVars },
+  dark: { ...rootVars, ...scopeVars(".dark") },
+  code: { ...rootVars, ...scopeVars(".code-surface") },
+  log: { ...rootVars, ...scopeVars(".log-surface") },
+};
+function splitTopLevel(input) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of input) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth -= 1;
+    if (ch === "," && depth === 0) { parts.push(current.trim()); current = ""; }
+    else current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+function parseHexColor(value) {
+  let h = value.slice(1);
+  if (h.length === 3 || h.length === 4) h = h.split("").map((c) => c + c).join("");
+  return {
+    r: parseInt(h.slice(0, 2), 16),
+    g: parseInt(h.slice(2, 4), 16),
+    b: parseInt(h.slice(4, 6), 16),
+    a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+  };
+}
+function parseRgbColor(value) {
+  const inner = value.slice(value.indexOf("(") + 1, value.lastIndexOf(")")).trim();
+  let channels;
+  let alphaStr;
+  if (inner.includes(",")) {
+    const parts = inner.split(",").map((s) => s.trim());
+    channels = parts.slice(0, 3);
+    alphaStr = parts[3];
+  } else {
+    const [rgbPart, alphaPart] = inner.split("/").map((s) => s.trim());
+    channels = rgbPart.split(/\s+/).slice(0, 3);
+    alphaStr = alphaPart;
+  }
+  const channel = (v) => (v.endsWith("%") ? (parseFloat(v) / 100) * 255 : parseFloat(v));
+  const alpha = (v) => (v === undefined ? 1 : v.endsWith("%") ? parseFloat(v) / 100 : parseFloat(v));
+  return { r: channel(channels[0]), g: channel(channels[1]), b: channel(channels[2]), a: alpha(alphaStr) };
+}
+function colorResolver(vars, label) {
+  const cache = new Map();
+  const active = new Set();
+  function resolve(name) {
+    if (cache.has(name)) return cache.get(name);
+    if (!(name in vars)) throw new Error(`${label}: unknown token ${name}`);
+    if (active.has(name)) throw new Error(`${label}: var loop at ${name}`);
+    active.add(name);
+    const color = parseValue(vars[name]);
+    active.delete(name);
+    cache.set(name, color);
+    return color;
+  }
+  function parseMixPart(part) {
+    let text = part.trim();
+    let percent;
+    const trailing = text.match(/^(.*?)\s+(\d+(?:\.\d+)?)%$/);
+    const leading = text.match(/^(\d+(?:\.\d+)?)%\s+(.*)$/);
+    if (trailing) { text = trailing[1].trim(); percent = parseFloat(trailing[2]); }
+    else if (leading) { percent = parseFloat(leading[1]); text = leading[2].trim(); }
+    return { color: parseValue(text), percent };
+  }
+  function parseColorMix(value) {
+    const inner = value.slice(value.indexOf("(") + 1, value.lastIndexOf(")"));
+    const parts = splitTopLevel(inner);
+    if (parts.length < 3 || !/^in\s+srgb$/i.test(parts[0])) throw new Error(`${label}: unsupported color-mix ${value}`);
+    const first = parseMixPart(parts[1]);
+    const second = parseMixPart(parts[2]);
+    let p1 = first.percent;
+    let p2 = second.percent;
+    if (p1 === undefined && p2 === undefined) { p1 = 50; p2 = 50; }
+    else if (p1 === undefined) p1 = 100 - p2;
+    else if (p2 === undefined) p2 = 100 - p1;
+    const total = p1 + p2;
+    const w1 = p1 / total;
+    const w2 = p2 / total;
+    const c1 = first.color;
+    const c2 = second.color;
+    const a = c1.a * w1 + c2.a * w2;
+    if (a === 0) return { r: 0, g: 0, b: 0, a: 0 };
+    const channel = (key) => (c1[key] * c1.a * w1 + c2[key] * c2.a * w2) / a;
+    return { r: channel("r"), g: channel("g"), b: channel("b"), a };
+  }
+  function parseValue(raw) {
+    const value = raw.trim().replace(/\s*!important\s*$/i, "");
+    const ref = value.match(/^var\((--[\w-]+)\)$/);
+    if (ref) return resolve(ref[1]);
+    if (/^#[0-9a-f]{3,8}$/i.test(value)) return parseHexColor(value);
+    if (/^rgba?\(/i.test(value)) return parseRgbColor(value);
+    if (value.toLowerCase() === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+    if (/^color-mix\(/i.test(value)) return parseColorMix(value);
+    throw new Error(`${label}: unresolved token value ${raw}`);
+  }
+  return resolve;
+}
+const resolvers = Object.fromEntries(Object.entries(themes).map(([name, vars]) => [name, colorResolver(vars, name)]));
+function luminance(color) {
+  const lin = (v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(color.r) + 0.7152 * lin(color.g) + 0.0722 * lin(color.b);
 }
 function contrast(theme, fg, bg) {
-  const a = resolve(themes[theme], fg);
-  const b = resolve(themes[theme], bg);
-  if (!(a || "").startsWith("#") || !(b || "").startsWith("#")) throw new Error(`${theme}: ${fg}=${a} ${bg}=${b} unresolved`);
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const resolve = resolvers[theme];
+  if (!resolve) throw new Error(`unknown theme ${theme}`);
+  const fgColor = resolve(fg);
+  const bgColor = resolve(bg);
+  if (bgColor.a < 1) throw new Error(`${theme}: ${bg} background must be opaque`);
+  const solidFg = fgColor.a < 1
+    ? {
+        r: fgColor.r * fgColor.a + bgColor.r * (1 - fgColor.a),
+        g: fgColor.g * fgColor.a + bgColor.g * (1 - fgColor.a),
+        b: fgColor.b * fgColor.a + bgColor.b * (1 - fgColor.a),
+        a: 1,
+      }
+    : fgColor;
+  const [hi, lo] = [luminance(solidFg), luminance(bgColor)].sort((x, y) => y - x);
   return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
 }
 
@@ -118,8 +232,8 @@ function scan(file) {
 }
 const cls = (el) => el.attrs.className || "";
 const named = (el) => Boolean(el.attrs["aria-label"] || el.attrs["aria-labelledby"]);
-const is44 = (c = "") => /\bsize-11\b/.test(c) || (/\b(min-)?h-11\b/.test(c) && /\b(min-)?w-11\b/.test(c));
-const tall44 = (c = "") => /\b(min-h-11|h-11|size-11|min-h-12)\b/.test(c);
+const is44 = (c = "") => /\bsize-11\b/.test(c) || (/\b(min-)?h-11\b/.test(c) && /\b(min-)?w-11\b/.test(c)) || /\bmedia-icon-btn\b/.test(c);
+const tall44 = (c = "") => /\b(min-h-11|h-11|size-11|min-h-12)\b/.test(c) || /\b(media-control|media-icon-btn)\b/.test(c);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -199,19 +313,21 @@ function res(body, status = 200) {
 
 // =================================================================================
 describe("F1 surfaces: token pairs computed from globals.css", () => {
-  it("documents the defect: theme text on bg-sidebar is unreadable in light", () => {
-    expect(contrast("light", "--color-text-main", "--color-sidebar")).toBeLessThan(1.5);
-    expect(contrast("light", "--color-text-muted", "--color-sidebar")).toBeLessThan(4.5);
+  it("light and dark: rail text tokens on bg-sidebar (the rail surface) >= 4.5:1", () => {
+    for (const theme of ["light", "dark"]) {
+      expect(contrast(theme, "--text", "--surface")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme, "--text-muted", "--surface")).toBeGreaterThanOrEqual(4.5);
+    }
   });
   const PAIRS = [
-    ["--color-code-fg", "--color-code-bg"],
-    ["--color-code-muted", "--color-code-bg"],
-    ["--color-text-main", "--color-surface-2"],
-    ["--color-text-muted", "--color-surface-2"],
-    ["--color-primary", "--color-surface-2"],
-    ["--color-text-muted", "--color-surface"],
-    ["--color-danger", "--color-surface"],
-    ["--color-danger", "--color-bg"],
+    ["--code-fg", "--code-bg"],
+    ["--code-muted", "--code-bg"],
+    ["--text", "--surface-muted"],
+    ["--text-muted", "--surface-muted"],
+    ["--accent", "--surface-muted"],
+    ["--text-muted", "--surface"],
+    ["--danger", "--surface"],
+    ["--danger", "--bg"],
   ];
   for (const theme of ["light", "dark"]) {
     for (const [fg, bg] of PAIRS) {
@@ -232,13 +348,21 @@ describe("F1 surfaces: no bg-sidebar outside the rail", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("the shared .code-surface/.log-surface rule pairs code-bg with code-fg", () => {
+    expect(css).toMatch(/\.code-surface,\s*\.log-surface\s*\{[^}]*background:\s*var\(--code-bg\)[^}]*color:\s*var\(--code-fg\)/);
+  });
+
   it.each([...CARDS, COMBO])("%s: code-like blocks use the code-bg/code-fg pair at full opacity", (file) => {
-    const blocks = scan(file).filter((el) => el.tag === "pre" || (el.tag === "code" && /\bbg-/.test(cls(el))));
+    const blocks = scan(file).filter((el) => el.tag === "pre" || (el.tag === "code" && /(?:\bbg-|\bcode-surface\b)/.test(cls(el))));
     expect(blocks.length, file).toBeGreaterThan(0);
     for (const el of blocks) {
       const c = cls(el);
-      expect(c, `${file}:${el.line}`).toMatch(/bg-code-bg|bg-\[var\(--color-code-bg\)\]/);
-      expect(c, `${file}:${el.line}`).toMatch(/text-code-(fg|muted)|text-\[var\(--color-code-(fg|muted)\)\]/);
+      const usesCodeSurface = /\bcode-surface\b/.test(c);
+      expect(c, `${file}:${el.line}`).toMatch(/\bcode-surface\b|bg-code-bg|bg-\[var\(--(?:color-)?code-bg\)\]/);
+      if (!usesCodeSurface) {
+        expect(c, `${file}:${el.line}`).toMatch(/text-code-(fg|muted)|text-\[var\(--(?:color-)?code-(fg|muted)\)\]/);
+      }
+      expect(c, `${file}:${el.line}`).not.toMatch(/text-\[var\(--(?:color-)?text(?:-[a-z]+)?\)\]/);
       expect(c, `${file}:${el.line}`).not.toMatch(/\bopacity-\d+/);
     }
   });
@@ -248,10 +372,10 @@ describe("F1 surfaces: no bg-sidebar outside the rail", () => {
     `${DASH}providers/components/ModelsCard.js`,
     `${DASH}providers/[id]/CompatibleModelsSection.js`,
     `${DASH}providers/[id]/PassthroughModelsSection.js`,
-  ])("%s: model chips use the surface-2 pair and no faded /70 text", (file) => {
+  ])("%s: model chips use the surface-2/surface-muted pair and no faded /70 text", (file) => {
     const chips = scan(file).filter((el) => el.tag === "code");
     expect(chips.length).toBeGreaterThan(0);
-    for (const el of chips) expect(cls(el), `${file}:${el.line}`).toMatch(/\bbg-surface-2\b/);
+    for (const el of chips) expect(cls(el), `${file}:${el.line}`).toMatch(/\bbg-surface-2\b|bg-\[var\(--surface-muted\)\]/);
     expect(read(file)).not.toMatch(/text-text-muted\/70/);
   });
 });
@@ -303,11 +427,14 @@ describe("F6 headings", () => {
   it("pxpipe gets a route title (rendered as the ribbon h1)", () => {
     expect(header()("/dashboard/pxpipe").title).toBeTruthy();
   });
-  it("route ribbon title sets an explicit theme colour (no inherited #000 on dark 404s)", () => {
-    const rule = css.match(/\.route-ribbon__title[^{]*\{([^}]*)\}/);
-    expect(rule).toBeTruthy();
-    const all = [...css.matchAll(/(^|\n)([^{}\n]*\.route-ribbon__title[^{}]*)\{([^}]*)\}/g)].map((m) => m[3]).join(";");
-    expect(all).toMatch(/(^|[;\s])color:\s*var\(--color-text\)/);
+  it("shell route title and page title set explicit theme colours (no inherited #000 on dark routes)", () => {
+    const titleRule = css.match(/(?:^|\n)[^{}\n]*\.topbar__title[^{}]*\{([^}]*)\}/);
+    expect(titleRule).toBeTruthy();
+    expect(titleRule[1]).toMatch(/(^|[;\s])color:\s*var\(--text(?:-muted)?\)/);
+    const pageTitleRule = css.match(/(?:^|\n)\.page-title\s*\{([^}]*)\}/);
+    expect(pageTitleRule).toBeTruthy();
+    expect(pageTitleRule[1]).toMatch(/(^|[;\s])color:\s*var\(--text\)/);
+    expect(read("shared/components/Header.js")).toMatch(/className="topbar__title"/);
   });
 });
 
@@ -331,7 +458,7 @@ describe("F6 scrollable regions are keyboard focusable and named", () => {
 describe("F6 docs, landing and misc axe rows", () => {
   it("docs CopyButton on code surfaces uses the code-muted token and is 44px", () => {
     const src = read("app/docs/CopyButton.js");
-    expect(src).toMatch(/code:\s*"[^"]*text-\[var\(--color-code-muted\)\]/);
+    expect(src).toMatch(/code:\s*"[^"]*text-\[var\(--code-muted\)\]/);
     const btn = scan("app/docs/CopyButton.js").find((el) => el.tag === "button");
     expect(btn.attrs.className).toMatch(/TONES\[tone\]/);
     expect(tall44(btn.attrs.className)).toBe(true);
@@ -341,8 +468,8 @@ describe("F6 docs, landing and misc axe rows", () => {
     const offenders = ALL_SRC.filter((f) => f.startsWith("app/landing/") && !f.endsWith("AnimatedBackground.js") && /text-(?:gray|slate|zinc|neutral|stone)-\d+/.test(read(f)));
     expect(offenders).toEqual([]);
     for (const theme of ["dark", "light"]) {
-      expect(contrast(theme, "--color-text-muted", "--color-canvas")).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(theme, "--color-text-muted", "--color-surface")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme, "--text-muted", "--bg")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme, "--text-muted", "--surface")).toBeGreaterThanOrEqual(4.5);
     }
   });
   it("landing footer icon link is named; brand link carries its visible text", () => {
@@ -534,13 +661,14 @@ describe("F3 failure states", () => {
 
 // =================================================================================
 describe("Nit: settings/pricing sidebar zone", () => {
-  it("/dashboard/settings/pricing makes the Settings destination current (System zone)", () => {
+  it("/dashboard/settings/pricing makes the System Pricing destination current", () => {
     const h = harness("shared/components/Sidebar.js", {
       exportNames: ["ZONES", "isDestinationActive"],
       mocks: { "next/navigation": { usePathname: () => "/dashboard/settings/pricing" }, "@/shared/constants/config": { APP_CONFIG: { name: "K", version: "0" }, UPDATER_CONFIG: {} } },
     });
     const { ZONES, isDestinationActive } = h.exports;
-    const active = ZONES.flatMap((zone) => zone.items.filter(([href]) => isDestinationActive("/dashboard/settings/pricing", href)).map(([, label]) => `${zone.id}:${label}`));
-    expect(active).toEqual(["system:Settings"]);
+    const activeFor = (pathname) => ZONES.flatMap((zone) => zone.items.filter(([href]) => isDestinationActive(pathname, href)).map(([, label]) => `${zone.id}:${label}`));
+    expect(activeFor("/dashboard/settings/pricing")).toEqual(["system:Pricing"]);
+    expect(activeFor("/dashboard/profile")).toEqual(["system:Settings"]);
   });
 });

@@ -86,14 +86,15 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }) {
   return (
     <Modal isOpen={isOpen} title={translate("Bulk Add Codex Accounts")} onClose={handleClose}>
       <div className="flex flex-col gap-4">
-        <p className="text-xs text-text-muted">
+        <p className="text-xs text-[var(--text-muted)]">
           {translate(
             "Paste an array of codex account JSON objects. Each must include accessToken (and ideally refreshToken, idToken)."
           )}
         </p>
 
         <textarea
-          className="w-full rounded border border-accent/30 bg-surface-2 p-2 text-sm font-mono resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-primary"
+          aria-label={translate("Codex accounts JSON")}
+          className="provider-field provider-field--code min-h-[240px] w-full resize-y"
           placeholder={PLACEHOLDER}
           value={jsonText}
           onChange={(e) => setJsonText(e.target.value)}
@@ -101,23 +102,24 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }) {
         />
 
         {parseError && (
-          <p className="text-xs text-red-500 break-words">{parseError}</p>
+          <p role="alert" className="break-words text-xs text-[var(--danger)]">{parseError}</p>
         )}
 
         {result && (
           <div className="flex flex-col gap-2">
             <div
+              role="status"
               className={`text-sm font-medium ${
-                result.failed > 0 ? "text-yellow-400" : "text-green-400"
+                result.failed > 0 ? "text-[var(--warning)]" : "text-[var(--success)]"
               }`}
             >
               ✓ {result.success} {translate("added")}
               {result.failed > 0 ? `, ✗ ${result.failed} ${translate("failed")}` : ""}
             </div>
             {failedItems.length > 0 && (
-              <ul className="rounded border border-accent/20 bg-surface-2 p-2 text-xs font-mono max-h-40 overflow-y-auto">
+              <ul className="max-h-40 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-2 font-mono text-xs">
                 {failedItems.map((item) => (
-                  <li key={item.index} className="text-red-400">
+                  <li key={item.index} className="text-[var(--danger)]">
                     [{item.index}] {item.error}
                   </li>
                 ))}
@@ -126,16 +128,16 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }) {
           </div>
         )}
 
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3 sm:flex-row">
+          <Button onClick={handleClose} variant="secondary" fullWidth disabled={submitting}>
+            {translate("Close")}
+          </Button>
           <Button
             onClick={handleSubmit}
             fullWidth
             disabled={submitting || !jsonText.trim()}
           >
             {submitting ? translate("Importing...") : translate("Import All")}
-          </Button>
-          <Button onClick={handleClose} variant="ghost" fullWidth disabled={submitting}>
-            {translate("Close")}
           </Button>
         </div>
       </div>

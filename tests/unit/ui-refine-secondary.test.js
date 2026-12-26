@@ -54,18 +54,30 @@ function scanJsx(source, filename) {
   return out;
 }
 
+const globalsCss = read("src/app/globals.css");
+const CSS_44_CLASSES = ["media-field", "media-control", "media-icon-btn", "media-chip"];
+const cssDefines44 = (name) =>
+  new RegExp(`\\.${name}\\s*\\{[^}]*min-height:\\s*44px`).test(globalsCss);
+
 const has44 = (className = "") =>
   /\b(?:min-h-11|h-11|size-11|min-h-12|h-12|size-12)\b/.test(className) ||
-  /\bhit-target\b/.test(className);
+  /\bhit-target\b/.test(className) ||
+  CSS_44_CLASSES.some(
+    (name) => new RegExp(`\\b${name}\\b`).test(className) && cssDefines44(name)
+  );
 
 describe("W3 44px touch targets", () => {
-  it("shared Input adds min-h-11 while keeping the existing field styling", () => {
+  it("shared Input uses wr-field, min-h-11, and outline focus tokens", () => {
     const source = read("src/shared/components/Input.js");
     const inputs = scanJsx(source, "Input.js").filter((el) => el.tag === "input");
     expect(inputs).toHaveLength(1);
+    expect(inputs[0].className).toMatch(/\bwr-field\b/);
     expect(inputs[0].className).toMatch(/\bmin-h-11\b/);
     expect(inputs[0].className).toContain("px-3 py-2.5");
-    expect(inputs[0].className).toContain("focus:shadow-[var(--focus-ring)]");
+    expect(inputs[0].className).toContain("focus-visible:outline-2");
+    expect(inputs[0].className).toContain("focus-visible:outline-offset-2");
+    expect(inputs[0].className).toContain("focus-visible:outline-[var(--focus-ring-color)]");
+    expect(inputs[0].className).not.toContain("focus:shadow-");
   });
 
   it("translator step disclosure reaches 44px and keeps its expanded state", () => {
@@ -88,14 +100,14 @@ describe("W3 44px touch targets", () => {
     }
     const trust = buttons.find((button) => /handleAction\("trust-cert"\)/.test(button.src));
     expect(trust, "Trust Cert action").toBeTruthy();
-    expect(trust.className).toContain("--color-warning");
-    expect(trust.className).toContain("--color-warning-wash");
+    expect(trust.className).toContain("--warning");
+    expect(trust.className).toContain("--warning-wash");
     expect(trust.className).not.toMatch(/(?:yellow|amber)-500/);
 
     const stop = buttons.find((button) => /handleAction\("stop"\)/.test(button.src));
     expect(stop, "Stop Server action").toBeTruthy();
-    expect(stop.className).toContain("--color-danger");
-    expect(stop.className).toContain("--color-danger-wash");
+    expect(stop.className).toContain("--danger");
+    expect(stop.className).toContain("--danger-wash");
     expect(stop.className).not.toMatch(/(?:red|rose)-500/);
 
     const start = buttons.find((button) => /handleAction\("start"\)/.test(button.src));
@@ -110,6 +122,9 @@ describe("W3 44px touch targets", () => {
       "SttExampleCard.js",
       "TtsExampleCard.js",
     ];
+    for (const name of CSS_44_CLASSES) {
+      expect(cssDefines44(name), `globals.css ${name} 44px min-height`).toBe(true);
+    }
     const interactive = new Set(["input", "select", "button", "textarea", "a"]);
     for (const card of cards) {
       const file = `${MEDIA}${card}`;
@@ -155,7 +170,7 @@ describe("W3 44px touch targets", () => {
 });
 
 describe("W3 secondary surface headers and titles", () => {
-  it("secondary page headers keep consistent bottom separation", () => {
+  it("secondary page headers keep bottom separation with Warm Relay spacing tokens", () => {
     const files = [
       `${DASH}media-providers/web/page.js`,
       `${DASH}media-providers/[kind]/page.js`,
@@ -163,12 +178,28 @@ describe("W3 secondary surface headers and titles", () => {
       `${DASH}pxpipe/PxpipeClient.js`,
       `${DASH}profile/page.js`,
     ];
+    const css = read("src/app/globals.css");
+    expect(css, ".settings-header spacing token").toMatch(
+      /\.settings-header\s*\{[^}]*margin-bottom:\s*var\(--space-5\)/
+    );
+    const legacyDivider = "border-b border-[var(--border)] pb-3";
     for (const file of files) {
-      expect(read(file), file).toContain("border-b border-[var(--color-border)] pb-3");
+      const source = read(file);
+      const headerTags = source.match(/<header\b[^>]*>/g) || [];
+      const separated = headerTags.some(
+        (tag) =>
+          tag.includes(legacyDivider) ||
+          /\bsettings-header\b/.test(tag) ||
+          /\b(?:pb|mb)-\[var\((--space-\d+)\)\]/.test(tag)
+      );
+      expect(separated, `${file}: header bottom separation`).toBe(true);
+      for (const match of source.matchAll(/\b(?:pb|mb)-\[var\((--space-\d+)\)\]/g)) {
+        expect(css, `${file}: ${match[1]} token defined`).toContain(`${match[1]}:`);
+      }
     }
   });
 
-  it("remaining route surfaces retain a visible h1 title", () => {
+  it("remaining route surfaces retain a visible h1 or shared PageHeader title", () => {
     const routes = [
       `${DASH}basic-chat/BasicChatPageClient.js`,
       `${DASH}cli-tools/CLIToolsPageClient.js`,
@@ -191,11 +222,33 @@ describe("W3 secondary surface headers and titles", () => {
       `${DASH}translator/page.js`,
     ];
     for (const file of routes) {
-      const h1s = scanJsx(read(file), file).filter((el) => el.tag === "h1");
-      expect(h1s.length, `${file}: missing h1`).toBeGreaterThan(0);
+      const source = read(file);
+      const elements = scanJsx(source, file);
+      const h1s = elements.filter((el) => el.tag === "h1");
+      const pageHeaders = elements.filter((el) => el.tag === "PageHeader");
+      expect(
+        h1s.length + pageHeaders.length,
+        `${file}: missing h1 or PageHeader`
+      ).toBeGreaterThan(0);
       for (const h1 of h1s) {
         expect(h1.className, `${file}: sr-only h1`).not.toMatch(/\bsr-only\b/);
         expect(h1.className, `${file}: h1 title scale`).toMatch(/\btext-title\b/);
+      }
+      if (pageHeaders.length > 0) {
+        const pageHeader = read("src/shared/components/PageHeader.js");
+        expect(h1s, `${file}: mixes PageHeader and raw h1`).toHaveLength(0);
+        expect(source, `${file}: PageHeader import`).toContain(
+          'import PageHeader from "@/shared/components/PageHeader"'
+        );
+        for (const ph of pageHeaders) {
+          expect(ph.className, `${file}: sr-only PageHeader`).not.toMatch(/\bsr-only\b/);
+        }
+        const phH1s = pageHeader.match(/<h1\b[^>]*>/g) || [];
+        expect(phH1s, "PageHeader renders exactly one h1").toHaveLength(1);
+        expect(phH1s[0], "PageHeader h1 visible").not.toMatch(/\bsr-only\b/);
+        expect(phH1s[0], "PageHeader h1 page-title").toMatch(
+          /className="[^"]*\bpage-title\b/
+        );
       }
     }
   });

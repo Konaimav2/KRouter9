@@ -26,6 +26,9 @@ const STEPS = [
   { id: 7, label: "Client Response",        file: "7_res_client.txt",   lang: "text", desc: "Final response to client" },
 ];
 
+const REQUEST_STEPS = STEPS.filter((step) => step.id <= 4);
+const RESPONSE_STEPS = STEPS.filter((step) => step.id >= 5);
+
 const EDITOR_OPTIONS = {
   minimap: { enabled: false },
   fontSize: 12,
@@ -196,7 +199,7 @@ export default function TranslatorPage() {
     }
   };
 
-  const { copy } = useCopyToClipboard();
+  const { copy, copied } = useCopyToClipboard();
 
   const handleCopy = async (id) => {
     if (!contents[id]) return;
@@ -212,34 +215,135 @@ export default function TranslatorPage() {
 
   // Render action button per step
   const getAction = (stepId) => {
-    if (stepId === 1) return <Button size="sm" loading={loading["toOpenAI"]} onClick={handleToOpenAI}><ArrowRight size={15} />OpenAI</Button>;
-    if (stepId === 3) return <Button size="sm" loading={loading["toTarget"]} onClick={handleToTarget}><ArrowRight size={15} />Target</Button>;
-    if (stepId === 4) return <Button size="sm" loading={loading["send"]} onClick={handleSend}><Send size={15} />Send</Button>;
+    if (stepId === 1) return <Button size="sm" className="min-h-11" loading={loading["toOpenAI"]} onClick={handleToOpenAI}><ArrowRight size={15} aria-hidden="true" />OpenAI</Button>;
+    if (stepId === 3) return <Button size="sm" className="min-h-11" loading={loading["toTarget"]} onClick={handleToTarget}><ArrowRight size={15} aria-hidden="true" />Target</Button>;
+    if (stepId === 4) return <Button size="sm" className="min-h-11" loading={loading["send"]} onClick={handleSend}><Send size={15} aria-hidden="true" />Send</Button>;
     return null;
   };
 
-  return (
-    <div className="flex min-w-0 max-w-full flex-col gap-8 px-1 sm:px-0">
-      <section className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]">
-        <header className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-strong)] px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-3"><span className="font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">01</span><div><h1 className="text-title font-semibold tracking-[-0.02em]">Translation route</h1><p className="text-xs text-[var(--color-text-muted)]">Replay the seven-stage request and response ledger</p></div></div>
-          {meta && <div className="flex min-w-0 flex-wrap items-center gap-2"><MetaBadge label="src" value={meta.sourceFormat}/><ArrowRight size={14} className="text-[var(--color-text-muted)]"/><MetaBadge label="dst" value={meta.targetFormat}/><MetaBadge label="provider" value={meta.provider}/><MetaBadge label="model" value={meta.model}/></div>}
-        </header>
-        <div className="divide-y divide-[var(--color-border-subtle)]">
-          {STEPS.map((step) => {
-            const action = getAction(step.id); const isExpanded = !!expanded[step.id]; const content = contents[step.id] || "";
-            return <section key={step.id} className="min-w-0">
-              <div className="grid min-h-[var(--row-h-default)] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 hover:bg-[var(--color-surface-hover)]">
-                <span className="border-r border-[var(--color-border-strong)] pr-3 text-center font-mono text-xs tabular-nums text-[var(--color-primary)]">{String(step.id).padStart(2, "0")}</span>
-                <button onClick={() => toggle(step.id)} aria-expanded={isExpanded} className="flex min-h-11 min-w-0 items-center gap-3 text-left"><span className="shrink-0 text-[var(--color-text-muted)]">{isExpanded ? <ChevronDown size={18}/> : <ChevronRight size={18}/>}</span><span className="min-w-0"><span className="block truncate text-sm font-semibold">{step.label}</span><span className="block truncate font-mono text-xs text-[var(--color-text-muted)]">{step.file} · {step.desc}</span></span>{content && <span className="hidden items-center gap-1 text-xs text-[var(--color-success)] sm:inline-flex"><CheckCircle2 size={14}/>{content.length} chars</span>}</button>
-                {!isExpanded && <div className="flex shrink-0 gap-1"><button type="button" onClick={() => handleLoad(step.id)} className="flex size-11 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]" aria-label={`Load ${step.label}`}><FileInput size={17}/></button>{action}</div>}
+  const renderStep = (step) => {
+    const action = getAction(step.id);
+    const isExpanded = !!expanded[step.id];
+    const content = contents[step.id] || "";
+    const copyKey = `translator-step-${step.id}`;
+    const panelId = `translator-step-${step.id}-panel`;
+
+    return (
+      <section key={step.id} className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 hover:bg-[var(--surface-hover)]">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">
+            {String(step.id).padStart(2, "0")}
+          </span>
+          <button
+            type="button"
+            onClick={() => toggle(step.id)}
+            aria-expanded={isExpanded}
+            aria-controls={panelId}
+            className="flex min-h-11 min-w-0 flex-1 basis-44 items-center gap-2.5 rounded-[var(--radius-control)] px-1 text-start"
+          >
+            <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">
+              {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-[var(--text)]">{step.label}</span>
+              <span className="block truncate font-mono text-xs text-[var(--text-muted)]">{step.file} · {step.desc}</span>
+            </span>
+            {content && (
+              <span className="hidden shrink-0 items-center gap-1 text-xs text-[var(--success)] sm:inline-flex">
+                <CheckCircle2 size={14} aria-hidden="true" />{content.length} chars
+              </span>
+            )}
+          </button>
+          {!isExpanded && (
+            <div className="ms-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => handleLoad(step.id)}
+                aria-label={`Load ${step.label}`}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              >
+                <FileInput size={17} aria-hidden="true" />
+              </button>
+              {action}
+            </div>
+          )}
+        </div>
+        {isExpanded && (
+          <div id={panelId} className="min-w-0 border-t border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 sm:p-4">
+            <div className="code-surface min-w-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)]">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
+                <span className="min-w-0 break-words font-mono text-xs text-[var(--code-muted)]">{step.file}</span>
+                <span className="shrink-0 font-mono text-xs text-[var(--code-muted)]">{step.lang === "text" ? "plaintext" : "json"}</span>
               </div>
-              {isExpanded && <div className="min-w-0 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] p-3 sm:p-4">
-                <div className="max-w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--input-border)]"><Editor height="400px" defaultLanguage={step.lang === "text" ? "plaintext" : "json"} value={content} onChange={(v) => { setContent(step.id, v || ""); if (step.id === 1) detectMeta(v || ""); }} theme="vs-dark" options={EDITOR_OPTIONS}/></div>
-                <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" className="min-h-11" loading={loading[`load-${step.id}`]} onClick={() => handleLoad(step.id)}><FileInput size={15}/>Load</Button><Button size="sm" variant="outline" onClick={() => handleFormat(step.id)}><Braces size={15}/>Format</Button><Button size="sm" variant="outline" onClick={() => handleCopy(step.id)}><Clipboard size={15}/>Copy</Button>{action}</div>
-              </div>}
-            </section>;
-          })}
+              <div className="min-w-0 overflow-hidden">
+                <Editor
+                  height="400px"
+                  defaultLanguage={step.lang === "text" ? "plaintext" : "json"}
+                  value={content}
+                  onChange={(v) => { setContent(step.id, v || ""); if (step.id === 1) detectMeta(v || ""); }}
+                  theme="vs-dark"
+                  options={EDITOR_OPTIONS}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2 border-t border-[var(--border)] p-3">
+                <Button size="sm" variant="secondary" className="min-h-11" loading={loading[`load-${step.id}`]} onClick={() => handleLoad(step.id)}>
+                  <FileInput size={15} aria-hidden="true" />Load
+                </Button>
+                <Button size="sm" variant="secondary" className="min-h-11" onClick={() => handleFormat(step.id)}>
+                  <Braces size={15} aria-hidden="true" />Format
+                </Button>
+                <Button size="sm" variant="secondary" className="min-h-11" onClick={() => handleCopy(step.id)}>
+                  <Clipboard size={15} aria-hidden="true" />{copied === copyKey ? "Copied" : "Copy"}
+                </Button>
+                {action}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  return (
+    <div className="flex min-w-0 max-w-full flex-col gap-6 px-1 sm:px-0">
+      <header className="flex min-w-0 flex-col gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em] text-[var(--text)]">Translation route</h1>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">Replay the seven-stage request and response ledger.</p>
+        </div>
+        {meta && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Detected translation route">
+            <MetaBadge label="src" value={meta.sourceFormat} />
+            <ArrowRight size={14} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <MetaBadge label="dst" value={meta.targetFormat} />
+            <MetaBadge label="provider" value={meta.provider} />
+            <MetaBadge label="model" value={meta.model} />
+          </div>
+        )}
+      </header>
+      <section
+        aria-label="Request and response console"
+        className="surface-panel translator-console min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]"
+      >
+        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-2">
+          <div className="translator-pane min-w-0" data-testid="translator-request-pane">
+            <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+              <h2 className="text-lg font-semibold text-[var(--text)]">Request</h2>
+              <span className="font-mono text-xs text-[var(--text-muted)]">Stages 01 to 04</span>
+            </div>
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {REQUEST_STEPS.map(renderStep)}
+            </div>
+          </div>
+          <div className="translator-pane min-w-0" data-testid="translator-response-pane">
+            <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+              <h2 className="text-lg font-semibold text-[var(--text)]">Response</h2>
+              <span className="font-mono text-xs text-[var(--text-muted)]">Stages 05 to 07</span>
+            </div>
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {RESPONSE_STEPS.map(renderStep)}
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -247,5 +351,11 @@ export default function TranslatorPage() {
 }
 
 function MetaBadge({ label, value }) {
-  return <span className="inline-flex max-w-full items-center gap-1 border border-[var(--badge-border)] bg-[var(--badge-bg)] px-2 py-1 font-mono text-xs text-[var(--badge-fg)]"><span className="font-sans text-micro text-[var(--color-text-subtle)]">{label}:</span><span className="max-w-52 truncate">{value}</span></span>;
+  const shown = value ?? "N/A";
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-xs text-[var(--text)]">
+      <span className="shrink-0 font-sans text-micro text-[var(--text-muted)]">{label}:</span>
+      <span className="min-w-0 max-w-52 truncate">{shown}</span>
+    </span>
+  );
 }

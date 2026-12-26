@@ -143,7 +143,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           headersText={nodeHeadersText}
           onHeadersText={setNodeHeadersText}
         />
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <Input
             label="API Key (for Check)"
             type="password"
@@ -151,11 +151,9 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             onChange={(e) => setCheckKey(e.target.value)}
             className="flex-1"
           />
-          <div className="pt-6">
-            <Button onClick={handleValidate} disabled={!checkKey || validating || !formData.baseUrl.trim()} variant="secondary">
-              {validating ? "Checking..." : "Check"}
-            </Button>
-          </div>
+          <Button onClick={handleValidate} disabled={!checkKey || validating || !formData.baseUrl.trim()} variant="secondary">
+            {validating ? "Checking..." : "Check"}
+          </Button>
         </div>
         <Input
           label="Model ID (optional)"
@@ -169,12 +167,12 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             {validationResult === "success" ? "Valid" : "Invalid"}
           </Badge>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3 sm:flex-row sm:justify-end">
+          <Button onClick={onClose} variant="secondary" fullWidth>
+            Cancel
+          </Button>
           <Button onClick={handleSubmit} fullWidth disabled={!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || saving}>
             {saving ? "Saving..." : "Save"}
-          </Button>
-          <Button onClick={onClose} variant="ghost" fullWidth>
-            Cancel
           </Button>
         </div>
       </div>

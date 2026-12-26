@@ -1,6 +1,69 @@
 "use client";
 import Icon from "./Icon";
 import { cn } from "@/shared/utils/cn";
-const variants={primary:"bg-[var(--button-primary-bg)] text-[var(--button-primary-fg)] hover:bg-[var(--button-primary-bg-hover)] active:bg-[var(--button-primary-bg-active)]",secondary:"border border-[var(--button-border)] bg-[var(--button-secondary-bg)] text-[var(--button-secondary-fg)] hover:bg-[var(--button-secondary-bg-hover)]",outline:"border border-[var(--button-border)] bg-transparent text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]",ghost:"text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]",danger:"bg-[var(--color-danger)] text-white hover:brightness-90",success:"bg-[var(--color-success)] text-[var(--p-carbon-950)] hover:brightness-95"};
+
+const base =
+  "wr-btn inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border font-semibold transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const variants = {
+  primary:
+    "border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)] enabled:active:translate-y-px",
+  secondary:
+    "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]",
+  outline:
+    "border-[var(--border-strong)] bg-transparent text-[var(--text)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]",
+  ghost:
+    "border-transparent bg-transparent text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] active:bg-[var(--surface-hover)]",
+  danger:
+    "border-transparent bg-[var(--danger-fill)] text-[var(--on-danger)] hover:bg-[var(--danger-fill-hover)] active:bg-[var(--danger-fill-active)]",
+  success:
+    "border-transparent bg-[var(--success)] text-[var(--on-accent)] hover:bg-[var(--success)] active:bg-[var(--success)]",
+};
+
 const sizes={sm:"min-h-11 px-3 text-xs",md:"min-h-11 px-4 text-sm",lg:"min-h-12 px-5 text-sm"};
-export default function Button({children,variant="primary",size="md",icon,iconRight,disabled=false,loading=false,fullWidth=false,className,...props}){return <button className={cn("inline-flex items-center justify-center gap-[var(--button-gap)] rounded-[var(--button-radius)] font-semibold transition-colors duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-[.62]",variants[variant],sizes[size],fullWidth&&"w-full",className)} disabled={disabled||loading} {...props}>{loading?<><Icon name="progress_activity" className="animate-spin text-[18px]" /><span className="sr-only">Loading</span></>:icon?<Icon name={icon} />:null}{children}{iconRight&&!loading?<Icon name={iconRight} />:null}</button>}
+
+export default function Button({
+  children,
+  variant = "primary",
+  size = "md",
+  icon,
+  iconRight,
+  disabled = false,
+  loading = false,
+  fullWidth = false,
+  className,
+  ...props
+}) {
+  return (
+    <button
+      className={cn(
+        base,
+        variants[variant] || variants.primary,
+        sizes[size] || sizes.md,
+        fullWidth && "w-full",
+        className
+      )}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {loading ? (
+        <>
+          <Icon
+            name="progress_activity"
+            className="text-[18px] motion-safe:animate-spin motion-reduce:hidden"
+          />
+          {children ? <span className="motion-reduce:hidden">{children}</span> : null}
+          <span className="hidden motion-reduce:inline">Loading</span>
+          <span className="sr-only motion-reduce:hidden">Loading</span>
+        </>
+      ) : (
+        <>
+          {icon ? <Icon name={icon} className="text-[18px]" /> : null}
+          {children}
+        </>
+      )}
+      {iconRight && !loading ? <Icon name={iconRight} className="text-[18px]" /> : null}
+    </button>
+  );
+}

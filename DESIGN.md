@@ -1,623 +1,965 @@
-# DESIGN.md — Switchboard Ledger
-Status: Canonical brief for the shipped design system and 3.4.0-era work; section 16 records the 3.6 refinement target for the follow-up release. Documents the Route Matrix shell as incumbent; section 16 supersedes conflicting shell, page-title and scope statements for the follow-up release only.
-Supersedes: The obsolete 1.1.0 “operations console” brief; no teal-cyan re-skin.
-Authority: `src/app/globals.css`, `src/shared/components/Sidebar.js`, `src/shared/components/Header.js`, `src/shared/components/layouts/DashboardLayout.js`; route and component contracts cited inline.
-Date: 2026-12-16 (section 16 added 2026-12-17)
+# KRouter9 Design System: Warm Relay
 
----
+Status: Canonical design specification, approved 2026-12-17; final contrast,
+accessibility, layout, and QA review updates applied.
+Supersedes: The entire previous Switchboard Ledger specification (sections 1-16).
+Archived copy: `_backup_files/DESIGN-switchboard-ledger-2026-12-17.md`.
+Scope: Complete visual and interaction redesign of every KRouter9 UI surface:
+dashboard routes, auth, landing, docs, callback, Not Found, shell and route error
+boundaries, and shared shell.
+No API, schema, authentication, provider registry, or gateway engine changes.
+Route URLs and existing UI data contracts stay intact.
 
-## 1. Purpose and How to Use This Document
-Document the Switchboard Ledger system shipped in v3.0.0, not a replacement identity.
-Use it to specify the eight release items and review every dashboard surface during the 3.4.0-era polish pass.
-Treat shipped grammar, audited defects, and required changes as distinct; a defect is not a design precedent.
-The Route Matrix shell (72px command spine, 248px modal task tray, 56px route ribbon, numbered 01/02/03 route grammar) is the incumbent shell; it is documented here as shipped behaviour, not as drift to undo.
-Verify implementation against source; rendered behaviour and contrast ratios remain unverified in the supplied audit.
-Record missing specifications in Open Questions rather than inventing tokens or behaviour.
+## 1. Design Read
 
-## 2. Product Context
+Reading this as: a self-hosted AI gateway control room for a technical operator and a
+new self-hoster, in a warm editorial operator language, blending SRouter's token
+discipline, 9router's warmth, and OmniRoute's polish.
 
-| Subject | Context |
-|---|---|
-| KRouter9 | A gateway that routes coding-agent traffic through `/v1`, with dashboard surfaces for provider connections, routing combinations, endpoint keys, usage, quotas, and supporting configuration. |
-| Persona A — the operator | Primary and only current user. Runs KRouter9 on a VPS behind Cloudflare, with 296 connections across approximately 20 providers and real coding-agent traffic. Works at a desk in the dark theme; needs dense, aligned data, verifiable status, and fast answers without decorative chrome. |
-| Persona B — the new self-hoster | Secondary and not yet a real user. Has cloned and started the gateway and wants to connect Claude Code, Codex CLI, OpenCode, or Cline without first learning what a provider connection means. Needs a working tool in about two minutes; CLI setup deserves explicit attention, while a separate first-run onboarding wizard is not scheduled. |
-| Interface job | Let the user see where traffic goes, compare accounts and spend, and change routing without guessing whether the displayed state is true. |
+Dials (1-10 scale): **ENERGY 2/10 / RHYTHM 2/10 / MOTION 2/10**.
 
-## 3. Design Principles
+- Dashboard density: 7/10. Fast scanning, aligned numbers, compact rows, calm surfaces.
+- Landing density: 4/10. One focused story, generous rhythm, real product evidence.
+- Variance: modest. The shell is predictable; pages vary by content needs.
+- Motion: state transitions and functional feedback only, never decorative loops.
 
-| # | Principle | Rationale |
+## 2. Product Context and Users
+
+- **Operator (primary):** runs KRouter9 on a self-hosted host, often behind Cloudflare,
+  with many provider connections and live coding-agent traffic. Works in dark mode at a
+  desk and needs fast answers, dense aligned data, and states that match reality.
+- **New self-hoster (secondary):** has just started the gateway and wants to connect
+  Claude Code, Codex CLI, Cursor, Cline, or OpenCode to one `/v1` endpoint quickly.
+- Product truth: KRouter9 routes coding-agent traffic through one compatible endpoint
+  with provider connections, combos, endpoint keys, usage, quota, media providers, CLI
+  setup, and supporting system tools.
+
+## 3. Reference Synthesis
+
+The four reference routers reviewed from their codebases and design material:
+
+| Reference | What Warm Relay takes | What it rejects |
 |---|---|---|
-| 1 | Tell the truth about state. | Routing changes must not appear saved after failed mutations, and failed account or usage reads must not masquerade as empty results. |
-| 2 | Use one interactive accent. | Glacier blue identifies actions; semantic colors identify state, keeping routing controls distinct from account health and spend signals. |
-| 3 | Make comparable numbers comparable. | Commit Mono with tabular numerals and slashed zero is required for vertically comparable numbers so account usage and spend can be scanned reliably. |
-| 4 | Preserve working density. | Compact `2.5rem` table rows and default `3.5rem` list rows support comparison across many provider connections without decorative spacing. |
-| 5 | Build hierarchy with surfaces and borders. | Carbon surface steps and hairline borders separate routing and spend information without competing shadows; cards remain sm/md, not rounded bubbles. |
-| 6 | Make meaning survive without color. | State labels carry meaning and 12% washes only reinforce it, so account health and routing failures remain understandable without hue alone. |
-| 7 | Keep orientation and feedback direct. | Operate changes routing, Observe reads its results, and System configures its foundations; short directional motion, without loops or bounce, preserves attention on traffic and spend. |
+| 9router | Warm surfaces, ember/coral energy, approachable rounded cards, human dark mode. | Traffic-light chrome, blurred sidebar, duplicated heading hierarchy. |
+| 9router-v3 | Consistent warm dual theme and lean single-service dashboard shell. | Legacy styling carried from upstream, duplicated page-context chrome. |
+| SRouter | Collapsible rail, strict token hierarchy, uniform operator grid, calm motion, explicit operator-tool philosophy. | Pure monochrome neutrality and generic Inter styling. |
+| OmniRoute | Polished metric composition, clear surface hierarchy, soft elevation, consistent framing. | Graph-paper wallpaper, dual coral+indigo accent system, dense box-inside-box nesting. |
 
-## 4. Visual Direction
+Existing KRouter9 baseline is not one of the four reference routers. It contributes
+existing route and function contracts, product depth, dense operational tables, and
+truthful read-failure handling. Its Switchboard Ledger carbon/glacier palette, Atkinson
+UI font, flat hairline-only surfaces, numbered Route Matrix chrome, and old landing
+orange assets are discarded.
 
-Switchboard Ledger treats the dashboard as a dense working record of routing decisions, account state, and measured usage. Green-tinted carbon neutrals establish the canvas, rail, and surface hierarchy; a single glacier-blue ramp identifies interaction. Atkinson Hyperlegible Next supports small UI text, while Commit Mono makes comparable data legible in columns. Flat surfaces, restrained sm/md card radii, hairline borders, uppercase labels, and short directional transitions provide structure without decorative depth. The incumbent Route Matrix shell wraps this identity in a 72px command spine for Operate, Observe, and System, a 248px modal task tray (full-width sheet below 1024px), a 56px route ribbon, and numbered two-digit 01/02/03 route grammar inside the instrument field. This shell is the shipped navigation contract; legacy rail/workbar measurements are superseded, while the Switchboard Ledger identity and tokens remain unchanged.
+## 4. Principles
 
-### Avoid List
+1. **Truth over polish.** Every number, badge, and state comes from real data. Failed
+   reads never look empty; failed saves never look saved; no fabricated claims.
+2. **Warm, not cute.** Warmth comes from paper/charcoal surfaces, soft rounding, and
+   ember emphasis. No mascots, playful emoji, or decorative gradients in the shell.
+3. **Operator speed first.** Common routes are one click away. Tables scan cleanly.
+   Actions sit next to the data they affect.
+4. **One accent, deliberate use.** Ember marks primary actions, active navigation,
+   focus, and chart series one. Status colors carry labels.
+5. **Quiet chrome.** Navigation and page context stay subordinate to the work surface.
+6. **No fake screens.** Product visuals in public pages must be real captures of the
+   built UI or real product components. AI image generation may produce non-UI brand
+   atmosphere (texture, abstract backplate) but must never draw imitation UI, fake
+   dashboards, or fabricated screenshots.
 
-| Must Never Look Like | Reason |
-|---|---|
-| The retired teal-cyan “operations console” | Re-adopting the obsolete 1.1.0 identity reverses the shipped v3.0.0 system. |
-| A pure-gray dark dashboard | Carbon is a green-tinted warm-neutral family; generic gray discards the shipped surface hierarchy. |
-| A multicolor action palette | Glacier is the only interactive accent; semantic colors must not become competing calls to action. |
-| A decorative status-light display | Green, amber, rose, and sky communicate state, not ornament; labels must carry the meaning. |
-| An emoji-based quota scoreboard | The audited traffic-light emoji treatment diverges from the ledger signal grammar. |
-| A stack of floating, shadowed cards | Depth comes from surface steps and borders; default shadows are none, with float and drag reserved for their specific uses. |
-| A collection of large rounded bubbles | Cards use sm/md radii; lg-rounded bubbles contradict the shipped shape language. |
-| A spacious showcase that hides operational rows | Density supports comparing many accounts; excess whitespace obstructs the operator’s working view. |
-| A proportional-number usage report | Comparable columns require Commit Mono and tabular numerals to support accurate account and spend comparison. |
-| A color-only health monitor | Washes are hints, not sufficient state communication; routing and account states need labels. |
-| An animated ambient display | Motion is short and directional; looping or bouncing distracts from routing traffic and reading spend. |
-| An authoritative-looking report built from unknown or failed data | Empty accounts, all-zero usage tables, and success claims must not conceal failed reads, inappropriate data gates, or unchecked saves. |
-| A setup screen that implies capabilities it does not provide | The audited CLI surface supplies copyable guidance, not one-click setup; catalog counts do not establish installed applications. |
+## 5. Visual System
 
-## 5. Design tokens
+### 5.1 Color Tokens
 
-### Carbon Primitives
+All text pairs below are verified at WCAG AA (4.5:1 normal text, 3:1 large text) against
+`--bg`, `--surface`, `--surface-raised`, `--surface-muted`, and `--surface-hover`, and
+against their own status/accent washes and opaque pill backgrounds. Control boundaries
+use `--border-strong` and meet 3:1 on all five surfaces. Both themes are first-class.
 
-| Token | Exact hex | Role |
-|---|---|---|
-| `--p-carbon-1000` | `#070908` | Rail; code background |
-| `--p-carbon-950` | `#0B0D0C` | Canvas; on-primary text |
-| `--p-carbon-900` | `#111411` | Card surface |
-| `--p-carbon-850` | `#171B17` | Raised surface |
-| `--p-carbon-800` | `#1E241D` | Strong surface; hover; subtle border |
-| `--p-carbon-700` | `#2A3228` | Border |
-| `--p-carbon-600` | `#3A4637` | Strong border |
-| `--p-carbon-400` | `#879483` | Subtle text |
-| `--p-carbon-300` | `#AFBAAB` | Muted text |
-| `--p-carbon-50` | `#F7F8F4` | Text |
-
-### Glacier Primitives
-
-| Token | Exact hex | Role |
-|---|---|---|
-| `--p-glacier-200` | `#BBDFFB` | Primary hover |
-| `--p-glacier-300` | `#8FCBF7` | Primary |
-| `--p-glacier-400` | `#6FB9F2` | Primary active |
-
-### Semantic Aliases
-
-| Semantic role | Primitive | Exact hex | Use |
+| Token | Light | Dark | Use |
 |---|---|---|---|
-| Primary | `--p-glacier-300` | `#8FCBF7` | Interactive accent |
-| Primary hover | `--p-glacier-200` | `#BBDFFB` | Hovered primary interaction |
-| Primary active | `--p-glacier-400` | `#6FB9F2` | Active primary interaction |
-| On-primary | `--p-carbon-950` | `#0B0D0C` | Content on primary |
-| Success | `--p-emerald-400` | `#34D399` | Success state only |
-| Warning | `--p-amber-400` | `#FBBF24` | Warning state only |
-| Danger | `--p-rose-400` | `#FB7185` | Danger state only |
-| Info | `--p-sky-400` | `#38BDF8` | Informational state only |
+| `--bg` | `#F7F3EC` | `#141110` | Page canvas |
+| `--surface` | `#FFFCF7` | `#1D1815` | Panels, cards, fields |
+| `--surface-raised` | `#FFFFFF` | `#27211D` | Menus, modals, elevated rows |
+| `--surface-muted` | `#EFE8DD` | `#302923` | Section wells, table headers |
+| `--surface-hover` | `#F2ECE2` | `#332C26` | Row and control hover |
+| `--border-subtle` | `#EDE5DA` | `#2B2520` | Hairlines inside panels |
+| `--border` | `#E2D7C7` | `#3B312A` | Standard dividers |
+| `--border-strong` | `#8C7D6C` | `#8A7968` | Control boundaries, checked at 3:1 on all surfaces |
+| `--text` | `#1E1814` | `#F7EFE5` | Primary text |
+| `--text-muted` | `#5F544B` | `#C8B8A8` | Secondary text |
+| `--text-subtle` | `#73665B` | `#A99A8B` | Metadata and captions |
+| `--input-placeholder` | `#73665B` | `#A99A8B` | Input placeholder text, same verified contrast as `--text-subtle` |
+| `--accent` | `#A23C20` | `#F78A68` | Primary action, links, active text, focus ring |
+| `--accent-hover` | `#8B3219` | `#FFA183` | Accent hover, including hovered text links |
+| `--accent-active` | `#752910` | `#E06746` | Filled accent button backgrounds only; never used as text on dark surfaces |
+| `--on-accent` | `#FFF9F3` | `#1B110D` | Text on accent fills |
+| `--accent-wash` | `color-mix(in srgb, var(--accent) 10%, transparent)` | `color-mix(in srgb, var(--accent) 12%, transparent)` | Non-stacked active nav, selected rows |
+| `--accent-pill-bg` | `color-mix(in srgb, var(--accent) 10%, var(--surface))` | `color-mix(in srgb, var(--accent) 12%, var(--surface))` | Opaque selected filter chip / active badge background |
+| `--success` | `#236B4E` | `#62D3A7` | Healthy, connected, saved |
+| `--warning` | `#7A4B0A` | `#F2B65C` | Degraded, pending, near limit |
+| `--danger` | `#9F2F2B` | `#F58F8A` | Error text, offline, destructive labels |
+| `--info` | `#2F5C78` | `#84BADB` | Informational status |
+| `--success-wash` | `color-mix(in srgb, var(--success) 10%, transparent)` | `color-mix(in srgb, var(--success) 12%, transparent)` | Non-stacked success callout backgrounds |
+| `--warning-wash` | `color-mix(in srgb, var(--warning) 10%, transparent)` | `color-mix(in srgb, var(--warning) 12%, transparent)` | Non-stacked warning callout backgrounds |
+| `--danger-wash` | `color-mix(in srgb, var(--danger) 10%, transparent)` | `color-mix(in srgb, var(--danger) 12%, transparent)` | Non-stacked danger callout backgrounds |
+| `--info-wash` | `color-mix(in srgb, var(--info) 10%, transparent)` | `color-mix(in srgb, var(--info) 12%, transparent)` | Non-stacked info callout backgrounds |
+| `--success-pill-bg` | `color-mix(in srgb, var(--success) 10%, var(--surface))` | `color-mix(in srgb, var(--success) 12%, var(--surface))` | Opaque success pill background; safe inside hovered or selected rows |
+| `--warning-pill-bg` | `color-mix(in srgb, var(--warning) 10%, var(--surface))` | `color-mix(in srgb, var(--warning) 12%, var(--surface))` | Opaque warning pill background |
+| `--danger-pill-bg` | `color-mix(in srgb, var(--danger) 10%, var(--surface))` | `color-mix(in srgb, var(--danger) 12%, var(--surface))` | Opaque danger pill background |
+| `--info-pill-bg` | `color-mix(in srgb, var(--info) 10%, var(--surface))` | `color-mix(in srgb, var(--info) 12%, var(--surface))` | Opaque info pill background |
+| `--danger-fill` | `#9F2F2B` | `#F58F8A` | Filled destructive button background |
+| `--danger-fill-hover` | `#8A2724` | `#FFA6A2` | Filled destructive hover |
+| `--danger-fill-active` | `#751F1D` | `#E67A76` | Filled destructive active |
+| `--on-danger` | `#FFF9F3` | `#2A1210` | Text/icon on danger fills |
+| `--code-bg` | `#1B1613` | `#0F0C0B` | Code and log surfaces in both themes |
+| `--code-fg` | `#F7EFE5` | `#F7EFE5` | Code and log text |
+| `--code-muted` | `#C8B8A8` | `#C8B8A8` | Code labels and prompts |
+| `--tooltip-bg` | `#1E1814` | `#F7EFE5` | Tooltip background |
+| `--tooltip-fg` | `#FFF9F3` | `#1E1814` | Tooltip text |
+| `--tooltip-border` | `#3B312A` | `#C8B8A8` | Tooltip border |
+| `--overlay` | `rgba(36, 25, 18, 0.45)` | `rgba(8, 6, 5, 0.68)` | Modal and sheet scrim |
+| `--focus-ring-color` | `#A23C20` | `#F78A68` | Solid 2px focus outline, never a translucent halo |
+| `--focus-ring-width` | `2px` | `2px` | Focus outline width |
+| `--focus-ring-offset` | `2px` | `2px` | Focus outline offset |
 
-`--p-glacier-300` is the single interactive accent: blue identifies where the user can act, while semantic colors communicate state rather than competing calls to action. Semantic colors have matching `*-wash` treatments at 12% color-mix; primary also has a 42% `*-border`. No other tint percentages exist. Washes reinforce labels, never replace them.
+**Dark-surface token scope:** `.code-surface` and `.log-surface` (code blocks, Console
+Log, payload viewers) remain dark in both themes and must reuse the **entire `.dark`
+custom-property block** plus `color-scheme: dark`, not a partial focus-ring or text
+subset. That block includes dark `--bg`/`--surface`/`--surface-raised`/`--surface-muted`/
+`--surface-hover`, borders, `--text`/`--text-muted`/`--text-subtle`, `--on-accent`,
+`--on-danger`, accent/danger fills and hovers, status colors and washes, `--*-pill-bg`,
+`--accent-wash`, `--shadow-*`, `--overlay`, `--tooltip-*`, and `--focus-ring-color`
+`#F78A68`, alongside the code tokens `--code-bg`/`--code-fg`/`--code-muted`. Implement
+with one shared scope (for example a shared `.dark` token class/mixin applied to those
+containers) so no light token can leak into them. All controls inside them (Copy, Load
+older, level filter chips, follow toggle, secondary buttons, inputs) use dark surfaces,
+dark borders, dark pill backgrounds, and dark contrast pairs. The token checker asserts
+that every token resolves to its dark value inside these containers in both themes and
+checks the full dark surface/pill/fill pair matrix there.
 
-### Type Faces, Scale, and Tracking
+Chart series tokens:
 
-| Face | Token | Application |
-|---|---|---|
-| Atkinson Hyperlegible Next | `--font-ui` | UI text |
-| Commit Mono | `--font-data` | Comparable numbers; code, pre, kbd, samp, `.font-mono`; tabular-nums and slashed-zero |
+- Light: `--chart-1 #A23C20`, `--chart-2 #3F7A72`, `--chart-3 #8F5B0F`, `--chart-4 #4C6F9A`.
+- Dark: `--chart-1 #F78A68`, `--chart-2 #6FC4B8`, `--chart-3 #E3B35C`, `--chart-4 #8EB7E8`.
+- Charts never rely on hue alone. Every series has a distinct marker shape (circle,
+  square, triangle, diamond) and line style (solid, dashed, dotted, long-dash) in both
+  themes, plus direct labels or legend; overlap is validated for color-blind viewers.
 
-The scale lives in Tailwind v4 `@theme` as paired variables (`--text-*` size and `--text-*--line-height`), so every generated `text-*` utility resolves to its real size and line-height. `text-micro` is the 11px floor.
+Verified contrast evidence (all declared pairs, not a sample):
 
-| Scale | Size / line-height, rem | Available weights |
-|---|---|---|
-| micro | .6875 / 1 | 400 / 500 / 600 / 700 |
-| xs | .75 / 1 | 400 / 500 / 600 / 700 |
-| sm | .875 / 1.25 | 400 / 500 / 600 / 700 |
-| md | 1 / 1.5 | 400 / 500 / 600 / 700 |
-| lg | 1.125 / 1.5 | 400 / 500 / 600 / 700 |
-| xl | 1.375 / 1.75 | 400 / 500 / 600 / 700 |
-| 2xl | 1.75 / 2.125 | 400 / 500 / 600 / 700 |
-| 3xl | 2.25 / 2.5 | 400 / 500 / 600 / 700 |
+- Text tokens (`--text`, `--text-muted`, `--text-subtle`, `--input-placeholder`,
+  `--accent`, `--success`, `--warning`, `--danger`, `--info`) on all five surfaces:
+  minimum is 4.56:1 light (`--text-subtle` / `--input-placeholder` on
+  `--surface-muted`) and 5.02:1 dark (`--text-subtle` / `--input-placeholder` on
+  `--surface-hover`).
+- Text tokens on their own `*-wash` over all surfaces (non-stacked use only): minimum is
+  4.61:1 light (`--success` on `--success-wash` over `--surface-muted`; accent on
+  accent-wash over hover 4.82:1) and 4.66:1 dark (accent on accent-wash over hover).
+- Status pills and selected chips use opaque `*-pill-bg` / `--accent-pill-bg` tokens
+  (`color-mix` against `--surface`, never transparent), so stacking row hover or
+  selection cannot lower contrast. Status/accent text on its opaque pill background
+  measures at least 5.43:1 light and 6.02:1 dark.
+- `--border-strong` on all five plain surfaces: minimum 3.28:1 in both themes. It is
+  required on secondary buttons and every other control boundary on plain surfaces;
+  `--border` is for dividers and container edges only. Inside accent/status wash layers
+  (including hovered/selected table rows), controls such as secondary buttons,
+  checkboxes, switches, and inputs switch their boundary to `--text-muted`, which
+  exceeds 3:1 on every wash composite; checked/active fills keep their own fill
+  contrast (`--on-accent` / `--on-danger`).
+- `--on-accent` on accent/hover/active fills: 6.27:1 to 9.66:1 light and 5.47:1 to
+  9.43:1 dark. `--on-danger` on danger fills: 6.89:1 to 10.2:1 light and 6.21:1 to
+  9.42:1 dark. `--accent-active` is a fill-only token; pressed link/tab text uses
+  `--accent` or `--accent-hover`.
+- Tooltip and code text pairs: minimum 9.29:1. Normal dark-scope tokens inside
+  `.code-surface`/`.log-surface` on `--code-bg` `#1B1613` (light theme) meet 6.56:1 for
+  `--text-subtle`, 7.51:1 for `--accent`, 7.84:1 for `--danger`, 9.73:1 for `--success`,
+  9.93:1 for `--warning`, 8.56:1 for `--info`, 4.28:1 for `--border-strong`, and 8.16:1
+  for focus ring `#F78A68` on dark-theme code background. `--text` and `--text-muted`/
+  `--code-muted` exceed 9:1 on both code backgrounds; `--text-subtle` is 6.56:1 on
+  `#1B1613` and about 7.13:1 on `#0F0C0B`.
+- Wash cross-pairs: `--text-subtle` is **not** allowed on accent/status washes (it
+  falls below 4.5:1 on stacked wash/hover in both themes). Metadata and captions inside
+  selected/hovered rows or callout washes must use `--text-muted` or `--text`; those
+  pass every accent/status wash over all five surfaces above 5:1 in both themes (the
+  light danger-wash over `--surface-muted` case rounds to about 5.19:1; the checker
+  reports exact per-pair values). Controls use `--border-strong` only on plain surfaces;
+  inside a wash layer secondary buttons, checkboxes, switches, and inputs switch their
+  boundary to `--text-muted` (above 3:1; in fact above 5:1 on these washes) or move the
+  control out of the wash. The token contrast script asserts these wash cross-pairs and
+  border rules.
+- Design token contrast verification is a required script gate,
+  `node scripts/verify-design-tokens.mjs`, asserting these declarations (including
+  `--code-bg` full dark-scope pairs, opaque pill backgrounds, placeholder, borders on
+  plain surfaces, wash cross-pairs, and danger fills) before build.
 
-| Tracking | Value | Use |
-|---|---|---|
-| tight | -.02em | Tight tracking |
-| normal | 0 | Normal tracking |
-| label | .08em | Uppercase labels |
-| micro | .12em | Eyebrow and micro labels |
+### 5.2 Typography
 
-### Spacing, Layout, and Heights
+- **UI and headings:** Geist Variable, self-hosted via `@fontsource-variable/geist`
+  at version `5.3.1`. Fallback stack: Geist, ui-sans-serif, system-ui.
+- **Data, code, keys, URLs, logs, metrics:** Commit Mono via installed
+  `@fontsource/commit-mono@5.3.0`. Always use `font-variant-numeric: tabular-nums
+  slashed-zero`.
+- Remove Atkinson Hyperlegible from active UI imports after shell and component
+  migration.
+- New dependency command: `npm install @fontsource-variable/geist@5.3.1`.
+- Icons: Material Symbols Outlined (already self-hosted). Use `Icon` wrapper; 18px
+  inline, 20px navigation; filled variant only for the active rail item.
 
-| Spacing step | rem | Spacing step | rem |
-|---|---|---|---|
-| 0 | 0 | 1 | .25 |
-| 2 | .5 | 3 | .75 |
-| 4 | 1 | 5 | 1.25 |
-| 6 | 1.5 | 8 | 2 |
-| 10 | 2.5 | 12 | 3 |
-| 16 | 4 | 20 | 5 |
+Every allowed size is a named token. Use `data` for every 13px measurement; no ad hoc
+sizes outside this table.
 
-| Constant | Value | Constant | Value |
-|---|---|---|---|
-| Base spacing unit | 4px | Command spine | 72px |
-| Modal task tray | 248px | Route ribbon | 56px |
-| Mobile dock | 56px | Content maximum | 90rem |
-| Reading maximum | 48rem | Desktop page padding | 2rem |
-| Tablet page padding | 1.5rem | Mobile page padding | 1rem |
-| Control sm | 2rem | Control md | 2.5rem |
-| Control lg | 3rem | Touch minimum | 2.75rem |
-| Row compact | 2.5rem | Row default | 3.5rem |
-| Row comfortable | 4.5rem | | |
-
-The earlier 14.5rem rail and 4rem workbar are superseded by the shipped Route Matrix shell: `--layout-command-spine:72px`, `--layout-task-tray:248px`, `--layout-route-ribbon:56px`, `--layout-mobile-dock:56px`.
-
-### Shape, Depth, Focus, and Motion
-
-| Token or role | Value | Contract |
-|---|---|---|
-| Radius xs / sm / md / lg / pill | .1875 / .375 / .5 / .75 / 999 | Shipped radius scale; `--radius-field` maps to xs (3px) and `--radius-control` to sm (6px) |
-| Brand radius / brand-lg | sm / md | Cards and instrument panels use sm/md, never lg-rounded bubbles; bare 4px radius is not part of the scale |
-| Hairline border | 1px | Default separation |
-| Emphasis border | 2px | Selected and active states |
-| `--shadow-soft` / `--shadow-warm` | none | Flat by default |
-| `--shadow-float` | Offset 0, 12px; blur 36px; black at 28% opacity | Modals and popovers only |
-| `--shadow-drag` | Offset 0, 8px; blur 22px; black at 22% opacity | Dragged items only |
-| Focus ring | Offset 0, 0; blur 0; spread 3px; `--color-primary-border` | `--focus-ring` box-shadow ring, never a 2px outline; focusable scroll regions use an inset 3px ring |
-| Instant / fast / base / slow | 80ms / 120ms / 180ms / 260ms | Short, directional motion; no loops or bounce |
-| Standard easing | cubic-bezier(.2,0,0,1) | Standard transition |
-| Enter easing | cubic-bezier(.16,1,.3,1) | Entry transition |
-| Exit easing | cubic-bezier(.4,0,1,1) | Exit transition |
-
-## 6. Typography rules
-
-1. **Separate UI from data.** Use Atkinson Hyperlegible Next through `--font-ui` for interface text and Commit Mono through `--font-data` for data and code.
-2. **Align comparable numbers.** Every number compared vertically must use Commit Mono with tabular-nums and slashed-zero; proportional UI numerals do not belong in comparable columns.
-3. **Keep labels explicit.** Labels are uppercase with .08em tracking; eyebrow and micro labels use .12em tracking.
-4. **Let three weights carry hierarchy.** Use three weights for hierarchy, drawn only from the shipped 400 / 500 / 600 / 700 set. Open Questions: the supplied facts do not establish which three weights or their role mapping.
-5. **Bound reading width and minimum size.** Cap prose at the 48rem reading maximum. Do not set text below micro: .6875rem (11px) with 1rem line-height; use the `text-micro` token instead of raw 9px/10px utilities.
-
-## 7. Screen inventory
-
-Density below is the brief's target: compact = `2.5rem`, default = `3.5rem`, comfortable = `4.5rem`. It does not assert audited row-height compliance. Primary actions describe the surface's intended job, not proof that every action works today. Unestablished routes and controls remain Open Questions.
-
-### Operate
-
-| Route | Surface | Job in one line | Primary action | Density |
+| Token | Size / line | Default weight | Tracking | Use |
 |---|---|---|---|---|
-| `/dashboard/basic-chat` | Playground | Exercise routing with a request. | Send a request | Default |
-| `/dashboard/endpoint` | Endpoint & Key | Inspect endpoint access and manage gateway keys. | Manage keys | Compact |
-| `/dashboard/providers`; `/dashboard/providers/[id]` | Providers | Manage provider connections and their routing availability. | Add a connection | Compact |
-| `/dashboard/combos` | Combos | Configure ordered route members and routing strategy. | Manage route | Compact |
+| `micro` | 11px / 16px | 500 | `0.04em` | Metadata, chart labels, tiny status |
+| `xs` | 12px / 16px | 500 | `0.01em` | Compact labels, helper text, captions |
+| `data` | 13px / 18px | 400 | `0` | All dense table cells (headers and rows), numeric columns, code, shell breadcrumb |
+| `sm` | 14px / 20px | 400 | `0` | Default UI body, form controls |
+| `md` | 16px / 24px | 400 | `-0.01em` | Reading text, public body |
+| `lg` | 18px / 26px | 600 | `-0.01em` | Section headings, card titles |
+| `xl` | 22px / 28px | 600 | `-0.02em` | Panel display values, compact headings |
+| `2xl` | 28px / 34px | 600 | `-0.02em` | Major section heading |
+| `3xl` | 36px / 42px | 650 | `-0.02em` | Public section display |
+| `title` | `clamp(1.5rem, 1.2rem + 0.8vw, 1.875rem)` / 1.2 | 600 | `-0.02em` | One page h1 per route |
+| `display` | `clamp(2.5rem, 1.8rem + 2.8vw, 4rem)` / 1.1 | 650 | `-0.03em` | Landing hero only; line height reserves descender and diacritic space |
 
-### Observe
+Rules:
 
-| Route | Surface | Job in one line | Primary action | Density |
-|---|---|---|---|---|
-| Open Questions: route not established | Usage | Compare recorded traffic, tokens, and cost without implying unsupported measurements. | Inspect usage | Compact |
-| Open Questions: route not established | Quota Tracker | Inspect provider limits and connection quota state. | Inspect quotas | Compact |
-| Open Questions: full route not established; `token-saver/TokenSaverClient.js` | Token Saver | Configure saving stages and inspect savings evidence and Headroom status. | Configure stages | Default |
-| Open Questions: full route not established; `console-log/ConsoleLogClient.js` | Console Log | Inspect request activity and failures. | Inspect live logs | Compact |
-| Open Questions: full route not established; `translator/page.js` | Translator | Inspect translation stages. | Expand a stage | Default |
+- Page h1 uses `.page-title` (Geist `title` token). Exactly one visible h1 per route,
+  owned inside the content surface.
+- Top bar context is `data` 13px muted breadcrumb text, never a second page title.
+- All dense table headers and cells use `data` 13px Geist; numeric table columns use
+  Commit Mono `data` 13px. Body copy and form controls use `sm` 14px. There is no other
+  table font size.
+- Body copy is sentence case. Uppercase is limited to tiny metadata/status labels
+  using `micro` at `0.04em` tracking; never uppercase headings above every section.
+- Action labels use Geist, not monospace. Code content, keys, URLs, and metric values
+  use Commit Mono; a Copy button inside a code panel still uses a Geist label.
+- Text-bearing containers use `min-height`, never fixed `height`, so 40% translation
+  expansion can wrap without clipping.
 
-### System
+### 5.3 Shape, Borders, and Elevation
 
-| Route | Surface | Job in one line | Primary action | Density |
-|---|---|---|---|---|
-| `/dashboard/proxy-pools` | Proxy Pools | Configure the pools used for proxied routing. | Configure a pool | Compact |
-| Open Questions: route not established | Media | Provide the shipped Media surface; detailed task coverage remains unverified. | Open Questions: action not established | Default |
-| Open Questions: route not established | Skills | Provide the shipped Skills surface; detailed task coverage remains unverified. | Open Questions: action not established | Default |
-| Open Questions: full route not established; `cli-tools/CLIToolsPageClient.js` | CLI Tools | Connect an existing CLI application to the gateway. | Set up a tool; wizard is release work | Default |
-| Open Questions: route not established | Settings | Configure gateway settings. | Change settings; specific controls unverified | Default |
+- Radius tokens: `--radius-surface: 16px`, `--radius-control: 10px`,
+  `--radius-compact: 8px`, `--radius-pill: 999px`.
+- Panels and cards use 16px radius. Inputs, buttons, selects, menus, and code blocks
+  use 10px radius. Compact chips, count badges, and inline `<code>` spans use 8px;
+  status pills use pill radius.
+- One border style: 1px solid token border. `--border-strong` is required on control
+  boundaries on plain surfaces and passes 3:1 on all five of them; controls sitting in
+  an accent/status wash (for example hovered or selected table rows) switch their
+  boundary to `--text-muted` per Section 5.1.
+- Warm-tinted shadows are tokens, defined per theme:
 
-### Shell
-
-| Route | Surface | Job in one line | Primary action | Density |
-|---|---|---|---|---|
-| Across dashboard routes | Command spine | 72px zone spine with Operate, Observe, and System; zone opens a 248px modal task tray (focus-trapped, Escape closes, focus returns). Below 1024px the spine becomes a 56px bottom dock and the tray becomes a full-screen sheet. | Open a zone, then a destination | Default |
-| Across dashboard routes | Route ribbon | 56px desktop ribbon with route context title/breadcrumb, gateway state, and page/application actions; on mobile it becomes a two-row header with horizontally scrollable actions. | Open page actions | Default |
-| Across dashboard routes | Instrument field | Scrollable content region beneath the ribbon; 2rem desktop, 1.5rem tablet, 1rem mobile padding, bounded at 90rem. | Inspect the active surface | Default |
-| Across dashboard routes | Route grammar | Numbered two-digit 01/02/03 route markers in Commit Mono identify positions and sections in provider rows, route previews, and panel headers; labels and ordering carry the meaning. | Read route order | Default |
-| Open Questions: placement and route not established | Gateway-state | Required: distinguish verified gateway health from unavailable status checks. | Open Questions: verification and recovery controls | Default |
-
-## 8. Key flows
-
-These are required release flows, not claims of shipped capability. The supplied audit is source-derived; rendered behaviour remains unverified.
-
-### 1. Add a Provider Connection and Prove It Routes
-
-| Step / decision point | Required path and evidence |
-|---|---|
-| Enter — connection data available? | Open Providers and the provider detail. A failed connection fetch must show a failure, not an empty connection list. |
-| Add — save accepted? | Submit the connection; check the mutation response before presenting saved state. Failure must remain distinguishable from success. |
-| Exercise — request succeeds? | Use Playground or the gateway `/v1` endpoint to send a request through the intended routing configuration. Provider-list failure must not become “No providers connected yet.” |
-| Prove — intended connection used? | Correlate the request with available routing evidence in Console Log and Usage; a saved connection alone is not routing proof. |
-| Open Questions | Add-connection form contract and exact request-to-connection evidence fields are not established. |
-
-### 2. Set Up a CLI Tool End-to-End — Persona B
-
-| Step / decision point | Required path and evidence |
-|---|---|
-| Select — target application supported? | Find the tool through search over the existing CLI Tools cards; do not describe the entire catalog as installed applications. |
-| Detect — installed, absent, or check failed? | Run the required detection layer with an explicit target list. A failed status request must remain a failed check, not an installation verdict. |
-| Configure — which install mode and destination? | Follow auto-detect → install mode → done; show the exact configuration path and generated copy-paste setup command. Build over existing cards. |
-| Execute — setup actually completed? | The user runs the generated command; copying guidance is not completion. Check the resulting configuration and tool status before claiming success. |
-| Verify — tool routes through the gateway? | Make a request from the configured CLI and verify gateway routing evidence. Detection, wizard, and command generation are release work; the audited surface is a copy ledger. |
-| Open Questions | Detection mechanism, execution environment, supported-target inventory, and completion checks are not established. |
-
-### 3. Investigate a Failing Request
-
-| Step / decision point | Required path and evidence |
-|---|---|
-| Locate — request evidence available? | Inspect Console Log; distinguish missing evidence from a failed read. Pausing must not leave an uncapped buffer. |
-| Classify — routing, connection, quota, or service failure? | Follow available evidence to Combos, Providers, Quota Tracker, or Headroom status; do not infer the cause from color alone. |
-| Compare — selected metric has meaningful data? | Gate Trend on its selected metric; suppress all-zero Breakdown rather than presenting it as authoritative. Do not present token-apportioned component costs as measured provider charges. |
-| Recover — change persisted and retry succeeded? | Check mutation responses, retry the request, and verify fresh evidence. Do not treat a local toggle change as recovery. |
-| Open Questions | Request correlation fields, error taxonomy, and cross-surface navigation coverage remain unverified. |
-
-### 4. Bind the OpenCode Free Lane to a Proxy Pool
-
-| Step / decision point | Required path and evidence |
-|---|---|
-| Bind — pool assignment persisted? | Select the pool through the existing no-auth binding control; show “Saved” only after a successful PATCH. |
-| Route — binding reaches the free lane? | Verify a free-lane request uses the bound pool. The control exists; its free-lane wiring remains unverified. |
-| Exhaust — any pool member succeeds? | If every member is down, fail loudly with the pool named and the attempted members identified. Never fall back to direct traffic or silently bypass the pool. |
-| Verify — failure preserves isolation? | Exercise the all-members-down case and confirm no direct request exposes the server's own IP. |
-| Open Questions | Free-lane binding integration and the evidence used to verify absence of direct fallback remain unestablished. |
-
-### 5. Deploy and Verify Headroom
-
-| Step / decision point | Required path and evidence |
-|---|---|
-| Approve — production deployment permitted? | Obtain the separate deployment approval and check memory/CPU budget before adding the second container on papi. Do not disturb the gateway or `cloudflared-9router`. |
-| Configure — Auto Configure completed? | Use the required setup path; existing guidance alone is not deployment evidence. |
-| Check — absent, running, unhealthy, or status unavailable? | Read real service status. A failed check must not become “not installed”; a running service must not retain a static setup prompt. |
-| Verify — service and gateway remain healthy? | Verify Headroom operation and continued gateway and Cloudflare tunnel operation before declaring completion. |
-| Open Questions | Resource budget values, deployment commands, Auto Configure contract, and health acceptance checks are not supplied. |
-
-### 6. Rename a Combo Member in Place
-
-| Step / decision point | Required path and evidence |
-|---|---|
-| Select — member or combo name? | Open Manage route and edit the member's model ID, not the combo name or the Create Combo modal. In-place member editing is currently absent. |
-| Edit — identifier accepted? | Preserve `combos.models` as a JSON array of `"<alias>/<model>"` strings; no schema or display-label migration. |
-| Save — mutation accepted? | Check the response before claiming success; preserve member order and avoid remove-and-re-add. |
-| Verify — persisted route matches? | Read back the saved route and verify the intended member ID remains in its original position. |
-| Open Questions | Identifier validation rules and the inline editor's commit/cancel interaction are not established. |
-
-## 9. Per-surface layout specs
-
-The following are 3.4.0 requirements, not claims that the audited UI already meets them.
-
-### 9.1 CLI Tools — One-Click Setup
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Search and detection status above the existing tool cards; selected tool opens a three-step flow: auto-detect → install mode → done. Show the exact destination config path and generated copy-paste command before completion. |
-| Density | Default card rows; compact, aligned status and config-path details. |
-| Primary vs secondary | Primary: set up the selected tool. Secondary: inspect detection results, copy the command, and review the config path. “Done” requires a completion check, not a copy event. |
-| Component variants | sm/md flat cards with hairline borders; labeled installed, absent, and check-failed states. Use Commit Mono for paths and commands. |
-| Must not | Count the full catalog as “installed clients,” call the existing copy ledger one-click setup, or treat a failed status request as an installation verdict. |
-| Finding addressed | `cli-tools/CLIToolsPageClient.js:29-34,50-68`; `cli-tools/[toolId]/ToolDetailClient.js:208-255`. |
-
-### 9.2 Free Lane + Proxy Pools
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Keep pool configuration in Proxy Pools and the existing no-auth binding control at provider detail; show the bound pool and its save state beside that control. Expose attempted members in the free-lane failure state. |
-| Density | Compact pool/member rows; default-height binding control. |
-| Primary vs secondary | Primary: bind a pool and verify a free-lane request through it. Secondary: inspect member availability and attempted-member evidence. |
-| Component variants | Flat bordered pool rows; labeled success or danger state with the matching 12% wash. Show “Saved” only after a successful PATCH. |
-| Must not | Route directly when a bound pool is exhausted or bypass it silently. Hard failure must name the pool and every member tried. |
-| Finding addressed | `shared/components/NoAuthProxyCard.js:39-61`; free-lane wiring remains unverified. |
-
-### 9.3 Token Saver
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Separate stage controls, compression-pipeline detail, current savings evidence, and the Headroom setup/status rail. Keep PXPIPE, Output compression, Caveman, and Ponytail individually identifiable. |
-| Density | Default rows for stage controls; compact aligned numbers in savings evidence. |
-| Primary vs secondary | Primary: change a stage and confirm persistence. Secondary: inspect pipeline detail, savings evidence, and Headroom status. |
-| Component variants | Flat sm/md sections and labeled state rows; Commit Mono for comparable savings values. Distinguish service absent, running, unhealthy, and check failed. |
-| Must not | Show a locally toggled setting as saved before response success, or turn an unavailable Headroom check into “not installed.” |
-| Finding addressed | `token-saver/TokenSaverClient.js:65-75,112-121,131-187,480-510`. |
-
-### 9.4 Console Log
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Keep stream controls and stream state adjacent to compact log rows; place clear confirmation at the action, and show Headroom status separately from log evidence. |
-| Density | Compact log rows; comparable values in Commit Mono. |
-| Primary vs secondary | Primary: inspect live request activity. Secondary: pause/resume and clear with confirmed results; inspect Headroom without implying its status from log silence. |
-| Component variants | Flat bordered rows and labeled live, paused, failed, and empty states; danger treatment is reserved for failure, not decoration. |
-| Must not | Grow the paused buffer without a bound, close clear confirmation as success after a failed DELETE, or equate missing logs with a healthy service. |
-| Finding addressed | `console-log/ConsoleLogClient.js:66-72,95-105`. |
-
-### 9.5 Usage — Trend and Breakdown
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Put metric selection with Trend; render its table only against the selected metric’s data state. Place Breakdown with its value labels and measurement basis. |
-| Density | Compact, aligned data rows; comparable numbers in Commit Mono. |
-| Primary vs secondary | Primary: select and compare a metric. Secondary: inspect Breakdown and how component costs were derived. |
-| Component variants | Flat bordered data sections; distinct loading, failed, unavailable, zero, and populated states with text labels. |
-| Must not | Use `tokens || cost` to admit an all-zero table for the selected metric, render an all-zero Breakdown as authoritative, or label token-apportioned costs as measured provider charges. |
-| Finding addressed | `usage/components/UsageChart.js:57,67,132-134`; `usage/components/UsageDashboard.js:121-129,262`. |
-
-### 9.6 Combos — Inline Member Rename
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Keep the editor in each Manage route member row, alongside the existing move/remove actions; keep combo-name editing separate. |
-| Density | Compact member rows; editing must preserve the row’s position in the route. |
-| Primary vs secondary | Primary: edit a member’s model ID in place and confirm persistence. Secondary: move, remove, or cancel the edit. |
-| Component variants | Flat bordered rows; selected/editing emphasis border and a labeled save-error state. Store `combos.models` as the existing JSON array of `"<alias>/<model>"` strings. |
-| Must not | Require remove-and-re-add, rename the combo instead of its member, change the schema, or claim success without checking the save response. |
-| Finding addressed | `dashboard/combos/page.js:464-505,100-108,193-213`; the Create Combo rename control at `dashboard/combos/page.js:653-670` is not this editor. |
-
-### 9.7 OpenCode Free Models — Retire Dead IDs
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Separate selectable registry models from stored or previously used IDs in OpenCode model controls; show the status of a stored ID where it appears in a picker. |
-| Density | Compact model rows; keep full IDs legible in Commit Mono. |
-| Primary vs secondary | Primary: select a currently supported free model. Secondary: inspect and replace an unavailable stored ID. |
-| Component variants | Flat bordered rows with text-labeled selectable and unavailable states; state wash may reinforce, not replace, the label. |
-| Must not | Offer a retired ID as a working choice, silently delete a stored reference, or infer retirement solely from an ID’s absence from the registry. |
-| Finding addressed | No file:line defect established for registry reconciliation; the supplied scope identifies stored `nemotron-3-super-free` and `deepseek-v4.1-flash-free` as absent from the registry. |
-
-### 9.8 Headroom — Second Container on papi
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Show real service status and Auto Configure progress in the Headroom rail; keep deployment approval, resource checks, and gateway/tunnel verification visible as distinct gates. |
-| Density | Default status rows; compact, aligned health evidence. |
-| Primary vs secondary | Primary: Auto Configure after separate production approval and memory/CPU budget check. Secondary: inspect health and retry an unavailable status check. |
-| Component variants | Flat bordered status rows with labeled absent, running, unhealthy, and check-failed states; use the corresponding semantic wash only as reinforcement. |
-| Must not | Show a static “set this up” prompt while the service is running, equate a failed check with absence, or disturb the gateway or `cloudflared-9router` while deploying the second container. |
-| Finding addressed | `token-saver/TokenSaverClient.js:131-187,480-510`; production health and resource acceptance checks remain unestablished. |
-
-### 9.9 Remaining Audited Surfaces — Polish Pass
-
-| Aspect | Spec |
-|---|---|
-| Layout regions | Keep read-error and retry states where data would otherwise appear; keep save-error feedback beside the action. Apply across Providers, Endpoint & Key, Playground, Combos, Quota Tracker, CLI Tools, and Console Log. |
-| Density | Preserve compact table rows and default list rows; do not spend row space on a false empty state. |
-| Primary vs secondary | Primary: complete and verify the surface’s main task. Secondary: retry failed reads, clear filters, or inspect the failed mutation without losing entered work. |
-| Component variants | Flat bordered rows and explicit loading, empty, failed, saved, and unsaved labels; semantic washes reinforce text. Restore the shipped focus ring and `2.75rem` touch minimum where audited controls fall short. |
-| Must not | Treat unchecked mutation responses as success or failed reads as empty data; put a revealed raw key in a `title` attribute. Route the key defect to the security gate. |
-| Findings addressed | Unchecked saves: `dashboard/providers/page.js:242-258`, `cli-tools/components/OpenCodeToolCard.js:77-96`. Failed reads: `dashboard/providers/[id]/page.js:328-383`, `dashboard/endpoint/EndpointPageClient.js:401-426`, `usage/components/ProviderLimits/index.js:232-239,814-827`, `dashboard/basic-chat/BasicChatPageClient.js:243-261`, `dashboard/combos/page.js:263-269`. Key exposure: `dashboard/endpoint/EndpointPageClient.js:916`. |
-| Further polish | Clear all active filters at `dashboard/providers/page.js:489-490`; distinguish checked reachability from static claims at `dashboard/endpoint/EndpointPageClient.js:877,894`; address undersized or unclear-focus controls at `usage/components/ProviderLimits/QuotaTable.js:240-247,266-279`, `usage/components/ProviderLimits/index.js:1203-1259`, and `translator/page.js:227-228`; replace emoji status signals at `usage/components/ProviderLimits/QuotaTable.js:46-70,165-171`. |
-
-## 10. Component library
-
-Contracts below are 3.4.0 requirements using shipped Switchboard Ledger tokens, not claims of audited compliance. Unspecified treatments remain Open Questions.
-
-| Component | Variants / dimensions | Required states and contract |
+| Token | Light | Dark |
 |---|---|---|
-| Button | primary / secondary / ghost / danger × sm `2rem` / md `2.5rem` / lg `3rem` | Every combination: default / hover / active / focus / disabled / loading. Preserve `2.75rem` minimum touch target. Primary uses glacier primary / hover / active; focus uses the shipped 3px primary-border ring. Label pending work; prevent duplicate submission. |
-| Field | UI text; data values in Commit Mono | Empty / populated / focus / invalid / disabled / saving. Keep label, entered value, and field-specific error available; do not erase input after failure. |
-| Select | Selection control; comparable values in Commit Mono | Loading / empty / selected / focus / disabled / failed. Failed option loading is not an empty option set. |
-| Toggle | Boolean setting | On / off / focus / disabled / saving / failed. Do not present a local change as persisted before checking the response; expose failure and the persisted state. |
-| StatusPill | State label with matching semantic 12% wash | Text carries meaning; color is reinforcement only. State colors never become a second interactive accent. |
-| StatusPill: auth-invalid | Error class label | Preserve the class in text; do not collapse it into an empty configuration or an unsupported recovery claim. |
-| StatusPill: refresh-invalid | Error class label | Distinguish from auth-invalid; preserve available error evidence. |
-| StatusPill: ratelimited | Error class label | Distinguish from network failure; show retry timing only when supplied by the response. |
-| StatusPill: network | Error class label | Identify unavailable communication; do not infer absent resources or invalid credentials. |
-| StatusPill: unknown | Error class label | Preserve uncertainty; do not manufacture a more specific cause. |
-| Table row | Compact `2.5rem` / default `3.5rem` / comfortable `4.5rem` | Default / hover / selected / editing / saving / failed. Comparable numbers use Commit Mono with tabular figures; selected/active emphasis uses `2px` borders. |
-| Card | sm/md radius; surface / raised | Loading / populated / empty / failed / partial. Surface step plus hairline border establishes depth; no default shadow or lg-rounded bubbles. |
-| Modal | Floating surface | Open / focus / submitting / failed / complete. Use `--shadow-float`; retain errors and entered work after failed submission. Focus containment and restoration require verification. |
-| Drawer | Panel contract | Open / loading / populated / failed / saving. Apply shipped surfaces, borders, and focus ring; placement, dimensions, and depth treatment remain Open Questions. |
-| Toast | Mutation or operation feedback | Pending / success / error. Success follows a checked response, never an optimistic local update; critical errors must remain available at the affected action. |
-| EmptyState | Confirmed absence / no filter matches | Render only after a successful read establishes absence. Recovery must address the actual cause; clearing filters must also clear search. |
-| Skeleton | Loading placeholder | Initial loading / replacement by result or error. Do not imply zero values or successful absence; treatment and animation remain Open Questions. |
-| CodeBlock | Commit Mono; carbon-1000 background | Populated / unavailable / failed. Preserve exact commands, paths, and identifiers; comparable values remain tabular. |
-| CopyButton | Copy action | Default / focus / copying / copied / failed. Report copied only after clipboard success; copying setup guidance is not setup completion. |
-| RevealField | Masked → confirm → revealed → auto-hide | Support cancel / failed reveal / hidden completion. Never write the raw key to `title`; keep disclosure limited to the intended field. Confirmation mechanics and auto-hide duration remain Open Questions. |
+| `--shadow-panel` | `0 1px 2px rgba(46,31,20,.05)` | `0 1px 2px rgba(18,10,6,.28)` |
+| `--shadow-menu` | `0 12px 32px -12px rgba(46,31,20,.24), 0 2px 6px rgba(46,31,20,.08)` | `0 14px 36px -12px rgba(18,10,6,.55), 0 2px 8px rgba(18,10,6,.32)` |
+| `--shadow-modal` | `0 24px 64px -20px rgba(46,31,20,.32)` | `0 28px 72px -18px rgba(18,10,6,.68)` |
 
-| Open Questions | Unspecified contract |
-|---|---|
-| Button treatments | Exact secondary, ghost, danger, disabled, and loading mappings are not supplied. Preserve one interactive accent; do not invent a second CTA color or new tints. |
-| Error classes | Per-class semantic-color assignments, recovery actions, and retry contracts are not supplied. |
-| Interaction details | Field/Select variants, modal/drawer keyboard behavior, toast lifetime, skeleton treatment, and reveal timing require definition or source verification. |
+- Panels use `--shadow-panel`, menus use `--shadow-menu`, modals/drawers use
+  `--shadow-modal`. No shadow on flat table rows or inline controls.
+- Shell surfaces are opaque. No backdrop blur on the rail, top bar, cards, modals, or
+  menus. This keeps Warm Relay distinct from the blurred sidebar rejected in Section 3.
+- Cards only where elevation or grouping carries real hierarchy. No nested cards.
+  Dense tables and lists use panels with dividers, not repeated boxes.
+- No inline-start colored stripe decoration. Selected rows and navigation use ember
+  wash, accent text, a small indicator dot or underline, and forced-colors fallbacks.
 
-## 11. State matrix
+### 5.4 Space, Layout, Motion, and Layer Tokens
 
-| State | Rule |
-|---|---|
-| Empty | Show only after a successful read confirms no applicable records; distinguish no records from no filter matches. **A failed read must never render as an empty state.** |
-| Loading | Identify the pending read or operation; do not substitute zeros, absence, or a service verdict. Distinguish retained data from a completed refresh. |
-| Error | Name the failed operation and preserve available evidence and entered work. Show recovery without claiming an unverified cause. |
-| Success | **A mutation must never report success before its response is checked.** Distinguish accepted persistence from local UI changes and verify the saved result where required. |
-| Offline | Identify unavailable connectivity or service evidence explicitly; do not infer missing configuration, missing installation, or invalid credentials. |
-| Partial | Identify available and unavailable portions separately; do not present incomplete totals or derived values as complete measurements. |
+- Spacing scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64px.
+- Page padding: `clamp(1rem, 0.55rem + 1.8vw, 2.5rem)`.
+- Dashboard content max: 1400px centered. Public content max: 1240px. Reading max: 46rem.
+- Shell dimensions:
+  - rail expanded 236px; collapsed 72px;
+  - desktop top bar 64px; mobile top bar 56px; mobile bottom dock 56px;
+  - short landscape mobile top bar 48px, bottom dock hidden.
+- Breakpoints: 640, 768, 1024, 1280, 1536. Rail is desktop shell at 1024px and above;
+  it defaults expanded at 1280px and above and collapsed at 1024-1279px. Mobile shell
+  below 1024px.
+- Touch target detection uses `@media (pointer: coarse), (any-pointer: coarse)`, never
+  viewport width. Visual control height may be 40px on fine pointers, but every
+  interactive control must expose a 44x44px effective hit area on coarse pointers and
+  on all touch-capable devices (the existing `.hit-target` pseudo-element pattern is
+  allowed). QA must emulate a coarse pointer at 1024x1366 as well as mobile viewports.
+- Fluid typography and spacing use bounded `clamp()`; no runtime JS resize logic for
+  visual layout. A ResizeObserver may publish the measured shell chrome height
+  (`--shell-top-offset`, `--dock-offset`) as CSS variables for scroll padding.
+- Motion tokens: `120ms` instant, `180ms` fast, `240ms` standard, `320ms` considered.
+  Enter easing `cubic-bezier(.16,1,.3,1)`, standard `cubic-bezier(.22,1,.36,1)`.
+- Motion rule: animate only color, background-color, border-color, opacity, and
+  transform. No decorative looping, pulsing, floating, or scroll-hijack. Functional
+  progress indicators (a saving spinner or gateway checking indicator) are allowed
+  while a request is active, and become a static text/state indicator under
+  `prefers-reduced-motion: reduce`. Loading skeletons are static blocks, never pulsing.
+- Z-index and portal scale:
+  - `--z-base: 0`, `--z-sticky: 20`, `--z-drawer: 60`, `--z-modal: 70`,
+    `--z-popover: 80`, `--z-toast: 100`, `--z-tooltip: 120`.
+  - All dropdowns, menus, popovers, and tooltips are portaled to `document.body`
+    outside modal/drawer DOM. A selector opened inside a modal or drawer uses
+    `--z-popover` so it renders above its owning overlay and never clips behind it.
+  - Drawer and modal share the modal layer stack (`--z-drawer` for side sheets,
+    `--z-modal` for centered dialogs); only one owning overlay root is open at a time,
+    with any number of child popovers registered to it.
+  - Overlay stack manager: a modal/drawer focus trap includes its portaled popover
+    trigger and listbox as one logical group through an internal portal registry. The
+    trigger keeps `aria-controls` pointing at the portaled listbox; focus moves directly
+    into the listbox/option, or a combobox input uses `aria-activedescendant` pointing
+    at the active option id. Do not put `aria-owns` on the trigger or use it to wrap
+    portaled listboxes, because screen-reader virtual cursors can double-read them.
+    Pointer events inside a portaled popover count as inside the owning overlay, so
+    outside-click dismissal does not close the modal/drawer. `Escape` closes only the
+    topmost layer (popover first, then owning modal/drawer) and restores focus to the
+    trigger. Body scroll lock remains until the last layer closes.
+  - Global toasts are outside the focus trap and pointer-events are `none` on the stack
+    container and `auto` on each toast. Error toasts remain clickable/dismissible above
+    a modal scrim; errors originating from a modal are displayed inline inside the modal
+    rather than as overlay toasts.
 
-### Per-surface exceptions
+### 5.5 Theme and Native Chrome
 
-| Surface | Required distinction / exception |
-|---|---|
-| CLI Tools | Catalog count is not installed count. Failed detection is not absence; copied guidance is not completed setup. Wizard detection and generated-command completion checks remain to be established. |
-| Free lane / Proxy Pools | “Saved” requires checked PATCH success. Exhausted bound pools fail loudly with pool and attempted members named; never direct fallback. Free-lane integration remains unverified. |
-| Token Saver | Check setting mutations before claiming persistence. Savings evidence must distinguish unavailable measurements from zero savings. |
-| Headroom | Distinguish absent / running / unhealthy / check failed. A failed status call is not “not installed”; a running service must not retain a static setup prompt. |
-| Console Log | Distinguish live / paused / failed / empty. Bound the paused buffer; check DELETE before reporting clear success. Log silence is not service-health evidence. |
-| Usage | Evaluate Trend against the selected metric; do not render all-zero Trend or Breakdown as authoritative. Identify token-apportioned costs as derived, not measured provider charges. |
-| Quota Tracker | Failed connection reads are not zero connections or “No Providers Connected.” Replace emoji status signals with labeled ledger states. |
-| Providers | Failed connection reads require error/retry, not an empty list. Bulk-toggle failure must not leave a false persisted state; clear-filter recovery includes search. |
-| Endpoint & Key | Failed key reads must not trigger first-time default-key creation. Static “Local mode” and “Reachable” claims are not reachability checks; raw-key tooltip exposure goes to the security gate. |
-| Playground | Failed provider reads are errors, not “No providers connected yet.” |
-| Combos | Failed initial reads must not also claim “No combos yet.” Check strategy/capacity saves; member rename preserves order and the existing string-array schema. |
-| OpenCode models | Distinguish selectable models from stored unavailable IDs; registry absence alone is not retirement evidence. Check model-save responses. |
-| Remaining surfaces | Apply the shared matrix to Translator, Media, Skills, and Settings; full rendered state, keyboard, responsive, and contrast coverage remains unverified. |
+- Light and dark are both designed, not inverted. Default is system preference,
+  persisted with existing theme store; html `.dark` class drives tokens.
+- Viewport `themeColor` must provide both modes:
+  `[{ media: "(prefers-color-scheme: light)", color: "#F7F3EC" }, { media: "(prefers-color-scheme: dark)", color: "#141110" }]`.
+  Preserve the no-flash persisted-theme boot script.
+- Native chrome follows `color-scheme: light` / `html.dark { color-scheme: dark }`:
+  select options, date pickers, scrollbars, and form controls use themed surfaces.
+  Style scrollbars with `--border-strong` thumb on transparent track for WebKit and
+  `scrollbar-color: var(--border-strong) transparent` for Firefox.
+- Autofill fields use `-webkit-text-fill-color: var(--text)`, `box-shadow: inset 0 0 0
+  1000px var(--surface-muted)`, and `caret-color: var(--accent)`.
+- Never use pure `#000000` or `#FFFFFF` as page backgrounds.
 
-## 12. Responsive
+### 5.6 Forced Colors and High Contrast
 
-Breakpoints ship as Tailwind v4 defaults: no `tailwind.config.*` or `@theme inline` breakpoint overrides exist. Responsive behavior below is a contract unless explicitly identified as shipped.
+Add a `@media (forced-colors: active)` block with `forced-color-adjust` kept auto for
+text/icons and explicit fallbacks:
 
-| Token | rem | px | What changes there |
-|---|---|---|---|
-| `sm` | 40rem | 640px | Shipped page padding changes from mobile `1rem` to tablet `1.5rem`; `globals.css` mobile query ends at `639px`. |
-| `md` | 48rem | 768px | Shipped utility breakpoint; no specific surface transition established by the supplied evidence. |
-| `lg` | 64rem | 1024px | Route Matrix switches between the 56px mobile dock and the 72px command spine; page padding changes to desktop `2rem`; tablet query ends at `1023px`. |
-| `xl` | 80rem | 1280px | Shipped utility breakpoint; content remains bounded by the shipped `90rem` maximum. |
-| `2xl` | 96rem | 1536px | Shipped utility breakpoint; additional viewport width does not remove the content maximum. |
+- Navigation active, tabs, and selected rows: pair `background-color: Highlight;
+  color: HighlightText` with a 1px `Highlight` border or outline, because `color-mix()`
+  washes disappear. Never set `HighlightText` without a `Highlight` background; if no
+  fill is used, keep `CanvasText` on `Canvas`.
+- Focus visible: on `Canvas` surfaces use `outline: 2px solid Highlight; outline-offset:
+  2px`. On elements whose background is `Highlight` (active nav, tabs, selected rows),
+  an inset `Highlight` outline would vanish; use `outline: 2px solid HighlightText` with
+  `outline-offset: -2px`, or a visible `HighlightText` border, so focus stays visible in
+  both cases.
+- Cards, panels, inputs, toasts, and tooltips: `border: 1px solid CanvasText`, surfaces
+  `Canvas`/`CanvasText`; buttons use `ButtonFace`/`ButtonText` and `ButtonText` border.
+- Status dots and chart series: use border/pattern/shape plus system colors; never rely
+  on background hue alone.
+- Links use `LinkText`; visited links keep underline. No information is lost in High
+  Contrast mode.
 
-| Element | Responsive contract |
-|---|---|
-| Command spine and task tray | 72px spine and 248px modal tray on desktop; below 1024px a 56px bottom dock and full-screen sheet. Retain accessible navigation names, focus containment, Escape dismissal, and focus restoration. |
-| Route ribbon | 56px desktop ribbon; two-row mobile ribbon with route context, gateway state, and a horizontally scrollable action strip. |
-| Route activity (Usage) | Single column below `xl` (1280px); the topology canvas is constrained to its container and never sets a minimum page width. |
-| Tables | Use stacked rows when columns cannot remain legible; preserve field labels, record identity, comparable values, and row actions. Usage Recent requests and Breakdown tables pin the first column while the remaining columns scroll inside their own container. |
-| Wide data tables | Horizontal scrolling is acceptable only when the first column is pinned and scrolling stays inside the table region. Do not use horizontal scrolling as the page layout. |
-| Primary actions | Never hide or remove access to the primary action to make a layout fit; reflow it. |
-| Status labels / error text | Never collapse into color-only signals or conceal meaning to save width; allow wrapping. |
-| Touch targets | Maintain at least `2.75rem`, including controls inside compact rows; control height alone does not establish target compliance. |
-| Shipped implementation | Usage pins the first column of Recent requests and Breakdown, stacks Route activity below `xl`, constrains topology width, and fits the instrument field at mobile widths. |
-| Open Questions | Table-stacking thresholds for surfaces beyond Usage and rendered verification across all ten viewports remain unverified in this brief. |
+## 6. Shell and Navigation
 
-## 13. Accessibility floor
+### 6.1 Desktop Shell
 
-### Computed contrast
+- **Collapsible rail:** 236px expanded, 72px icon-only collapsed. Width state persists
+  in localStorage under `krouter9.railCollapsed`. Toggle lives in the rail footer with
+  a 44px hit area. There is no global single-character keyboard shortcut; any
+  keyboard shortcut added later must be modifier-based or opt-in in Settings to satisfy
+  WCAG 2.1.4.
+- Rail layout: sticky brand header, independently scrolling navigation middle
+  (`min-height: 0; overflow-y: auto`), sticky footer with version/update, collapse
+  toggle, and Shutdown. At 1280x800 and shorter heights the nav scrolls internally while
+  brand and footer stay pinned; no rail overflow.
+- Rail brand: warm logo mark plus "KRouter9" and small "Gateway" subtitle when expanded.
+- Rail groups and labels (labels match Section 8 headings):
+  - **Operate:** Endpoint & keys (`/dashboard`, `/dashboard/endpoint`), Providers, Combos,
+    Media, Playground, CLI Tools, Proxy Pools.
+  - **Observe:** Usage, Quota, Console Log, Translator (when enabled in settings), Token
+    Saver, PXPIPE.
+  - **System:** Settings, Pricing, Skills, MITM.
+  - Docs is not in the rail; it lives in the top bar once.
+- Active destination: ember wash background, accent text, weight 600, filled icon, and
+  `aria-current="page"`. Collapsed rail labels become tooltips on hover/focus; all
+  labels truncate with ellipsis and expose `title`/accessible name on translation
+  expansion.
+- Rail footer: version/update status, collapse toggle, and Shutdown with existing
+  confirm contract. Theme, language, account, Docs, and Change Log are top-bar actions.
+  - Expanded footer: version text plus update indicator, collapse control, Shutdown.
+  - Collapsed 72px footer: the version text is replaced by a 44px target with a package
+    icon and a tiny version/update status badge dot (accent for update available,
+    muted for current); hover/focus tooltip reads "Version vX.Y.Z" or "Version vX.Y.Z,
+    update available". Collapse toggle and Shutdown use icon buttons with tooltips.
+- **Top bar (64px):** three grid zones: `minmax(0,1fr) auto minmax(0,1fr)`, column gap
+  8px. Top bar inline padding uses the fluid page padding token (about 27px at 1024px,
+  not a fixed 16px).
+  - Inline-start zone: truncated breadcrumb/page context in `data` 13px muted text.
+  - Center: non-interactive gateway health pill, truly centered, not a page title. The
+    pill contains only a status dot, state label, and version; it is not a button and
+    contains no interactive child. Retry is never inside `role="status"`; it lives in
+    the service banner described in Section 6.3. States and polling contract:
+    - Poll `/api/health` every 15s while visible; guard stale requests by sequence.
+    - `checking`: initial check, spinner dot, "Checking gateway". Version shown.
+    - `healthy`: last successful response within 30s; success dot, "Gateway healthy",
+      version. Never show "Last checked".
+    - `stale`: previous success older than 30s or tab resumed after missed polls;
+      warning dot, "Gateway status stale"; service banner offers Retry. A previously
+      healthy state is never displayed as current once stale.
+    - `degraded`: health endpoint returns non-OK; warning dot, "Gateway degraded";
+      service banner offers Retry.
+    - `unreachable`: fetch error/timeout; danger dot, "Gateway unreachable"; service
+      banner offers Retry.
+    - The pill exposes `role="status" aria-live="polite"`. Version is rendered next to
+      the label on desktop and hidden only on compact mobile widths as specified below.
+      The pill is capped at max-width 220px at 1024-1279px and 240px at 1280px+; the
+      state label truncates with ellipsis while the dot and version remain, and the
+      full state/version remains in `title` and accessible text.
+  - Inline-end zone: Search is page-level, not in the top bar (see page headers). Top-bar actions
+    are Docs, Change Log, Theme toggle, Language menu, Account menu. Docs and Change Log
+    show icon plus label at 1440px+, and icon-only with `aria-label`/tooltip at
+    1024-1439px. Theme, language, and account are always 40px icon controls with 44px
+    effective hit areas. Controls are separated by at least 8px so adjacent 44px hit
+    areas keep clear space and never touch edge-to-edge. Five icon controls use 5x40px
+    plus 4x8px gaps = 232px. At 1024px with the rail expanded, top bar inner width is
+    about 734px; with a 220px capped center pill and 8px column gaps, each side zone is
+    about 249px, clearing 232px. With the rail collapsed (about 898px inner width), each
+    side zone is about 331px. At 1440px+ expanded with 40% translated action labels
+    (92px + 148px + 3x40px + 4x8px = 392px worst case), each side zone is at least about
+    439px. Left context truncates before any action or center pill collides.
+- Top bar and rail surfaces are opaque. No blur.
 
-Ratios use the supplied solid foreground and background colors; they do not establish rendered compliance.
+### 6.2 Mobile Shell
 
-| Foreground | Canvas `#0B0D0C` | Rail `#070908` | Surface `#111411` | Raised `#171B17` | Strong `#1E241D` |
-|---|---|---|---|---|---|
-| Text `#F7F8F4` | 18.28 | 18.72 | 17.39 | 16.33 | 14.86 |
-| Muted `#AFBAAB` | 9.69 | 9.92 | 9.22 | 8.66 | 7.87 |
-| Subtle `#879483` | 6.12 | 6.27 | 5.83 | 5.47 | 4.98 |
+- Top bar (56px): explicit 12px inline padding (not the fluid page padding token), a
+  44px menu button on the inline-start side, centered gateway pill in the middle with a
+  balanced 44px spacer on the inline-end side, and no utility buttons crowded beside
+  it. Retry is never placed in the mobile top bar; it lives in the service banner.
+  At 320px the center track is 320 - 24 - 88 = 208px wide.
+  - At 320-420px width the pill shows dot + short state label only: "Checking",
+    "Healthy", "Stale", "Degraded", "Unreachable". Version is hidden. The pill is
+    capped at max-width `calc(100vw - 120px)` (200px at 320px), leaving a 4px gap on
+    each side of the center track; the label truncates with ellipsis.
+  - At 421-1023px the pill shows dot + state + version, truncated with ellipsis if a
+    translated string is longer than the available center width.
+  - The pill always carries the full state and version in its accessible name/title.
+- Bottom dock (56px, safe-area aware): Endpoint, Providers, Combos, Usage, More. Each
+  item has a 44px minimum target, `aria-current` for active route, and truncated label
+  with full accessible name. More opens the navigation sheet.
+- More sheet: full grouped navigation (Operate, Observe, System) plus utility section
+  containing Docs, Change Log, theme, language, account, version/update, and Shutdown.
+  Escape and backdrop close; focus returns to trigger.
+- Short landscape phones (`orientation: landscape` and `max-height: 500px`): hide the
+  bottom dock, compress top bar to 48px, keep the menu button and sheet reachable, and
+  reduce page padding; shell loses at most 48px vertically.
+- All touch targets are 44x44px under `pointer: coarse` / `any-pointer: coarse`.
 
-| Foreground | Background | Contrast |
+### 6.3 Page Header and Content
+
+- Every route renders a page header inside its content surface: h1 (`.page-title`),
+  optional one-line description, and primary/secondary actions. Contextual search
+  fields (for example Providers search) live in this header/action band or the page's
+  filter bar, not in the shell top bar.
+- No duplicate title in top bar or rail. No numbered "Route Matrix" labels.
+- Maintain `#dashboard-main` as the single main landmark and skip link.
+- **Service and offline banner:** shown below the top bar whenever the browser is
+  offline or the gateway pill state is `stale`, `degraded`, or `unreachable` (not during
+  initial `checking` or `healthy`). It is sticky with the top bar: the top bar and
+  banner form a sticky shell stack at block-start, both remain visible while main
+  scrolls, and Retry never scrolls out of view. Use `min-height: 40px` desktop and
+  `48px` mobile with wrapping allowed, never a fixed height. The banner is a plain
+  non-modal flex container; only its message text element carries `role="status"
+  aria-live="polite"`. Retry is a sibling button outside that live region. It is
+  separate from the gateway pill and never covers toasts or forms. Copy per condition:
+  - browser offline (`navigator.onLine === false`): "No internet connection. Data may
+    be stale." with Retry button (re-checks connection and health).
+  - gateway unreachable while browser online: "Gateway unreachable. Check the local
+    server, then retry." with Retry button.
+  - gateway degraded: "Gateway is running with errors. Some requests may fail." with
+    Retry button.
+  - gateway stale: "Gateway status is stale. The last check did not finish." with Retry
+    button.
+  Retry is a 44px companion action in the banner; it triggers an immediate health check
+  and updates both the banner and pill. The banner disappears automatically when the
+  condition clears and never shares the pill's live region.
+- **Focus not obscured (WCAG 2.4.11):** the main scroll container sets `scroll-padding-
+  top: calc(var(--shell-top-offset) + 12px)` and `scroll-padding-bottom:
+  calc(var(--dock-offset) + 12px)`. Publish actual top bar + banner height and dock
+  height (including safe area) via ResizeObserver; before JS runs, CSS fallback
+  defaults are `--shell-top-offset: 64px` desktop, `56px` below 1024px, `48px` in short
+  landscape, and `--dock-offset: 0px` desktop/short landscape, `56px` mobile (plus
+  `env(safe-area-inset-bottom)`). Public/docs scroll containers use the same pattern
+  for their sticky header. Focused inputs, rows, and anchors are never scrolled beneath
+  sticky chrome or the mobile dock.
+- Page header spacing: 24px below the sticky top stack (top bar plus service/offline
+  banner when visible), 20px to content.
+
+## 7. Component Library
+
+### Buttons and Links
+
+- Primary: accent background, `--on-accent` text, 10px radius, min-height 40px visual
+  (44px effective hit area); hover `--accent-hover`; active translateY(1px) with
+  `--accent-active` background only.
+- Secondary: surface background, 1px `--border-strong` border (3:1 on surface and hover),
+  `--text`; hover `--surface-hover`; active background `--surface-muted`. `--border` is
+  never used for button or input boundaries.
+- Ghost: transparent, muted text; hover `--surface-muted` and text.
+- Danger filled: `--danger-fill` background with `--on-danger` text/icon; hover
+  `--danger-fill-hover`; active `--danger-fill-active`. Danger text/label buttons use
+  `--danger` on normal surfaces. Nothing uses white text on `--danger` directly.
+- Icon buttons: 40px visual, 44px effective hit target, tooltip/aria-label required.
+- Spacing between adjacent controls is at least 8px so 44px effective hit areas keep
+  clear space and never touch edge-to-edge. Icon groups may tighten visual gaps only when
+  hit areas still have nonzero spacing.
+- Focus visible: `outline: 2px solid var(--focus-ring-color)` with
+  `outline-offset: 2px`; on accent-filled buttons the offset creates a clear gap so the
+  ring contrasts against the surrounding surface. No translucent-only focus halo.
+  Inside clipped scroll containers (rail labels, table cells, code/log panels, chips),
+  prefer a 4px container padding clearance so the normal offset-2px outline is not
+  clipped; where inset is required for non-filled controls use `outline-offset: -2px`.
+  Filled accent and danger buttons must not use an inset outline in their own fill
+  color: either give the container 4px clearance and keep the normal offset ring, or
+  use a 2px inset outline in `--on-accent` / `--on-danger`. Inside `.code-surface` and
+  `.log-surface`, the full dark token scope (Section 5.1) supplies `--focus-ring-color`
+  `#F78A68` and all other dark tokens.
+- Disabled: muted text/opacity, cursor not-allowed, 0.5 opacity, no hover movement.
+
+### Fields and Selection
+
+- Input/Select/Textarea: label above, helper below, error below in danger text; 40px
+  height visual, 44px effective touch; 10px radius; `border-strong`; focus accent border
+  plus solid focus outline. Placeholder text uses verified `--input-placeholder`
+  (`#73665B` light / `#A99A8B` dark), never placeholder-only labels. Autofill follows
+  Section 5.5.
+- Checkbox, radio, switch: ember accent, 44px hit area, visible label.
+- Segmented controls: 10px radius inside `--surface-muted` track; active uses raised
+  surface, accent text, subtle shadow; min 44px hit area on coarse pointers. Filter
+  chips have their own states defined under Panels, Badges, and Data Display.
+- Date fields: native `date` / `datetime-local` inputs styled with Warm Relay field
+  tokens and explicit `color-scheme: light` / `html.dark { color-scheme: dark }`; minimum
+  44px height on mobile, fluid full-width grid; no truncated native text.
+- Disabled options and select dropdowns follow theme `color-scheme`; option background
+  uses raised surface in dark.
+
+### Panels, Badges, and Data Display
+
+- Panel: `--surface`, 1px `--border`, 16px radius, `--shadow-panel`; header uses
+  `min-height: 56px` (wraps and grows under translation expansion) with title, count,
+  actions; body padding 16-20px.
+- Metric strip: flat cells separated by `--border-subtle`, no individual cards; values
+  in Commit Mono or Geist display 22-28px, labels muted.
+- Definition/key-value rows: label muted `xs`, value `sm` or Commit Mono `data`; no
+  nested boxes.
+- Data table: sticky header (`--surface-muted`), `data` 13px cells, rows `min-height:
+  40-48px` (grow with wrapped translated text), hairline dividers, ember wash for
+  hover/selected; logical start column sticky on horizontal scroll with `inset-inline-
+  start: 0`, `max-width: min(14rem, 36vw)` and truncation; sticky disabled below 480px
+  so scrolling columns keep room. Row selection uses `aria-selected`; sticky cells use
+  inset focus outlines.
+- Status pills and count badges: dot or icon plus sentence-case label. Pills use
+  `--radius-pill` and **opaque** `--success-pill-bg`, `--warning-pill-bg`,
+  `--danger-pill-bg`, or `--info-pill-bg` with matching status text, so placing a pill
+  inside a hovered or selected row never stacks translucent washes; optional mono count
+  (count badges use `--radius-compact`, 8px); 44px effective target if interactive.
+  Never color-only.
+- Metadata inside washes: any secondary/caption text inside an accent/status wash,
+  selected row, or hovered row uses `--text-muted` or `--text`, never `--text-subtle`.
+  Secondary buttons, checkboxes, switches, and inputs inside a hovered/selected row or
+  callout wash switch their border from `--border-strong` to `--text-muted`; active
+  accent/danger fills keep `--on-accent`/`--on-danger`.
+- Filter chips are not placed inside table rows. States: default surface/muted; hover
+  surface-hover; selected uses opaque `--accent-pill-bg` with accent text and border;
+  disabled muted; count badge uses 8px radius, mono `data`. If a filter chip ever sits
+  on a selected row, use an opaque pill background from Section 5.1.
+- Progress bars: 6-8px track `--surface-muted`, fill semantic/accent, value text
+  alongside.
+- Tooltips: `--tooltip-bg`/`--tooltip-fg` with 1px `--tooltip-border`, `micro`/`xs`
+  text, 8px radius, 240ms fade; portaled at `--z-tooltip`, hover and focus triggered,
+  never the only source of essential information.
+
+### Overlays, Menus, Feedback
+
+- Side sheet/drawer (desktop): anchored to logical inline-end, width
+  `clamp(360px, 32vw, 480px)`, height 100dvh, `--surface-raised`, border on logical
+  inline-start, `--shadow-modal`, scrim `--overlay`, 240ms slide from inline-end (right
+  in LTR, left in RTL). Focus trap, Escape close, restore focus.
+- Mobile dialogs and menus become bottom sheets: full width, max-height 92dvh, 16px top
+  radius, `inset-inline: 0`, safe-area padding.
+- Centered modal: max widths 480/640/800px, 16px radius, `--surface-raised`,
+  `--shadow-modal`, overlay scrim, header uses `min-height: 60px`, scrollable body,
+  footer aligned to inline-end (right in LTR, left in RTL).
+- Dropdown menus: 10px radius, raised surface, `--shadow-menu`, 40px items (44px touch),
+  hover `--surface-hover`, checkmarks accent; portaled with `--z-popover` even when
+  invoked inside a modal/drawer. Overlay stack, focus trap, outside-click, and Escape
+  handling follow Section 5.4.
+- Toasts: desktop positioned block-start/inline-end below the top bar (top-right in LTR,
+  mirrored in RTL); mobile bottom-center above dock with logical margin; stack max 3;
+  success/info auto-dismiss 4s, warning 8s, errors persist until dismissed; 44px dismiss
+  button; raised surface, status icon, title/message, shadow. Container is
+  `pointer-events: none`; each toast is `pointer-events: auto`. Error toasts stay
+  clickable/dismissible above a modal scrim; modal-originated errors render inline in
+  the modal. Toasts are not inserted into the focus trap.
+- Destructive confirmation dialog: centered modal, 480px max, danger icon, explicit
+  consequence copy, Cancel default focus and safe action, destructive confirm button
+  using `--danger-fill`/`--on-danger`; require typing the target name only for
+  destructive Shutdown/data deletion if existing contract requires it; Escape cancels.
+- Copy button: 44px hit target, label uses Geist `sm` medium, `aria-label` includes what
+  is copied; code/value content uses Commit Mono. On success label changes to "Copied"
+  for 1600ms and an `aria-live="polite"` region announces "Copied to clipboard". No
+  layout shift.
+
+### Disclosure, Reordering, Pagination, and Long Lists
+
+- Disclosure/accordion: native `<details>` or button with `aria-expanded` and
+  `aria-controls`; 44px summary target, chevron rotates 180deg; summary can show status
+  counts and error badges (Custom endpoints collapsed header shows total plus error and
+  disabled counts; hidden failing endpoints are never silent).
+- Reorderable lists (Combo members): drag handle plus always-visible Move up and Move
+  down buttons (44px targets) and keyboard support (Space/Enter pick up/drop, Arrow
+  keys move, Escape cancels); live region announces new position. Drag is an
+  enhancement only, never the sole method (WCAG 2.5.7).
+- Pagination/windowing: API-backed tables use Pagination with 44px controls, current
+  page/total, and disabled boundaries. Long live streams (Console Log) use windowed
+  rendering with a bounded visible tail (maximum 500 rows in DOM, "Load older" control);
+  provider lanes filter before rendering; no UI-only truncation that hides error rows
+  from filters.
+
+### States, Skeletons, and Offline
+
+- Loading skeletons are static low-contrast blocks matching final layout shape, no
+  pulsing loop; optional single 180ms fade-in only. Wrapper has `role="status"` and
+  `aria-busy="true"` with visually hidden loading text. Under reduced motion, no
+  animation at all.
+- Saving states disable the mutated action with inline text ("Saving...") and optional
+  spinner only when `prefers-reduced-motion: no-preference`; prior value stays visible
+  until success; failed save shows inline error and preserves input.
+- Empty states: simple icon, one sentence explaining why empty, one real action.
+- Load-failed states: explicit failure title/message and Retry button; never render
+  zero-value data after a failed read.
+- Partial states: label which scope loaded; never mislabel partial counts as totals.
+- Service and offline banner: defined in Section 6.3; individual data surfaces may also
+  show a compact cached-data note with Retry when the gateway returns. Browser-offline
+  and gateway-unreachable copy are distinct.
+- Null table cells use plain text `N/A` (monospace muted for numeric columns) and
+  missing timestamps use `Not recorded`. Em dash and en dash are not used in UI copy;
+  hyphen is reserved for CLI flags, negative numbers, and code syntax.
+
+### Charts and Code
+
+- Charts use `--chart-1..4` with distinct marker shapes and line styles per series
+  (Section 5.1), `--border-subtle` gridlines, muted axis labels, no gradient fills, no
+  decorative shadows. Tooltip values use Commit Mono.
+- Code blocks and log/console surfaces are `.code-surface`/`.log-surface` containers:
+  full dark-theme semantic token scope in both themes (Section 5.1), `--code-bg`/
+  `--code-fg`, 10px radius (`--radius-control`), 13px Commit Mono (`data` token);
+  inline `<code>` spans use 8px radius. Every focusable control inside them (Copy, Load
+  older, filters, follow toggle) uses dark-scope tokens including the dark focus ring
+  `#F78A68`. Copy button labels use Geist as specified above.
+
+## 8. Route Inventory and Surface Contracts
+
+### 8.1 Route Inventory
+
+The app has 24 dashboard route patterns, 5 public/entry files, and a 404 boundary.
+The canonical QA matrix uses 29 URLs: all 24 dashboard patterns with representative
+dynamic fixtures, the 4 public routes, and the root redirect. An unmatched URL
+(`/does-not-exist`) is tested separately as the 404 boundary and must return HTTP 404.
+
+| Surface | Route pattern / canonical URL | Rail label / page h1 |
 |---|---|---|
-| On-primary `#0B0D0C` | Primary `#8FCBF7` | 11.19 |
+| Dashboard / Endpoint | `/dashboard`, `/dashboard/endpoint` | Endpoint & keys / Endpoint & API keys |
+| Playground | `/dashboard/basic-chat` | Playground / Playground |
+| CLI Tools | `/dashboard/cli-tools` | CLI Tools / Client setup |
+| CLI Tool detail | `/dashboard/cli-tools/[toolId]` (QA: `/claude`) | CLI Tools / tool name |
+| Combos | `/dashboard/combos` | Combos / Combos |
+| Console Log | `/dashboard/console-log` | Console Log / Console Log |
+| Media hub | `/dashboard/media-providers/web` | Media / Web providers |
+| Media kind | `/dashboard/media-providers/[kind]` (QA: `tts`) | Media / kind label |
+| Media provider detail | `/dashboard/media-providers/[kind]/[id]` (QA: `tts/elevenlabs`) | Media / provider name |
+| Media combo detail | `/dashboard/media-providers/combo/[id]` (QA fixture: `Warm-Relay-Media-Combo`) | Media / combo name |
+| MITM | `/dashboard/mitm` | MITM / MITM Proxy |
+| Settings | `/dashboard/profile` | Settings / Settings |
+| Providers | `/dashboard/providers` | Providers / Providers |
+| Provider detail | `/dashboard/providers/[id]` (QA: `antigravity`) | Providers / provider name |
+| Add provider | `/dashboard/providers/new` | Providers / Add New Provider |
+| Proxy Pools | `/dashboard/proxy-pools` | Proxy Pools / Proxy Pools |
+| PXPIPE | `/dashboard/pxpipe` | PXPIPE / PXPIPE |
+| Quota | `/dashboard/quota` | Quota / Quota |
+| Pricing Settings | `/dashboard/settings/pricing` | Pricing / Pricing Settings |
+| Skills | `/dashboard/skills` | Skills / Skills |
+| Token Saver | `/dashboard/token-saver` | Token Saver / Token Saver |
+| Translator | `/dashboard/translator` | Translator / Translation route |
+| Usage | `/dashboard/usage` | Usage / Usage |
+| Root redirect | `/` redirects to `/dashboard` | Asserts final URL and single h1 |
+| Landing | `/landing` | Public |
+| Login | `/login` | Public |
+| Docs | `/docs` | Public |
+| OAuth callback | `/callback` | Public |
+| Not Found | `/not-found` and unknown URLs | 404 boundary |
 
-### Interaction contracts
+`/dashboard` and `/dashboard/endpoint` render the same EndpointPageClient. Canonical
+navigation links to `/dashboard`; both paths mark the Endpoint & keys rail item active.
+No redirect is added.
 
-| Area | Accessibility floor / verification boundary |
-|---|---|
-| Focus | Use the shipped `3px` `--color-primary-border` ring (`--focus-ring`, offset 0, blur 0, spread 3px), never a 2px outline swap. Scroll regions use an inset 3px ring so it stays visible inside overflow-clipped frames. |
-| Keyboard | All actions must be keyboard-operable, with logical focus order and no unintended traps. Icon-only rail controls retain accessible names. |
-| Modal / drawer | Verify focus entry, containment where modal, dismissal, and restoration to the invoking control; these are requirements, not audited compliance claims. |
-| ARIA / semantics | Use semantic controls and accessible names; expose expanded, selected, checked, disabled, and busy states as applicable. Associate fields with labels and errors. |
-| Feedback | Make pending, success, and error feedback available to assistive technology without requiring color perception or moving focus unnecessarily. |
-| Status / data | Preserve explicit state labels and table relationships, including stacked presentations. Color and wash reinforce meaning, never replace it. |
-| Targets | Enforce the `2.75rem` touch minimum. Audited quota and Translator controls below that floor require correction. |
-| Reduced motion — shipped | Globally enforced in `src/app/globals.css:192`, `src/app/globals.css:320`, and `src/app/globals.css:400`: animations and transitions are disabled with `!important`; scroll behavior becomes `auto` with `!important`. |
-| Reduced motion — verification | Per-surface behavior under suppression remains unverified; confirm state changes and operation feedback remain perceivable without transitions or animation. |
-| Audit boundary | Source findings remain source-derived. Rendered behavior, computed contrast, keyboard/focus and responsive containment were verified live on 7 audited dashboard routes x 2 viewports (1440x900, 390x844) on image `sha-fe37d0d`; assistive-technology output, other routes, and full destructive/modal flows remain unverified. |
+QA fixture contract: the seeded fixture enables `enableTranslator` so
+`/dashboard/translator` renders the full surface, includes a media combo named
+`Warm-Relay-Media-Combo` (kind `webSearch`) whose returned id fills the dynamic media
+combo URL, includes providers/connections with healthy and error rows, at least two
+combos, endpoint keys, usage records, and quota entries. Fixtures never contain
+credentials or em/en dash characters.
 
-## 14. Out of Scope for 3.5.0
+### 8.2 Surface Contracts
 
-| Exclusion | Boundary |
-|---|---|
-| Brand replacement | No new palette, typography, or re-skin; do not restore the obsolete 1.1.0 operations-console identity. |
-| Obsolete scope promotion | Do not implement old `DESIGN.md` wholesale; corrected scope is audit, eight items, refreshed brief, and full-surface polish. |
-| First-run onboarding wizard | Not scheduled; distinct from the in-scope CLI Tools setup wizard. |
-| Virtualized lists | Virtualized 50+ row lists are not scheduled. |
-| Fork feature backlog | `docs/FEATURES.md` items from forks are not scheduled. |
-| Release versions | `cli/` ships at `1.1.0` (`cli/package.json`); the application ships at `3.5.0` (`package.json`). |
-| Combo schema migration | No display-label migration or schema change; member rename retains the existing string-array representation. |
+All surfaces use the Warm Relay shell and page header. Additional specifics:
 
-## 15. Open Questions
+- **Endpoint & API keys:** local gateway URL panel with copy button, health/security
+  notice, Create key action. Key ledger table with name, masked value, scopes,
+  usage/limit, status, actions. Preserve reveal confirm/rate-limit/no-store contracts.
+- **Providers:** summary strip (providers, connections, ready/error counts), compact
+  search/filter bar, single Add endpoint menu, provider lanes as panels with 56px
+  connection rows. Pinned custom endpoints collapse above three rows, collapsed by
+  default; collapsed summary shows total, error count, and disabled count with status
+  pills. Provider detail and new provider pages reuse panel grammar and side sheets.
+- **Combos:** route rows first with position index, model/connection chain, strategy
+  pill, inline actions. Routing model explainer is a collapsed disclosure. Route member
+  editor uses reorderable list with Move up/down buttons and keyboard support; preserve
+  inline rename and save behavior. At 360px the member action cluster (drag, Move up,
+  Move down, Remove) wraps to a second row below the provider/model selects so controls
+  never squeeze the fields.
+- **Usage:** flat metrics strip, labelled View/Range segmented groups and filter chips,
+  fluid date grid, chart panel with truthful freshness label (never stale LIVE),
+  Breakdown true empty state, dense tables with sticky logical first column and internal
+  scroll.
+- **Quota:** provider account cards with quota progress bars, used/limit, reset times,
+  status pills, error-class filter chips; no invented limits.
+- **CLI Tools and tool detail:** client setup wizard with detector state and clear next
+  step; compact tool rows; detail code panels with copy actions; single guide link.
+- **Media providers and combos:** hub grouped by media kind; provider detail example
+  cards with 44px controls; combo pages reuse Combos grammar and resolve provider
+  icons/aliases without missing-image placeholders.
+- **Token Saver:** toggle/status panels, measured stats, compact explanation.
+- **Console Log:** dark `.log-surface` container with the full dark token scope in both
+  themes, sticky toolbar, level filter chips, follow toggle, windowed tail with Load
+  older, copy/clear actions; 44px controls; no unbounded DOM.
+- **Translator:** two-pane request/response console with warm frame and Commit Mono
+  payloads; preserves enable-setting gating.
+- **Proxy Pools:** pool panels with health counts, strict pool binding explanation,
+  add/edit side sheet.
+- **Skills:** capability list with install/source state and repository link.
+- **MITM:** semantic warning/danger panels, setup steps, 44px actions.
+- **PXPIPE:** compact pipeline status panel and truthful unavailable state.
+- **Settings / Pricing Settings:** grouped settings panels, section navigation,
+  password/security, language, theme, changelog anchor; pricing override table and
+  readable cost guide; no nested cards.
+- **Playground / Basic Chat:** split conversation and config panes, warm composer,
+  Commit Mono model metadata, empty-state example prompts.
+- **Not Found:** centered warm panel, 404 message, Dashboard link.
+- **Shell and route error boundaries:** add `src/app/(dashboard)/error.js` and
+  `src/app/global-error.js` (and public segment error where needed) using a full-page
+  Warm Relay error panel with icon, concise message ("This section could not render."),
+  Reset/Retry action (`reset()`), and Dashboard link when outside the dashboard. They
+  catch uncaught layout/shell crashes. Inline `LoadFailedState` remains for data-read
+  failures within a working shell. No separate 403 screen is added by this redesign.
+  Because Next.js App Router's `global-error.js` replaces the root `<html>` and `<body>`,
+  it bypasses the root layout: it must import `globals.css` (and the Geist/Commit Mono
+  font CSS) itself and apply the persisted theme (`dark` class from localStorage/theme
+  store or the same boot script logic) so its panel renders with full Warm Relay tokens
+  in both themes, including dark scrollbars and focus rings.
 
-- What are the narrow-screen table stacking thresholds for surfaces beyond Usage, and what rendered evidence confirms every responsive contract at all ten viewports?
-- What are the unresolved component treatments, keyboard contracts, feedback lifetimes, and reveal timing identified in §10?
-- Do resolved semantic washes and the focus ring meet contrast requirements on every actual background?
-- Does the no-auth pool binding reach the OpenCode free lane specifically?
-- What is the complete tool-card inventory, and where do OpenCode free models appear across pickers?
-- What evidence establishes model retirement and validates CLI detection, generated-command execution, and setup completion?
-- What resource limits and health acceptance checks gate Headroom deployment on papi?
-- Does the full rendered pass confirm responsive behavior, reduced-motion handling, keyboard order, and assistive-technology semantics across every surface?
+### 8.3 Public Surfaces
 
-## 16. 3.6 UI refinement target - draft for owner approval
+- **`/landing`:** Warm Relay editorial marketing page.
+  - Sticky warm nav, opaque, with brand link, Features, How it works, Docs, GitHub,
+    primary Open dashboard.
+  - Hero: copy column on the logical start (headline max 2 lines, subtext max 20 words)
+    with two actions, and real product visual on the logical end (mirrored in RTL). The
+    primary visual is a real captured screenshot of the new dashboard route console
+    stored at `public/landing/route-console.png`, rendered with
+    reserved width/height and `fetchpriority="high"`. AI generation may only create
+    non-UI texture/backplate artwork; never fake UI or fake dashboards. If the real
+    capture is unavailable, ship an actual live product component preview or a clearly
+    marked placeholder and report it.
+  - Capabilities: editorial numbered ledger/list with real product capabilities, not
+    three equal cards.
+  - Routing model: asymmetric panel explaining Fallback, Round robin, Fusion.
+  - Quickstart: dark code panel with `npx krouter9` copy action and three real setup
+    steps.
+  - Closing CTA: Open dashboard and Read docs; warm footer with real links.
+  - Copy must be truthful: no invented metrics, customers, badges, or "live" claims.
+    Do not reuse legacy landing orange hex palette values or old animated assets.
+- **`/login`:** centered warm auth panel max 480px on paper/charcoal canvas; brand
+  mark, access state marker, single Secure access h1, password/OIDC/SAML modes, helper
+  links, 44px controls.
+- **`/docs`:** warm documentation layout: sticky header with brand, API Reference,
+  Dashboard and OpenAPI YAML actions; three-column desktop with section nav, endpoint
+  panels with dark code blocks and copy buttons, on-page note; mobile jump select;
+  anchors offset for sticky header.
+- **`/callback`:** centered warm status card for processing/success/manual states, one
+  h1, icon state, clear next action, no raw console noise in UI.
 
-Status: Draft target brief after the W0 audit (`labs/ui-refine-3.6/W0-AUDIT.md`).
-This section applies to the follow-up release only and does not authorize
-touching the 3.5.0 release. Full brief: `labs/ui-refine-3.6/DESIGN-BRIEF.md`.
+## 9. Content, Copy, and State Truthfulness
 
-### Direction
+- Voice: plain, specific, operator-literate. Short labels, concrete state messages,
+  no dashboard marketing buzzwords.
+- Copy rules:
+  - no em dash (U+2014) or en dash (U+2013) characters in UI copy;
+  - null table cells use `N/A`; missing timestamps use `Not recorded`;
+  - no "One-Click", "seamless", "powerful", "unlock", "supercharge";
+  - no unsupported security certifications, uptime, or performance numbers;
+  - error messages name the failed read/action and next step;
+  - success messages state what changed.
+- Every data surface implements loading, empty, error, partial, saving, and offline
+  behavior where applicable. Never replace failed reads with zero/empty views.
+- Gateway health copy: Checking gateway, Gateway healthy, Gateway status stale,
+  Gateway degraded, Gateway unreachable. Stale/unknown state is explicit; a cached
+  healthy state never remains labeled current after polling stops or fails.
+- Preserve truthful labels such as Client setup, Registered clients, Export OpenAPI
+  YAML, and secret-masking confirmations unless an approved copy change names them.
 
-- Design Read: dense operator dashboard and public entry surfaces for a
-  self-hosted AI gateway, in Switchboard Ledger, dial
-  ENERGY 1 / RHYTHM 2 / MOTION 1.
-- Keep carbon surfaces, single glacier accent, Atkinson Hyperlegible Next and
-  Commit Mono, flat borders, and sm/md radii. No new visual identity.
-- Allow surface recomposition on weak pages: shell navigation, Providers,
-  Usage, page-title hierarchy and public surfaces.
-- Operator speed and density breaks ties; public surfaces join the same
-  identity; changes remain UI plus small UX fixes with no API/schema/feature
-  changes.
+## 10. Responsive, Internationalization, and Accessibility
 
-### Shell
+- Required QA viewports: 360x640, 390x844, 414x896, 768x1024, 820x1180, 1024x1366,
+  1280x800, 1440x900, 1920x1080, 1080x1080.
+- Extra widths: 320, 480, 640, 1023, 1100, 1366, 1600, 2560 plus landscape phone
+  heights 844x390 and 667x375.
+- No horizontal page or main scroll overflow; no clipped interactive controls; sticky
+  first logical column has max-width and turns off below 480px.
+- Rail at 1024px+ collapses/expands; below 1024px mobile top bar and dock. Mobile sheet
+  scrolls independently and respects safe-area insets. Short landscape hides dock.
+- Touch targets: 44x44px under `pointer: coarse`/`any-pointer: coarse` and on all touch
+  devices; visual 40px controls still expose 44px effective hit areas. QA checks
+  coarse pointer at 1024x1366 (tablet) and 390x844. Adjacent controls keep at least 8px
+  gap so hit boxes do not touch.
+- Text-bearing boxes use `min-height`, never fixed `height`: offline/service banner,
+  panel headers, table rows, buttons, and menu items grow when translated text wraps.
+  At 360px the Combo member action cluster wraps below the provider/model fields.
+  Hero `display` line-height is 1.1 with descender and diacritic clearance.
+- Keyboard: logical tab order, visible solid accent focus outline, Escape closes the
+  topmost overlay layer, menus restore focus, skip link reaches `#dashboard-main`, no
+  single-key shortcuts. Reorderable lists have keyboard and button alternatives to drag.
+- Focus not obscured (WCAG 2.4.11): scroll containers use `scroll-padding-top` and
+  `scroll-padding-bottom` derived from measured shell chrome (Section 6.3), so focused
+  elements are never hidden under sticky top bar, banner, or dock. Focus rings inside
+  clipped containers prefer 4px padding clearance; non-filled controls may use inset
+  outlines, and filled accent/danger buttons use an inset outline in `--on-accent` /
+  `--on-danger` or normal offset rings with container clearance (Section 7).
+- Semantics: one main landmark, one h1 per route, ordered headings, native buttons and
+  links, icon-only controls have accessible names, `aria-current` on active nav,
+  `aria-live` for copy/toasts/status/reorder.
+- Contrast: WCAG 2.2 AA text and non-text contrast verified per Section 5.1; solid
+  accent focus ring (code-scoped override in dark code surfaces); `--border-strong` on
+  control boundaries meets 3:1 on every surface and hover state.
+- Forced colors: Section 5.6 fallback. Motion honors `prefers-reduced-motion`;
+  loading skeletons static; spinners become static text under reduced motion.
+- Internationalization and RTL: all shell labels, nav labels, health states, and buttons
+  tolerate a 40% string expansion (pseudo-locale QA). Use CSS logical properties
+  (`margin-inline`, `padding-inline`, `inset-inline`, `border-inline-start`,
+  `inset-inline-start`, `text-align: start/end`) everywhere; no physical left/right
+  assumptions. Side sheets anchor inline-end, toasts align inline-end, modal footers
+  align inline-end, and tables sticky-pin the logical first column. Horizontal
+  directional icons (back/forward arrows, horizontal chevrons, horizontal reorder
+  arrows) mirror under `[dir="rtl"]`. Vertical icons such as Move up/Move down reorder
+  arrows, sort ascending/descending indicators, and top/bottom chevrons never flip.
+  Non-directional glyphs stay unchanged. Rail/topbar labels truncate with ellipsis,
+  full names in `title` and accessible name; mobile dock labels are single-line
+  truncated with accessible names; health pill uses compact short labels at 320-420px.
+  Language menu persists existing preference.
 
-- Desktop (1024px and above): persistent expanded command rail (about
-  232-248px) showing Operate, Observe, and System destinations directly.
-  Replace the modal task tray for primary navigation. No backdrop or modal
-  focus trap; active route uses `aria-current` and the existing active styling.
-- Mobile (below 1024px): retain the 56px bottom dock and full-screen sheet.
-- Utility actions (Docs, Change Log, theme, language, account, version/update,
-  Shutdown) remain reachable on every viewport. Shutdown preserves its
-  local-only server contract.
-- Route ribbon remains 56px desktop and compact two-row mobile. It carries
-  navigation context, gateway health and page actions; it is not a second page
-  title.
+## 11. Implementation and Migration
 
-### Typography and density
+- Back up and replace `DESIGN.md`; old spec archived in `_backup_files/`. Discard prior
+  prototype changes and legacy Switchboard tokens; no visual compatibility layer is
+  required.
+- Replace old tokens in `src/app/globals.css` with Warm Relay semantic tokens and
+  light/dark definitions. Remove old carbon/glacier tokens and legacy overrides.
+- Add exact dependency `npm install @fontsource-variable/geist@5.3.1`; keep existing
+  `@fontsource/commit-mono@5.3.0` and `material-symbols` for icons. Registry resolution
+  was checked before implementation: `@fontsource-variable/geist@5.3.1` exists on npm
+  and `@fontsource/commit-mono@5.3.0` is already installed. Import Geist in
+  `src/app/layout.js`; remove Atkinson imports from active UI.
+- Rebuild DashboardLayout, Sidebar, Header, mobile shell, shared primitives, and route
+  surfaces against this specification. Keep existing route URLs, data hooks, and API
+  behavior. No backend/schema/provider/auth changes.
+- Update or replace tests that assert old Switchboard tokens/classes/colors. Add tests
+  for Warm Relay tokens, contrast gate, shell navigation, rail collapse persistence,
+  mobile sheet, centered gateway states (including stale), reorder accessibility, and
+  page titles.
+- Create the token contrast checker `scripts/verify-design-tokens.mjs` that resolves
+  the declared tokens and asserts all Section 5.1 pairs (text, placeholder, status,
+  opaque pill backgrounds, non-stacked washes, wash cross-pairs with `--text-muted`/
+  `--text`, `--text-subtle` exclusion on washes, `--border-strong` only on plain
+  surfaces, full dark-scope token pairs inside `.code-surface`/`.log-surface` on both
+  `--code-bg` values, danger/accent fills, inset-on-fill focus rings, tooltip/code text)
+  at their required ratios. It runs before build and in CI.
+- Add shell error boundaries (`src/app/(dashboard)/error.js`, `src/app/global-error.js`)
+  and the mobile wrap/default-height fixes during shell implementation.
+- Landing asset: capture the real built dashboard to `public/landing/route-console.png`
+  or use a real live component preview; never ship fake UI. Reserve dimensions and set
+  `fetchpriority="high"`.
 
-- One visible page-title role: `text-title` (bounded clamp 22/28 at compact
-  widths to 26/32 at wide desktop), weight 600, owned once per route as the
-  page `<h1>` in the instrument field. Detail pages, dashboard pages, login,
-  docs and callback use the same role.
-- Fluid follow-up (owner directive 2026-12-17): use bounded `clamp()` sizing
-  for page padding (16px..32px), page titles (22/28..26/32), landing hero
-  (`text-display` 28/34..36/40), landing gutters and section rhythm, docs
-  grid columns, header search width and overlay menus. Keep the 240px desktop
-  rail, 56px route ribbon, 56px mobile dock, content max width and 44px touch
-  targets fixed. Use no runtime JS resize logic.
-- Route ribbon context stays smaller than the page title. Remove duplicate
-  title wording where it repeats the h1.
-- Landing hero uses the existing scale ceiling: `text-display` clamp 36/40
-  desktop and 28/34 compact mobile, weight 700 maximum. No 72px or weight 900
-  text.
-- Keep the 11px micro floor, uppercase label tracking, and Commit Mono with
-  tabular numerals for comparable data.
-- Keep compact rows (2.5rem) and default rows (3.5rem); verify 44px effective
-  touch targets on touch viewports.
+## 12. Verification Gates
 
-### Surface contracts
+Execution is sharded and scripted; no single monolithic manual pass.
 
-- Providers: Provider lanes first; pinned custom endpoints collapsible and
-  collapsed by default above three items; one Add endpoint menu (OpenAI
-  compatible, Anthropic compatible); one filter model combining status/error
-  counts without duplicate selects; hide or demote zero-count error classes;
-  preserve partial-state labels and truthful read failures.
-- Usage: labelled view and metric/period groups replacing the unlabelled
-  14-control band; full mobile date inputs or stacked range fields; true
-  Breakdown empty state without fake table rows; truthful live/freshness label
-  instead of stale LIVE; keep sticky first column and internal scrolling.
-- Endpoint: remove duplicate Open settings links; retain Local gateway and
-  Configured wording and key-reveal contracts.
-- Combos: Routing model explainer moves to on-demand disclosure or compact
-  legend; route list comes first; keep inline member rename and strategy saves.
-- CLI Tools: keep existing Client setup/Registered clients language; reduce
-  duplicate links; make the no-detector default a clear guide step.
-- Remaining routes: shared page-title row, spacing, state feedback and link
-  consolidation across Quota, Token Saver, Console Log, Translator, Proxy
-  Pools, Skills, Media providers, MITM, PXPIPE, Profile, Pricing, Basic Chat,
-  detail pages and media combo detail.
-- Public: `/landing` recomposed in Switchboard Ledger (carbon, glacier,
-  Atkinson + Commit Mono, flat sections). Remove animated orbs, grid overlay,
-  blob/ping/pulse/float/dash loops, glow shadows, off-scale weight 900 and
-  generic marketing copy. One h1, h2 sections, h3 cards, no skipped levels;
-  nav brand is not a heading; truthful copy without stale version or
-  unsupported claims; primary action Dashboard, secondary docs.
-- `/login`, `/docs`, `/callback`: same page-title role, spacing, focus, link
-  and touch rules; docs jump buttons meet target size.
-
-### Verification boundary
-
-- Baseline evidence: `labs/ui-refine-3.6/evidence/` and
-  `/tmp/opencode/kr9_ui_refine/screens/`.
-- Required before release: production-like seeded QA at all ten required
-  viewports, dark canonical plus light parity, loading/empty/error/partial/
-  saving/offline states, keyboard/touch/reduced-motion checks, antislop
-  Delivery Gate, impeccable detector, targeted tests plus regression
-  comparator, and independent judge audit.
+1. **Token contrast:** `node scripts/verify-design-tokens.mjs` passes all asserted
+   pairs and reports minimum ratios. Failure blocks build.
+2. **Static:** ESLint and oxlint report no new errors; unit tests for shell, tokens,
+   titles, navigation, and route contracts pass; regression comparator shows no new
+   failures against baseline.
+3. **Build:** run in the approved remote/CI build environment, never on constrained
+   local hardware.
+4. **DOM audit matrix:** script `scripts/qa/warm-relay-audit.mjs` runs 29 canonical URLs
+   x 2 themes x 10 required viewports (580 loads) plus 29 URLs x 2 themes x 8 extra
+   widths 320, 480, 640, 1023, 1100, 1366, 1600, 2560 (464 loads) = 1,044 loads total,
+   sharded 4 workers by viewport. Assert: status 200/expected redirect, zero page/main
+   horizontal overflow, exactly one visible h1, zero console/page errors (analytics
+   noise filtered explicitly), no clipped controls, no gateway pill/action overlap,
+   correct health states, zero failures in merged JSON. This main matrix runs default
+   fine-pointer mode; coarse-pointer emulation is tested once in item 5.
+   Em/en dash assertion covers rendered UI chrome only: source JSX string scan plus DOM
+   text nodes outside `.code-surface`, `.log-surface`, user content, and upstream
+   provider/model metadata; the seeded fixture is sanitized so the gating assertion
+   cannot false-positive. A full-DOM em/en dash scan is reported separately as
+   non-gating.
+5. **Additional browser passes (both themes, separate commands, total 330 loads/checks):**
+   - landscape phones: all 29 canonical URLs x 2 themes x 2 sizes (844x390, 667x375)
+     = 116 loads;
+   - coarse pointer: all 29 URLs x 2 themes at 1024x1366 = 58 loads (the single coarse
+     pointer pass; not duplicated in item 4);
+   - reduced motion: 7 representative routes x 2 themes x 2 viewports (1440x900,
+     390x844) = 28 loads;
+   - forced colors: same 7 routes x 2 themes x 2 viewports = 28 loads;
+   - 404 boundary: unmatched URL `/does-not-exist` x 2 themes x 2 viewports (390x844,
+     1440x900) = 4 loads; assert real HTTP 404 status, Not Found panel, and single h1;
+   - pseudo-locale 40% string expansion: same 7 routes x 2 themes x 2 viewports = 28
+     loads; assert no clipped labels/controls and no overflow;
+   - RTL (`dir="rtl"`): same 7 routes x 2 themes x 2 viewports = 28 loads; assert
+     mirrored rail/sheet/toast/modal alignment, logical sticky column, mirrored
+     directional icons, no overflow or collision;
+   - fault-injection health/offline matrix: 4 conditions (stale, degraded, unreachable,
+     browser offline) x 2 representative routes (`/dashboard/usage`,
+     `/dashboard/providers`) x 2 themes x 2 viewports (390x844, 1440x900) = 32 loads;
+     mock `/api/health` and browser offline events; assert pill copy, sticky banner and
+     Retry visibility, Retry triggering a check, scroll-padding update, no overflow;
+   - error boundaries: `error.js` and `global-error.js` x 2 themes x 2 viewports
+     (390x844, 1440x900) = 8 checks; force a render throw/mock route error and assert
+     Warm Relay error panel, reset/Retry action, and Dashboard link.
+6. **Seeded data:** browser QA uses a production-shaped seeded fixture defined in
+   Section 8.1 (multiple providers, connections including error rows, combos including
+   `Warm-Relay-Media-Combo`, keys, usage rows, quota entries, Translator enabled), not
+   an empty database; snapshot sanitized fixtures under `tests/fixtures/` without
+   credentials.
+7. **Screenshots and visual diff:** 7 representative routes (`/dashboard`,
+   `/dashboard/providers`, `/dashboard/usage`, `/dashboard/combos`, `/landing`,
+   `/login`, `/docs`) x 2 themes x 10 viewports = 140 screenshots, plus 8 extreme-width
+   captures (2 routes: landing and dashboard x 2 viewports: 320x568 and 2560x1440 x 2
+   themes) = 148 per run. Script `scripts/qa/warm-relay-visual-diff.mjs`; baselines live in
+   `tests/visual/baselines/warm-relay/<theme>/<viewport>/<route>.png`; run output goes
+   to `labs/ui-redesign/evidence/<run-id>/`. Diff with Playwright screenshots and
+   pixelmatch: per-pixel color threshold 0.15, fail above 0.30% changed pixels per
+   image (mask dynamic version strings only). Baseline updates require review.
+8. **Visual review:** image-capable vision review or human review of baseline
+   screenshots against this specification; source-only inspection cannot pass.
+9. **Delivery review:** execute the concrete checklist in
+   `labs/ui-redesign/WARM-RELAY-QA.md` (token contrast script, DOM audit, screenshot
+   diff, axe accessibility scan, forced-colors, reduced-motion, pseudo-locale and RTL
+   passes, health-fault matrix, error-boundary checks, keyboard walk) and record
+   PASS/FAIL with command evidence for each line, plus independent non-author
+   code/design audit. Both must be CLEAR before merge or deployment. Production
+   deployment requires explicit owner approval; no deployment is implied by this
+   design document.

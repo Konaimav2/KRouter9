@@ -2,7 +2,6 @@
 
 import Icon from "@/shared/components/Icon";
 import { useState, useEffect, useCallback } from "react";
-import { Card } from "@/shared/components";
 import { MEDIA_PROVIDER_KINDS, getProviderAlias, resolveProviderId } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -266,9 +265,11 @@ export function GenericExampleCard({ providerId, kind }) {
   const resultJson = result ? JSON.stringify(maskB64(result.data), null, 2) : "";
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold mb-4">Example</h2>
-      <div className="flex flex-col gap-2.5">
+    <section className="media-panel" aria-label="Request example">
+      <header className="media-panel__header">
+        <h2 className="media-panel__title">Example</h2>
+      </header>
+      <div className="media-panel__body">
         {/* Model selector — dropdown if presets exist, else manual input for media kinds */}
         {kindModels.length > 0 ? (
           <Row label="Model">
@@ -276,7 +277,7 @@ export function GenericExampleCard({ providerId, kind }) {
               aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+              className="media-field"
             >
               {kindModels.map((m) => (
                 <option key={m.id} value={m.id}>{m.name || m.id}</option>
@@ -290,24 +291,24 @@ export function GenericExampleCard({ providerId, kind }) {
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               placeholder="Enter model id (provider-specific)"
-              className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary font-mono"
+              className="media-field media-field--mono"
             />
           </Row>
         ) : null}
 
         {/* Endpoint */}
         <Row label="Endpoint">
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <span className="w-full min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-surface-2 rounded-lg truncate">
+          <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+            <span className="media-field media-field--mono flex min-w-0 flex-1 items-center truncate">
               {endpoint}{apiPath}
             </span>
             {tunnelEndpoint && (
               <button
+                type="button"
                 onClick={() => setUseTunnel((v) => !v)}
                 title={useTunnel ? "Using tunnel" : "Using local"}
-                className={`min-h-11 flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border shrink-0 transition-colors ${
-                  useTunnel ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-text-muted hover:text-primary"
-                }`}
+                aria-pressed={useTunnel}
+                className={`media-control shrink-0 ${useTunnel ? "is-selected" : ""}`}
               >
                 <Icon name="wifi_tethering" size={14} />
                 Tunnel
@@ -319,10 +320,10 @@ export function GenericExampleCard({ providerId, kind }) {
         {/* API Key (masked; raw only on explicit Reveal or at Run/Copy time) */}
         <Row label="API Key">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-surface-2 rounded-lg truncate block">
+            <span className="media-field media-field--mono flex min-w-0 flex-1 items-center truncate">
               {selectedKeyId
                 ? (revealedKey || labelForMaskedKey(selectedKey || { id: selectedKeyId }))
-                : <span className="text-text-muted italic">No key configured</span>}
+                : <span className="text-[var(--text-muted)] italic">No key configured</span>}
             </span>
             {selectedKeyId && (
               <button
@@ -330,7 +331,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 onClick={() => (revealedKey ? onDemand.hide() : onDemand.reveal(selectedKeyId))}
                 aria-pressed={!!revealedKey}
                 disabled={onDemand.pending === "reveal"}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-border px-3 text-xs text-text-muted hover:text-primary transition-colors disabled:opacity-50"
+                className="media-control shrink-0"
               >
                 <Icon name={revealedKey ? "visibility_off" : "visibility"} size={14} />
                 {revealedKey ? "Hide" : "Reveal"}
@@ -347,7 +348,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 onDemand.reset();
                 setSelectedKeyId(e.target.value);
               }}
-              className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+              className="media-field media-field--mono"
             >
               {maskedKeys.map((k) => (
                 <option key={k.id} value={k.id}>{labelForMaskedKey(k)}</option>
@@ -356,15 +357,15 @@ export function GenericExampleCard({ providerId, kind }) {
           </Row>
         )}
         {keyError && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--danger)]">
             <span className="break-words">{keyError}</span>
-            {keysError && <button type="button" onClick={retryKeys} className="inline-flex min-h-11 items-center px-2 font-semibold underline hover:text-primary">Retry</button>}
+            {keysError && <button type="button" onClick={retryKeys} className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]">Retry</button>}
           </div>
         )}
         {onDemand.error && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--danger)]">
             <span className="break-words">{onDemand.error}</span>
-            <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center px-2 font-semibold underline hover:text-primary">Retry</button>
+            <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]">Retry</button>
           </div>
         )}
         {connections.length > 0 && (
@@ -373,7 +374,7 @@ export function GenericExampleCard({ providerId, kind }) {
               aria-label="Pinned connection"
               value={pinnedConnectionId}
               onChange={(e) => setPinnedConnectionId(e.target.value)}
-              className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+              className="media-field"
             >
               <option value="">Auto (by priority)</option>
               {connections.map((c) => {
@@ -397,14 +398,14 @@ export function GenericExampleCard({ providerId, kind }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={exConfig.inputPlaceholder}
-              className="min-h-11 w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+              className="media-field pe-12"
             />
             {input && (
               <button
                 type="button"
                 aria-label={`Clear ${exConfig.inputLabel}`}
                 onClick={() => setInput("")}
-                className="min-h-11 hit-target absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors"
+                className="media-icon-btn absolute end-0 top-1/2 -translate-y-1/2"
               >
                 <Icon name="close" size={14} />
               </button>
@@ -422,14 +423,14 @@ export function GenericExampleCard({ providerId, kind }) {
                   value={refImage}
                   onChange={(e) => setRefImage(e.target.value)}
                   placeholder={imageEditDefaults.image || "https://example.com/source.png"}
-                  className="min-h-11 w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+                  className="media-field pe-12"
                 />
                 {refImage && (
                   <button
                     type="button"
                     aria-label="Clear reference image URL"
                     onClick={() => setRefImage("")}
-                    className="min-h-11 hit-target absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors"
+                    className="media-icon-btn absolute end-0 top-1/2 -translate-y-1/2"
                   >
                     <Icon name="close" size={14} />
                   </button>
@@ -439,7 +440,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 <img
                   src={refImagePreviewSrc}
                   alt="Reference"
-                  className="max-h-40 rounded-lg border border-border object-contain bg-surface-2"
+                  className="max-h-40 rounded-[var(--radius-control)] border border-[var(--border)] object-contain bg-[var(--surface-muted)]"
                   onError={(e) => { e.currentTarget.style.display = "none"; }}
                   onLoad={(e) => { e.currentTarget.style.display = "block"; }}
                 loading="lazy"
@@ -459,14 +460,14 @@ export function GenericExampleCard({ providerId, kind }) {
                   value={maskImage}
                   onChange={(e) => setMaskImage(e.target.value)}
                   placeholder={imageEditDefaults.mask_image || "https://example.com/mask.png"}
-                  className="min-h-11 w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+                  className="media-field pe-12"
                 />
                 {maskImage && (
                   <button
                     type="button"
                     aria-label="Clear mask image URL"
                     onClick={() => setMaskImage("")}
-                    className="min-h-11 hit-target absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors"
+                    className="media-icon-btn absolute end-0 top-1/2 -translate-y-1/2"
                   >
                     <Icon name="close" size={14} />
                   </button>
@@ -476,7 +477,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 <img
                   src={maskImagePreviewSrc}
                   alt="Mask"
-                  className="max-h-40 rounded-lg border border-border object-contain bg-surface-2"
+                  className="max-h-40 rounded-[var(--radius-control)] border border-[var(--border)] object-contain bg-[var(--surface-muted)]"
                   onError={(e) => { e.currentTarget.style.display = "none"; }}
                   onLoad={(e) => { e.currentTarget.style.display = "block"; }}
                 loading="lazy"
@@ -497,7 +498,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 aria-label={f.label}
                 value={extraValues[f.key] ?? ""}
                 onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value }))}
-                className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+                className="media-field"
               >
                 {(f.options || []).map((opt) => (
                   <option key={opt} value={opt}>{opt === "" ? "(default)" : opt}</option>
@@ -510,16 +511,16 @@ export function GenericExampleCard({ providerId, kind }) {
                 value={extraValues[f.key] ?? ""}
                 placeholder={f.placeholder}
                 onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value }))}
-                className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+                className="media-field"
               />
             ) : f.type === "boolean" ? (
-              <label className="inline-flex min-h-11 items-center gap-2 text-sm text-text-main">
+              <label className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--text)]">
                 <input
                   type="checkbox"
                   aria-label={f.label}
                   checked={extraValues[f.key] === true}
                   onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.checked }))}
-                  className="size-4 accent-primary"
+                  className="size-5 accent-[var(--accent)]"
                 />
                 {extraValues[f.key] ? "Enabled" : "Disabled"}
               </label>
@@ -531,7 +532,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 min={f.min}
                 max={f.max}
                 onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value === "" ? "" : Number(e.target.value) }))}
-                className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+                className="media-field"
               />
             )}
           </Row>
@@ -544,7 +545,7 @@ export function GenericExampleCard({ providerId, kind }) {
               aria-label="Output format"
               value={imageOutputFormat}
               onChange={(e) => setImageOutputFormat(e.target.value)}
-              className="min-h-11 w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 focus:outline-none focus:border-primary"
+              className="media-field"
             >
               <option value="json">JSON (Base64)</option>
               <option value="binary">Binary File</option>
@@ -553,36 +554,38 @@ export function GenericExampleCard({ providerId, kind }) {
         )}
 
         {/* Curl + Run */}
-        <div className="mt-1">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">Request</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Request</span>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
               <button
+                type="button"
                 onClick={handleCopyCurl}
                 disabled={keyBlocked}
-                className="min-h-11 inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="media-control media-control--ghost w-full sm:w-auto"
               >
                 <Icon name={copiedCurl ? "check" : "content_copy"} size={14} />
                 {copiedCurl ? "Copied" : "Copy"}
               </button>
             <button
+              type="button"
               onClick={handleRun}
               disabled={running || !input.trim() || !modelFull || keyBlocked}
-              className="min-h-11 flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1 rounded-lg bg-primary text-[var(--color-on-primary)] text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="media-control w-full bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)] sm:w-auto"
             >
-                <Icon name="play_arrow" size={14} style={running ? { animation: "spin 1s linear infinite" } : undefined} />
+                <Icon name="play_arrow" size={14} className={running ? "media-spin" : undefined} />
                 {running ? "Running..." : "Run"}
               </button>
             </div>
           </div>
-          <pre tabIndex={0} aria-label="Example request" className="bg-code-bg rounded-lg px-3 py-2.5 text-xs font-mono text-code-fg overflow-x-auto whitespace-pre-wrap break-all">{curlSnippet}</pre>
+          <pre tabIndex={0} role="group" aria-label="Example request" className="code-surface media-code overflow-x-auto whitespace-pre-wrap break-all text-[var(--code-fg)]">{curlSnippet}</pre>
         </div>
 
         {/* Streaming progress */}
         {(running || progress) && useStreaming && (
-          <div className="flex flex-col gap-2 px-3 py-2 rounded-lg bg-surface-2 border border-border sm:flex-row sm:items-center sm:gap-3">
-            <Icon name={running ? "progress_activity" : "check_circle"} size={16} className="text-primary" style={running ? { animation: "spin 1s linear infinite" } : undefined} />
-            <span className="text-xs text-text-muted">
+          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 sm:flex-row sm:items-center sm:gap-3">
+            <Icon name={running ? "progress_activity" : "check_circle"} size={16} className={`text-[var(--accent)] ${running ? "media-spin" : ""}`} />
+            <span className="text-xs text-[var(--text-muted)]">
               {progress?.stage || "starting"}
               {!running && progress?.bytesReceived ? ` · ${(progress.bytesReceived / 1024).toFixed(1)} KB` : ""}
             </span>
@@ -592,11 +595,11 @@ export function GenericExampleCard({ providerId, kind }) {
         {/* Partial image preview (codex stream) */}
         {partialImage?.b64_json && !result && (
           <div>
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">Partial preview</span>
+            <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Partial preview</span>
             <img
               src={`data:image/png;base64,${partialImage.b64_json}`}
               alt="Partial"
-              className="max-w-full rounded-lg border border-border mt-1.5 opacity-80"
+              className="mt-1.5 max-w-full rounded-[var(--radius-control)] border border-[var(--border)] opacity-80"
             loading="lazy"
             decoding="async"
             />
@@ -604,25 +607,26 @@ export function GenericExampleCard({ providerId, kind }) {
         )}
 
         {/* Error */}
-        {error && <p className="text-xs text-danger break-words">{error}</p>}
+        {error && <p role="alert" className="text-xs text-[var(--danger)] break-words">{error}</p>}
 
         {/* Response */}
-        <div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Response {result && <span className="font-normal normal-case">&#9889; {result.latencyMs}ms</span>}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+              Response {result && <span className="font-normal normal-case data-text">{result.latencyMs} ms</span>}
             </span>
             {result && (
               <button
+                type="button"
                 onClick={() => copyRes(resultJson)}
-                className="min-h-11 inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors"
+                className="media-control media-control--ghost w-full sm:w-auto"
               >
                 <Icon name={copiedRes ? "check" : "content_copy"} size={14} />
                 {copiedRes ? "Copied" : "Copy"}
               </button>
             )}
           </div>
-          <pre tabIndex={0} aria-label="Example response" className="bg-code-bg rounded-lg px-3 py-2.5 text-xs font-mono text-code-muted overflow-x-auto whitespace-pre-wrap break-all">
+          <pre tabIndex={0} role="group" aria-label="Example response" className="code-surface media-code overflow-x-auto whitespace-pre-wrap break-all text-[var(--code-muted)]">
             {result ? resultJson : exConfig.defaultResponse}
           </pre>
           {kind === "image" && (binaryImageUrl || result?.data?.data?.[0]) && (
@@ -631,7 +635,7 @@ export function GenericExampleCard({ providerId, kind }) {
                 <a
                   href={binaryImageUrl || (result?.data?.data?.[0]?.b64_json ? `data:image/png;base64,${result.data.data[0].b64_json}` : result?.data?.data?.[0]?.url || "")}
                   download="image.png"
-                  className="min-h-11 inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors"
+                  className="media-control media-control--ghost"
                 >
                   <Icon name="download" size={14} />
                   Download
@@ -640,7 +644,7 @@ export function GenericExampleCard({ providerId, kind }) {
               <img
                 src={binaryImageUrl || (result?.data?.data?.[0]?.b64_json ? `data:image/png;base64,${result.data.data[0].b64_json}` : result?.data?.data?.[0]?.url)}
                 alt="Generated"
-                className="max-w-full rounded-lg border border-border"
+                className="max-w-full rounded-[var(--radius-control)] border border-[var(--border)]"
               loading="lazy"
               decoding="async"
               />
@@ -648,6 +652,6 @@ export function GenericExampleCard({ providerId, kind }) {
           )}
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

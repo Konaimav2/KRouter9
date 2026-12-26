@@ -1,4 +1,4 @@
-// Wave G4 (ui-fix QA round 4, shard A + shard C RESULTS.md), landing refresh W4.
+// Wave G4 (ui-fix QA round 4, shard A + shard C RESULTS.md), Warm Relay landing refresh.
 //  S1  aria-prohibited-attr: no generic element (div/span/p/...) carries
 //      aria-label / aria-labelledby without a role, anywhere in src/.
 //  S2  every loading skeleton is a status region: role="status" +
@@ -6,14 +6,14 @@
 //      loads, and decorative bars aria-hidden.
 //  M1  pages under (dashboard) never render their own <main>; DashboardLayout's
 //      #dashboard-main is the only main landmark.
-//  L1  landing uses Switchboard token fg/bg pairs that meet 4.5:1 in dark and
-//      light themes, with no raw palette colours.
-//  L2  landing root paints the shared token canvas and follows the global theme
-//      instead of forcing a dark-only #181411 surface.
+//  L1  landing uses Warm Relay semantic token pairs that meet 4.5:1 in dark and
+//      light themes, with no raw palette colours or legacy --color-* aliases.
+//  L2  landing root paints the shared Warm Relay --bg/--text canvas and follows
+//      the global theme instead of forcing a dark-only surface.
 //  L3  landing removes animated orbs, grid overlays, blur/glow, looping
 //      keyframes and off-scale display type; motion is colour transitions only.
-//  L4  nothing on the landing depends on scroll-triggered JS to become visible
-//      and the global reduced-motion guard stays in place.
+//  L4  nothing on the landing depends on scroll-triggered JS to become visible;
+//      focus-visible uses the shared solid accent outline; reduced-motion guard stays.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -98,9 +98,10 @@ describe("G4 M1: one main landmark in the dashboard", () => {
 // ---- token contrast helpers ----------------------------------------------------
 const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
 function blockBody(selector) {
-  const start = css.indexOf(`${selector} {`);
-  if (start < 0) throw new Error(`missing block ${selector}`);
-  const open = css.indexOf("{", start);
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{`));
+  if (!match) throw new Error(`missing block ${selector}`);
+  const open = css.indexOf("{", match.index);
   return css.slice(open + 1, css.indexOf("}", open));
 }
 function parseVars(body) {
@@ -108,8 +109,9 @@ function parseVars(body) {
   for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
   return vars;
 }
-const darkVars = parseVars(blockBody(":root"));
-const lightVars = { ...darkVars, ...parseVars(blockBody(":root:not(.dark)")) };
+// Warm Relay light scope is :root; dark scope is shared by .dark, .code-surface and .log-surface.
+const lightVars = parseVars(blockBody(":root"));
+const darkVars = parseVars(blockBody(".dark, .code-surface, .log-surface"));
 function resolve(vars, name, depth = 0) {
   if (depth > 12) throw new Error(`var loop at ${name}`);
   if (name.startsWith("#")) return name;
@@ -142,25 +144,35 @@ function tokenRatio(theme, fg, bg) {
   return ratio(hexRgb(a), hexRgb(b));
 }
 
-const LANDING_FILES = walk(join(SRC, "app/landing")).filter((f) => !f.endsWith("AnimatedBackground.js"));
+const LANDING_RELS = [
+  "app/landing/page.js",
+  "app/landing/components/Navigation.js",
+  "app/landing/components/HeroSection.js",
+  "app/landing/components/Features.js",
+  "app/landing/components/HowItWorks.js",
+  "app/landing/components/GetStarted.js",
+  "app/landing/components/Footer.js",
+];
+const LANDING_FILES = LANDING_RELS.map((r) => join(SRC, r));
 const landingSource = (f) => readFileSync(f, "utf8");
-const landingFileList = LANDING_FILES.map(rel);
+const landingFileList = LANDING_RELS;
 
-describe("G4 L1: landing uses accessible Switchboard token pairs", () => {
+describe("G4 L1: landing uses accessible Warm Relay token pairs", () => {
   const PAIRS = [
-    ["--color-text", "--color-canvas"],
-    ["--color-text", "--color-surface"],
-    ["--color-text-muted", "--color-canvas"],
-    ["--color-text-muted", "--color-surface"],
-    ["--color-text-muted", "--color-surface-raised"],
-    ["--color-text-subtle", "--color-canvas"],
-    ["--color-text-subtle", "--color-surface"],
-    ["--color-primary", "--color-canvas"],
-    ["--color-primary", "--color-surface"],
-    ["--color-on-primary", "--color-primary"],
-    ["--color-on-primary", "--color-primary-hover"],
-    ["--color-code-fg", "--color-code-bg"],
-    ["--color-code-muted", "--color-code-bg"],
+    ["--text", "--bg"],
+    ["--text", "--surface"],
+    ["--text-muted", "--bg"],
+    ["--text-muted", "--surface"],
+    ["--text-muted", "--surface-raised"],
+    ["--text-subtle", "--bg"],
+    ["--text-subtle", "--surface"],
+    ["--text-subtle", "--surface-raised"],
+    ["--accent", "--bg"],
+    ["--accent", "--surface"],
+    ["--on-accent", "--accent"],
+    ["--on-accent", "--accent-hover"],
+    ["--code-fg", "--code-bg"],
+    ["--code-muted", "--code-bg"],
   ];
   for (const theme of ["dark", "light"]) {
     for (const [fg, bg] of PAIRS) {
@@ -168,37 +180,67 @@ describe("G4 L1: landing uses accessible Switchboard token pairs", () => {
         expect(tokenRatio(theme, fg, bg)).toBeGreaterThanOrEqual(4.5);
       });
     }
+    for (const surface of ["--bg", "--surface", "--surface-raised", "--surface-muted", "--surface-hover"]) {
+      it(`${theme}: control boundary --border-strong on ${surface} >= 3:1`, () => {
+        expect(tokenRatio(theme, "--border-strong", surface)).toBeGreaterThanOrEqual(3);
+      });
+    }
   }
 
-  it("rendered landing files use token colours, not raw palette or hex classes", () => {
+  it("the shared dark scope covers .dark, .code-surface and .log-surface with the full dark token set", () => {
+    const darkBody = blockBody(".dark, .code-surface, .log-surface");
+    expect(darkBody).toContain("color-scheme: dark");
+    for (const token of [
+      "--bg", "--surface", "--surface-raised", "--surface-muted", "--surface-hover",
+      "--border-subtle", "--border", "--border-strong",
+      "--text", "--text-muted", "--text-subtle",
+      "--accent", "--accent-hover", "--accent-active", "--on-accent",
+      "--success", "--warning", "--danger", "--info",
+      "--overlay", "--focus-ring-color",
+      "--code-bg", "--code-fg", "--code-muted",
+    ]) {
+      expect(lightVars[token], `light ${token}`).toBeDefined();
+      expect(darkVars[token], `dark ${token}`).toBeDefined();
+    }
+    expect(darkVars["--code-bg"]).not.toBe(lightVars["--code-bg"]);
+  });
+
+  it("rendered landing files use Warm Relay token colours, not raw palette or legacy aliases", () => {
     for (const f of LANDING_FILES) {
       const s = landingSource(f);
       expect(s, rel(f)).not.toMatch(/(?<![\w:-])text-(?:white|black|gray-\d+|slate-\d+|zinc-\d+|neutral-\d+|stone-\d+)\b/);
       expect(s, rel(f)).not.toMatch(/(?<![\w:-])bg-(?:white|black|gray-\d+|slate-\d+|zinc-\d+|neutral-\d+|stone-\d+)\b/);
       expect(s, rel(f)).not.toMatch(/#f97815|#181411|#f59e0b|#6366f1/i);
       expect(s, rel(f)).not.toMatch(/bg-\[#[0-9a-fA-F]{3,8}\]|text-\[#[0-9a-fA-F]{3,8}\]|border-\[#[0-9a-fA-F]{3,8}\]/);
+      expect(s, rel(f)).not.toMatch(/--color-|--p-carbon|--p-glacier/);
     }
   });
 
-  it("landing components reference the shared token scale", () => {
+  it("landing components reference the shared Warm Relay token scale", () => {
     expect(landingFileList.length).toBeGreaterThanOrEqual(6);
     for (const f of LANDING_FILES) {
       const s = landingSource(f);
-      if (/className=/.test(s)) expect(s, rel(f)).toMatch(/var\(--color-/);
+      if (/className=/.test(s)) expect(s, rel(f)).toMatch(/var\(--/);
     }
+  });
+
+  it("legacy landing decoration and ledger modules are not imported", () => {
+    const active = LANDING_FILES.map(landingSource).join("\n");
+    expect(active).not.toMatch(/AnimatedBackground|RouteLedger|FlowAnimation/);
   });
 });
 
 describe("G4 L2: landing root uses the shared token canvas", () => {
   const page = read("app/landing/page.js");
 
-  it("the wrapper is marked as the landing root, fills the viewport and paints token canvas/text", () => {
+  it("the wrapper is marked as the landing root, fills the viewport and paints Warm Relay canvas/text", () => {
     expect(page).toMatch(/data-landing-root/);
     const root = page.match(/<div\b[^>]*data-landing-root[^>]*>/)?.[0] || "";
     expect(root, "landing root tag").toBeTruthy();
+    expect(root).toMatch(/\blanding-root\b/);
     expect(root).toMatch(/(?<![\w:-])min-h-dvh(?![\w-])/);
-    expect(root).toMatch(/bg-\[var\(--color-canvas\)\]/);
-    expect(root).toMatch(/text-\[var\(--color-text\)\]/);
+    expect(root).toMatch(/bg-\[var\(--bg\)\]/);
+    expect(root).toMatch(/text-\[var\(--text\)\]/);
   });
 
   it("does not force the old dark-only canvas or a custom html override", () => {
@@ -208,7 +250,10 @@ describe("G4 L2: landing root uses the shared token canvas", () => {
     expect(page).not.toMatch(/<style/);
   });
 
-  it("has no fixed decorative background layer", () => {
+  it("has one main landmark and a skip link, with no fixed decorative background layer", () => {
+    expect((page.match(/<main\b/g) || []).length).toBe(1);
+    expect(page).toMatch(/<main id="landing-main"/);
+    expect(page).toMatch(/href="#landing-main"/);
     expect(page).not.toMatch(/fixed inset-0/);
     expect(page).not.toMatch(/aria-hidden="true" className="fixed/);
   });
@@ -216,7 +261,7 @@ describe("G4 L2: landing root uses the shared token canvas", () => {
 
 describe("G4 L3: landing removes slop and looping decoration", () => {
   it("no animated orbs, grid overlays, blur, glow or keyframes in rendered landing files", () => {
-    const banned = /\banimate-(?:blob|ping|pulse)\b|\banimate-\[(?:float|dash)[^\]]*\]|blur-\[|backdrop-blur|@keyframes|\bsetInterval\b|\bsetTimeout\b|requestAnimationFrame|dot-grid-bg|landing-grid|bg-hero-gradient|backgroundImage|linear-gradient|radial-gradient|font-black|\btext-(?:5xl|7xl)\b|\bshadow-\[|transition-all|transition-transform|opacity-0\b/;
+    const banned = /\banimate-(?:blob|ping|pulse)\b|\banimate-\[(?:float|dash)[^\]]*\]|blur-\[|backdrop-blur|@keyframes|\bsetInterval\b|\bsetTimeout\b|requestAnimationFrame|dot-grid-bg|landing-grid|bg-hero-gradient|backgroundImage|linear-gradient|radial-gradient|conic-gradient|font-black|\btext-(?:4xl|5xl|6xl|7xl)\b|\bshadow-\[(?!var\(--shadow-(?:panel|menu|modal)\)\])|\bglow\b|\bpulse\b|transition-all|transition-transform|opacity-0\b/i;
     for (const f of LANDING_FILES) {
       expect(landingSource(f), rel(f)).not.toMatch(banned);
     }
@@ -242,7 +287,11 @@ describe("G4 L4: landing content needs no scroll-triggered JS to be visible", ()
       expect(landingSource(f), rel(f)).not.toMatch(/(?<![\w:-])opacity-0(?![\w-])/);
     }
   });
-  it("focus-visible uses the shared 3px focus ring token", () => {
-    expect(css).toMatch(/:focus-visible\s*\{[^}]*box-shadow:var\(--focus-ring\)/);
+  it("focus-visible uses the shared solid accent focus ring tokens", () => {
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:var\(--focus-ring-width\) solid var\(--focus-ring-color\);\s*outline-offset:var\(--focus-ring-offset\)/);
+    expect(lightVars["--focus-ring-color"]).toBe("#A23C20");
+    expect(darkVars["--focus-ring-color"]).toBe("#F78A68");
+    expect(lightVars["--focus-ring-width"]).toBe("2px");
+    expect(darkVars["--focus-ring-width"]).toBe("2px");
   });
 });

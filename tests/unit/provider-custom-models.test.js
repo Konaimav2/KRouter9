@@ -118,6 +118,24 @@ describe("provider custom model rows", () => {
   // flows and under its routing prefix in others. Filtering by node id only hid
   // `logits/deepseek/deepseek-v4.1-flash` from the provider page while the combo
   // picker (which reads /api/models) still listed it.
+  it("keeps a provider custom model whose id matches a combo name", () => {
+    const rows = getProviderCustomModelRows({
+      customModels: [
+        { providerAlias: "miaw", id: "deepseek-v4.1-flash", type: "llm", name: "deepseek-v4.1-flash" },
+      ],
+      providerAlias: "miaw",
+    });
+    expect(rows).toEqual([
+      {
+        id: "deepseek-v4.1-flash",
+        name: "deepseek-v4.1-flash",
+        fullModel: "miaw/deepseek-v4.1-flash",
+        source: "custom",
+        type: "llm",
+      },
+    ]);
+  });
+
   it("matches custom models stored under either the node id or its prefix", () => {
     const customModels = [
       { providerAlias: "logits", id: "deepseek/deepseek-v4.1-flash", type: "llm", name: "DeepSeek V4.1 Flash" },

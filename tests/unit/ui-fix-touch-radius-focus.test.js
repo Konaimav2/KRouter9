@@ -14,19 +14,22 @@ describe("touch targets", () => {
     const rule = css.match(/\.react-flow-controls-custom \.react-flow__controls-button\s*\{([^}]*)\}/)?.[1] || "";
     expect(rule).toMatch(/width:var\(--touch-min\)/);
     expect(rule).toMatch(/height:var\(--touch-min\)/);
-    expect(rule).toMatch(/background:var\(--color-surface-raised\)/);
-    expect(rule).toMatch(/border-bottom:1px solid var\(--color-border\)/);
-    expect(rule).toMatch(/color:var\(--color-text-main\)/);
-    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button svg\s*\{[^}]*fill:var\(--color-text-muted\)/);
-    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button:hover\s*\{[^}]*background:var\(--color-surface-hover\)/);
-    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button:focus-visible\s*\{[^}]*box-shadow:var\(--focus-ring\)/);
+    expect(rule).toMatch(/background:var\(--surface-raised\)/);
+    expect(rule).toMatch(/border-bottom:1px solid var\(--border\)/);
+    expect(rule).toMatch(/color:var\(--text\)/);
+    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button svg\s*\{[^}]*fill:var\(--text-muted\)/);
+    expect(css).toMatch(/\.react-flow-controls-custom \.react-flow__controls-button:hover\s*\{[^}]*background:var\(--surface-hover\)/);
+    const focusRule = css.match(/\.react-flow-controls-custom \.react-flow__controls-button:focus-visible\s*\{([^}]*)\}/)?.[1] || "";
+    expect(focusRule).toMatch(/position:relative/);
+    expect(focusRule).toMatch(/z-index:1/);
+    expect(focusRule).not.toMatch(/outline:\s*none/);
   });
 
   it("Antigravity Custom Headers and Add Model expand hit areas", () => {
     const custom = read("src/app/(dashboard)/dashboard/providers/[id]/CustomConfigCard.js");
     expect(custom).toMatch(/<button[\s\S]*?className="hit-target flex w-full items-center justify-between text-left"/);
     const page = read("src/app/(dashboard)/dashboard/providers/[id]/page.js");
-    expect(page).toMatch(/className="hit-target flex w-full items-center justify-center gap-1\.5 rounded-lg border border-dashed border-primary\/40[^"]*"[\s\S]*?Add Model/);
+    expect(page).toMatch(/className="hit-target flex w-full items-center justify-center gap-1\.5 rounded-lg border border-dashed border-\[var\(--accent\)\][^"]*"[\s\S]*?Add Model/);
   });
 
   it("Providers row links expand to a 44px hit area without changing row density", () => {
@@ -46,16 +49,21 @@ describe("touch targets", () => {
 });
 
 describe("radius scale", () => {
-  it("maps field/control aliases to xs/sm and normalizes off-scale radii", () => {
-    expect(css).toMatch(/--radius-field:var\(--radius-xs\)/);
-    expect(css).toMatch(/--radius-control:var\(--radius-sm\)/);
+  it("declares the Warm Relay radius tokens and maps legacy aliases onto them", () => {
+    expect(css).toMatch(/--radius-surface:\s*16px\s*;/);
+    expect(css).toMatch(/--radius-control:\s*10px\s*;/);
+    expect(css).toMatch(/--radius-compact:\s*8px\s*;/);
+    expect(css).toMatch(/--radius-pill:\s*999px\s*;/);
+    expect(css).toMatch(/--radius-sm:\s*var\(--radius-compact\)/);
+    expect(css).toMatch(/--radius-md:\s*var\(--radius-control\)/);
+    expect(css).toMatch(/--radius-lg:\s*var\(--radius-surface\)/);
     expect(css).toMatch(/\.rounded\s*\{\s*border-radius:var\(--radius-sm\)/);
     expect(css).toMatch(/\[class\*="rounded-\[10px\]"\][^{]*\{[^}]*border-radius:var\(--radius-md\)/);
   });
 
   it("no raw pixel radius utilities remain in dashboard/shared source", () => {
-    expect(read("src/app/(dashboard)/dashboard/providers/page.js")).toMatch(/overflow-hidden rounded-\[var\(--radius-md\)\] border/);
-    expect(read("src/app/(dashboard)/dashboard/combos/page.js")).toMatch(/overflow-hidden rounded-\[var\(--radius-md\)\] border/);
+    expect(read("src/app/(dashboard)/dashboard/providers/page.js")).toMatch(/overflow-hidden rounded-\[var\(--radius-surface\)\] border/);
+    expect(read("src/app/(dashboard)/dashboard/combos/page.js")).toMatch(/overflow-hidden rounded-\[var\(--radius-surface\)\] border/);
     const offenders = [];
     for (const file of [
       "src/app/(dashboard)/dashboard/basic-chat/BasicChatPageClient.js",
@@ -70,14 +78,20 @@ describe("radius scale", () => {
 });
 
 describe("focus ring", () => {
-  it("uses the 3px primary-border box-shadow ring, not a 2px outline swap", () => {
-    expect(css).toMatch(/--focus-ring:0 0 0 3px var\(--color-primary-border\)/);
-    expect(css).toMatch(/:focus-visible\s*\{\s*outline:none;\s*box-shadow:var\(--focus-ring\);\s*\}/);
-    expect(css).not.toMatch(/:focus-visible[^{]*\{[^}]*outline:2px/);
-    expect(css).not.toMatch(/pre\[tabindex\]:focus-visible[^{]*\{[^}]*outline-offset/);
+  it("uses a solid 2px outline with the offset token, not a box-shadow swap", () => {
+    expect(css).toMatch(/--focus-ring-color:#A23C20/);
+    expect(css).toMatch(/--focus-ring-color:#F78A68/);
+    expect(css.match(/--focus-ring-width:2px/g)?.length || 0).toBeGreaterThanOrEqual(2);
+    expect(css.match(/--focus-ring-offset:2px/g)?.length || 0).toBeGreaterThanOrEqual(2);
+    const globalFocus = css.match(/(?:^|\n):focus-visible\s*\{([^}]*)\}/)?.[1] || "";
+    expect(globalFocus).toMatch(/outline:var\(--focus-ring-width\)\s+solid\s+var\(--focus-ring-color\)/);
+    expect(globalFocus).toMatch(/outline-offset:var\(--focus-ring-offset\)/);
+    expect(globalFocus).not.toMatch(/outline:\s*none/);
+    expect(globalFocus).not.toMatch(/box-shadow/);
+    expect(css).not.toMatch(/--focus-ring:0 0 0 3px/);
   });
 
-  it("no component focus-visible utility still asks for a 2px outline", () => {
+  it("component focus-visible utilities use the solid 2px token outline with 2px offset", () => {
     const files = [
       "src/app/(dashboard)/dashboard/providers/[id]/page.js",
       "src/app/(dashboard)/dashboard/skills/page.js",
@@ -90,24 +104,31 @@ describe("focus ring", () => {
     ];
     for (const file of files) {
       const src = read(file);
-      expect(src, file).not.toMatch(/focus-visible:outline/);
-      expect(src, file).not.toMatch(/peer-focus-visible:outline/);
+      expect(src, file).not.toMatch(/focus-visible:outline-none/);
+      expect(src, file).not.toMatch(/(?:peer-)?focus-visible:(?:shadow|ring)-/);
     }
+    const detail = read("src/app/(dashboard)/dashboard/providers/[id]/page.js");
+    expect(detail).toMatch(/focus-visible:outline-2/);
+    expect(detail).toMatch(/focus-visible:outline-offset-2/);
+    expect(detail).toMatch(/focus-visible:outline-\[var\(--focus-ring-color\)\]/);
+    expect(detail).toMatch(/peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-\[var\(--focus-ring-color\)\]/);
   });
 });
 
-describe("DESIGN.md Route Matrix contract", () => {
-  it("documents the incumbent shell, focus/radius behavior, and current authority/date", () => {
+describe("DESIGN.md Warm Relay contract", () => {
+  it("documents the approved Warm Relay date, radius/focus tokens, and typography floor", () => {
     const design = read("DESIGN.md");
-    expect(design).toMatch(/Date: 2026-12-16/);
-    expect(design).toMatch(/Authority: `src\/app\/globals\.css`, `src\/shared\/components\/Sidebar\.js`/);
-    expect(design).toMatch(/72px command spine/);
-    expect(design).toMatch(/248px modal task tray/);
-    expect(design).toMatch(/56px route ribbon/);
-    expect(design).toMatch(/01\/02\/03 route grammar|01\/02\/03 route markers/);
-    expect(design).toMatch(/Route Matrix shell[\s\S]*incumbent/);
-    expect(design).toMatch(/`--focus-ring` box-shadow ring/);
-    expect(design).toMatch(/--radius-field` maps to xs \(3px\)/);
-    expect(design).toMatch(/text-micro`? is the 11px floor/);
+    expect(design).toMatch(/# KRouter9 Design System: Warm Relay/);
+    expect(design).toMatch(/Status: Canonical design specification, approved 2026-12-17/);
+    expect(design).toMatch(/Supersedes: The entire previous Switchboard Ledger specification/);
+    expect(design).toMatch(/--radius-surface: 16px/);
+    expect(design).toMatch(/--radius-control: 10px/);
+    expect(design).toMatch(/--radius-compact: 8px/);
+    expect(design).toMatch(/--radius-pill: 999px/);
+    expect(design).toMatch(/--focus-ring-width/);
+    expect(design).toMatch(/--focus-ring-offset/);
+    expect(design).toMatch(/outline: 2px solid var\(--focus-ring-color\)/);
+    expect(design).toMatch(/`micro` \| 11px \/ 16px/);
+    expect(design).toMatch(/Page h1 uses `\.page-title`/);
   });
 });

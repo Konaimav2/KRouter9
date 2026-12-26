@@ -1,11 +1,15 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
+import Badge from "./Badge";
+import Button from "./Button";
 import { useEffect, useMemo, useState } from "react";
 import Modal from "./Modal";
 
 const REGISTRY_ENDPOINT = "/api/cli-tools/cowork-mcp-registry";
 const TOOLS_ENDPOINT = "/api/cli-tools/cowork-mcp-tools";
+
+const FIELD_CLASS = "wr-field min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] sm:text-sm";
 
 export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames = [] }) {
   const [servers, setServers] = useState([]);
@@ -106,19 +110,21 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Browse MCP Marketplace" size="lg">
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or description..."
-            className="flex-1 px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
+            aria-label="Search MCP servers"
+            className={`${FIELD_CLASS} min-w-0 flex-1`}
           />
           <select
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            className="px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
+            aria-label="Filter servers"
+            className={`${FIELD_CLASS} pe-8`}
           >
             <option value="all">All</option>
             <option value="authless">Authless</option>
@@ -127,20 +133,22 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
         </div>
 
         {error && (
-          <div className="px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600">{error}</div>
+          <div role="alert" className="rounded-[var(--radius-compact)] border border-[var(--danger)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--danger)]">
+            {error}
+          </div>
         )}
 
         {loading && (
-          <div className="flex items-center gap-2 text-text-muted text-xs py-4 justify-center">
-            <Icon name="progress_activity" className="animate-spin text-[18px]" />
+          <div role="status" aria-busy="true" className="flex items-center justify-center gap-2 py-4 text-xs text-[var(--text-muted)]">
+            <Icon name="progress_activity" className="text-[18px] motion-safe:animate-spin motion-reduce:hidden" />
             <span>Loading registry...</span>
           </div>
         )}
 
         {!loading && (
-          <div className="flex flex-col gap-1 max-h-[60vh] overflow-y-auto">
+          <div className="flex max-h-[60vh] flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)]">
             {filtered.length === 0 && (
-              <div className="text-center text-xs text-text-muted py-6">No servers match filter</div>
+              <div className="py-6 text-center text-xs text-[var(--text-muted)]">No servers match filter</div>
             )}
             {filtered.map((s) => {
               const added = addedSet.has(s.slug || s.name);
@@ -151,81 +159,80 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
               const toolKeys = Object.keys(sel);
               const selectedCount = Object.values(sel).filter(Boolean).length;
               return (
-                <div key={s.url} className="rounded border border-transparent hover:border-border">
-                  <div className="flex items-start gap-2 px-2 py-2 hover:bg-black/5 dark:hover:bg-white/5">
+                <div key={s.url} className="min-w-0">
+                  <div className="flex items-start gap-2 px-3 py-2.5 hover:bg-[var(--surface-hover)]">
                     {s.iconUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={s.iconUrl} alt="" className="size-7 rounded shrink-0 object-contain" onError={(e) => { e.target.style.display = "none"; }} loading="lazy" decoding="async" />
+                      <img src={s.iconUrl} alt="" className="size-7 shrink-0 rounded-[var(--radius-compact)] object-contain" onError={(e) => { e.target.style.display = "none"; }} loading="lazy" decoding="async" />
                     ) : (
-                      <div className="size-7 rounded bg-surface shrink-0" />
+                      <div className="size-7 shrink-0 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
                     )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-medium text-xs">{s.title}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-medium text-[var(--text)]">{s.title}</span>
                         {s.oauth ? (
-                          <span className="px-1 py-0.5 text-micro rounded bg-amber-500/10 text-amber-600">OAuth</span>
+                          <Badge variant="warning" size="sm">OAuth</Badge>
                         ) : (
-                          <span className="px-1 py-0.5 text-micro rounded bg-green-500/10 text-green-600">Authless</span>
+                          <Badge variant="success" size="sm">Authless</Badge>
                         )}
                         {s.toolCount > 0 && (
-                          <span className="text-micro text-text-muted">{s.toolCount} tools</span>
+                          <span className="text-micro text-[var(--text-muted)]">{s.toolCount} tools</span>
                         )}
                       </div>
                       {s.description && (
-                        <p className="text-micro text-text-muted line-clamp-2 mt-0.5">{s.description}</p>
+                        <p className="mt-0.5 line-clamp-2 text-micro text-[var(--text-muted)]">{s.description}</p>
                       )}
                     </div>
-                    <button
-                      onClick={() => added ? null : expandServer(s)}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={added ? "secondary" : expanded ? "secondary" : "primary"}
                       disabled={added}
-                      className={`shrink-0 px-2 py-1 rounded text-micro font-medium transition-colors ${
-                        added
-                          ? "bg-green-500/10 text-green-600 cursor-default"
-                          : expanded
-                          ? "bg-surface border border-border text-text-muted hover:bg-black/5"
-                          : "bg-primary/10 border border-primary/40 text-primary hover:bg-primary/20"
-                      }`}
+                      onClick={() => added ? null : expandServer(s)}
+                      className="shrink-0"
                     >
                       {added ? "Added" : expanded ? "Cancel" : "+ Add"}
-                    </button>
+                    </Button>
                   </div>
                   {expanded && (
-                    <div className="px-3 py-2 bg-surface/40 border-t border-border flex flex-col gap-2">
+                    <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-3">
                       {isLoadingTools && (
-                        <div className="flex items-center gap-2 text-text-muted text-micro py-1">
-                          <Icon name="progress_activity" className="animate-spin text-[14px]" />
+                        <div role="status" className="flex items-center gap-2 py-1 text-micro text-[var(--text-muted)]">
+                          <Icon name="progress_activity" className="text-[14px] motion-safe:animate-spin motion-reduce:hidden" />
                           <span>Probing server for tools...</span>
                         </div>
                       )}
                       {!isLoadingTools && cache?.requiresAuth && (
-                        <p className="text-micro text-amber-600 bg-amber-500/10 px-2 py-1 rounded">
-                          🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.
+                        <p className="rounded-[var(--radius-compact)] border border-[var(--warning)] bg-[var(--surface)] px-2 py-1.5 text-micro text-[var(--warning)]">
+                          OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.
                         </p>
                       )}
                       {!isLoadingTools && cache?.error && !cache?.requiresAuth && (
-                        <p className="text-micro text-red-600 bg-red-500/10 px-2 py-1 rounded">Probe failed: {cache.error}</p>
+                        <p role="alert" className="rounded-[var(--radius-compact)] border border-[var(--danger)] bg-[var(--surface)] px-2 py-1.5 text-micro text-[var(--danger)]">
+                          Probe failed: {cache.error}
+                        </p>
                       )}
                       {!isLoadingTools && toolKeys.length === 0 && !cache?.requiresAuth && !cache?.error && (
-                        <p className="text-micro text-text-muted">No tools advertised by server.</p>
+                        <p className="text-micro text-[var(--text-muted)]">No tools advertised by server.</p>
                       )}
                       {!isLoadingTools && toolKeys.length > 0 && (
                         <>
-                          <div className="flex items-center justify-between">
-                            <span className="text-micro text-text-muted">{selectedCount}/{toolKeys.length} tools enabled</span>
-                            <div className="flex gap-1">
-                              <button onClick={() => setAllTools(s.url, true)} className="text-micro text-primary hover:underline">All</button>
-                              <span className="text-micro text-text-muted">·</span>
-                              <button onClick={() => setAllTools(s.url, false)} className="text-micro text-primary hover:underline">None</button>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-micro text-[var(--text-muted)]">{selectedCount}/{toolKeys.length} tools enabled</span>
+                            <div className="flex items-center gap-1">
+                              <button type="button" onClick={() => setAllTools(s.url, true)} className="min-h-11 rounded-[var(--radius-compact)] px-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]">All</button>
+                              <span aria-hidden="true" className="text-micro text-[var(--text-muted)]">·</span>
+                              <button type="button" onClick={() => setAllTools(s.url, false)} className="min-h-11 rounded-[var(--radius-compact)] px-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]">None</button>
                             </div>
                           </div>
-                          <div className="grid grid-cols-2 gap-1 max-h-40 overflow-y-auto">
+                          <div className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
                             {toolKeys.map((t) => (
-                              <label key={t} className="flex items-center gap-1.5 text-micro cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 px-1 rounded">
+                              <label key={t} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-compact)] px-2 text-xs text-[var(--text)] hover:bg-[var(--surface-hover)]">
                                 <input
                                   type="checkbox"
                                   checked={!!sel[t]}
                                   onChange={() => toggleTool(s.url, t)}
-                                  className="size-3"
+                                  className="size-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
                                 />
                                 <span className="truncate">{t}</span>
                               </label>
@@ -233,12 +240,15 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
                           </div>
                         </>
                       )}
-                      <button
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
                         onClick={() => confirmAdd(s)}
-                        className="self-end px-2 py-1 rounded text-micro font-medium bg-primary text-[var(--color-on-primary)] hover:bg-primary/90"
+                        className="self-end"
                       >
-                        ✓ Confirm Add
-                      </button>
+                        Confirm Add
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -247,7 +257,7 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
           </div>
         )}
 
-        <div className="text-micro text-text-muted text-right">
+        <div className="text-end text-micro text-[var(--text-muted)]">
           {filtered.length} of {servers.length} servers
         </div>
       </div>

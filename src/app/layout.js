@@ -1,7 +1,4 @@
-import "@fontsource/atkinson-hyperlegible-next/400.css";
-import "@fontsource/atkinson-hyperlegible-next/500.css";
-import "@fontsource/atkinson-hyperlegible-next/600.css";
-import "@fontsource/atkinson-hyperlegible-next/700.css";
+import "@fontsource-variable/geist";
 import "@fontsource/commit-mono/400.css";
 import "@fontsource/commit-mono/500.css";
 import "@fontsource/commit-mono/600.css";
@@ -19,14 +16,17 @@ initConsoleLogCapture();
 
 export const metadata = {
   title: "KRouter9 - AI Infrastructure Management",
-  description: "One endpoint for all your AI providers. Manage keys, monitor usage, and scale effortlessly.",
+  description: "One endpoint for all your AI providers. Manage keys, monitor usage, and inspect routing health.",
   icons: {
     icon: "/favicon.svg",
   },
 };
 
 export const viewport = {
-  themeColor: "#0B0D0C",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F7F3EC" },
+    { media: "(prefers-color-scheme: dark)", color: "#141110" },
+  ],
 };
 
 export default function RootLayout({ children }) {
