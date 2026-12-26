@@ -20,5 +20,7 @@ export {
   getCustomModels, addCustomModel, deleteCustomModel,
   getMitmAlias, setMitmAliasAll,
   getPricing, getPricingForModel, updatePricing, resetPricing, resetAllPricing,
+  getPlaygroundSessions, getPlaygroundSession, savePlaygroundSession,
+  savePlaygroundSessions, deletePlaygroundSession,
   exportDb, importDb,
 } from "@/lib/db/index.js";

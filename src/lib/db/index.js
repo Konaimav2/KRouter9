@@ -80,6 +80,12 @@ export {
   getAmmailOtp, deleteAmmailOtp, deleteAmmailOtpsBulk
 } from "./repos/automationRepo.js";
 
+// Playground chat history (server-synced across devices)
+export {
+  getPlaygroundSessions, getPlaygroundSession, savePlaygroundSession,
+  savePlaygroundSessions, deletePlaygroundSession,
+} from "./repos/playgroundSessionsRepo.js";
+
 // Export/import full DB
 export async function exportDb() {
   const db = await getAdapter();

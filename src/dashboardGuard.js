@@ -62,6 +62,9 @@ const ALWAYS_PROTECTED = [
   // real dashboard session/CLI token even when requireLogin is disabled,
   // otherwise an internet-exposed instance becomes free inference.
   "/api/dashboard/chat/completions",
+  // Playground session history contains private chat transcripts; require a
+  // real dashboard session/CLI token even when login is disabled.
+  "/api/dashboard/playground",
   // Model ping route runs inference/embeddings/images/STT through the internal
   // /v1 endpoints with the first active gateway key. Same threat as the
   // playground: require a real dashboard session/CLI token regardless of
