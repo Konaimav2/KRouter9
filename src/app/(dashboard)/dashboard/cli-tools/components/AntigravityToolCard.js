@@ -403,7 +403,7 @@ export default function AntigravityToolCard({
                         onClick={() => handleModelMappingChange(model.alias, "")}
                         type="button"
                         aria-label={`Clear mapping for ${model.alias}`}
-                        className="hit-target absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
+                        className="hit-target absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-6 items-center justify-center p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
                         title="Clear"
                       >
                         <Icon name="close" className="text-[14px]" />

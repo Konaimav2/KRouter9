@@ -41,7 +41,7 @@ function ModelField({ label, value, placeholder, onChange, onSelect, disabled, h
             type="button"
             onClick={() => onChange("")}
             aria-label="Clear subagent model"
-            className="hit-target absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
+            className="hit-target absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-6 items-center justify-center p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
             title="Clear (inherit main model for subagents)"
           >
             <Icon name="close" className="text-[14px]" />

@@ -415,7 +415,7 @@ export default function ClaudeToolCard({
                         {modelMappings[model.alias] && (
                           <button
                             onClick={() => onModelMappingChange(model.alias, "")}
-                            className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
+                            className="hit-target absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-6 items-center justify-center p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
                             title="Clear"
                           >
                             <Icon name="close" className="text-[14px]" />
