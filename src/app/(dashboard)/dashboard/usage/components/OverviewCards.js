@@ -1,34 +1,49 @@
 "use client";
 
 import PropTypes from "prop-types";
+import { Panel } from "@/shared/components";
+import { formatNumber, formatCost } from "./format";
 
-const fmt = (n) => new Intl.NumberFormat().format(n || 0);
-const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
+export default function OverviewCards({ stats }) {
+  if (!stats) return null;
 
-export default function OverviewCards({ stats, viewMode = "tokens", density = "comfortable" }) {
-  const costs = viewMode === "costs";
-  // Match the breakdown's cache-inclusive proportional cost estimates.
-  const totalTokens = (stats.totalPromptTokens || 0) + (stats.totalCompletionTokens || 0);
-  const unitCost = totalTokens ? (stats.totalCost || 0) / totalTokens : 0;
-  const metrics = [
-    ["Total Requests", fmt(stats.totalRequests), "", "Calls recorded in this scope"],
-    [costs ? "Input Cost" : "Input Tokens", costs ? fmtCost(Math.max(0, (stats.totalPromptTokens || 0) - (stats.totalCachedTokens || 0)) * unitCost) : fmt(stats.totalPromptTokens), "text-[var(--success)]", "Fresh input"],
-    [costs ? "Cached Cost" : "Cached Tokens", costs ? fmtCost((stats.totalCachedTokens || 0) * unitCost) : fmt(stats.totalCachedTokens), "text-[var(--info)]", "Reused context"],
-    [costs ? "Output Cost" : "Output Tokens", costs ? fmtCost((stats.totalCompletionTokens || 0) * unitCost) : fmt(stats.totalCompletionTokens), "text-[var(--danger)]", "Completion"],
-    [costs ? "Total Cost" : "Total Tokens", costs ? fmtCost(stats.totalCost) : fmt(totalTokens), costs ? "text-[var(--warning)]" : "", costs ? "Estimated, not actual billing" : "Input plus output"],
+  const activeCount = Array.isArray(stats.activeRequests)
+    ? stats.activeRequests.reduce((sum, item) => sum + (Number(item.count) || 0), 0)
+    : null;
+
+  const cells = [
+    { label: "Total requests", value: formatNumber(stats.totalRequests) },
+    { label: "Prompt tokens", value: formatNumber(stats.totalPromptTokens) },
+    { label: "Cached tokens", value: formatNumber(stats.totalCachedTokens) },
+    { label: "Completion tokens", value: formatNumber(stats.totalCompletionTokens) },
+    { label: "Estimated cost", value: formatCost(stats.totalCost) },
+    { label: "Active now", value: activeCount === null ? "N/A" : formatNumber(activeCount) },
   ];
-  const compact = density === "compact";
-  return <div data-density={density} className="usage-metrics min-w-0">
-    {metrics.map(([label, value, tone, hint], index) => <div key={label} className={`flex min-w-0 flex-col gap-1 ${compact ? "px-3 py-2" : "px-4 py-3"}`}>
-      <span className="text-xs font-semibold uppercase tracking-[var(--tracking-label)] text-[var(--text-muted)]">{label}</span>
-      <span className={`break-all font-mono font-bold tabular-nums ${compact ? "text-xl" : "text-2xl"} ${tone}`}>{value}</span>
-      <span className="text-xs text-[var(--text-muted)]">{costs && index === 4 ? "Estimated, not actual billing" : hint}</span>
-    </div>)}
-  </div>;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <Panel className="min-w-0 overflow-hidden">
+        <dl className="m-0 grid grid-cols-2 gap-px bg-[var(--border-subtle)] sm:grid-cols-3 lg:grid-cols-6">
+          {cells.map((cell) => (
+            <div key={cell.label} className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] px-4 py-3">
+              <dt className="text-micro uppercase text-[var(--text-muted)]">{cell.label}</dt>
+              <dd className="data-text m-0 break-words text-[20px] leading-6 font-semibold text-[var(--text)] sm:text-[22px] sm:leading-7">{cell.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+      {stats.errorProvider ? (
+        <p
+          role="status"
+          className="m-0 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-3 py-2 text-sm text-[var(--text)]"
+        >
+          Recent provider errors from <span className="data-text font-medium">{stats.errorProvider}</span>.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 OverviewCards.propTypes = {
-  stats: PropTypes.object.isRequired,
-  viewMode: PropTypes.oneOf(["tokens", "costs"]),
-  density: PropTypes.oneOf(["comfortable", "compact"]),
+  stats: PropTypes.object,
 };

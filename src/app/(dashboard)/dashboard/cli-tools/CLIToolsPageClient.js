@@ -1,176 +1,295 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Icon from "@/shared/components/Icon";
-import { CLI_TOOLS, MITM_TOOLS } from "@/shared/constants/cliTools";
-import { MitmLinkCard } from "./components";
-import { readKeyPresets } from "./components/cliEndpointPresets";
-import ToolSummaryCard from "./components/ToolSummaryCard";
-import SetupWizardCard from "./components/SetupWizardCard";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import {
+  PageHeader,
+  DashboardPage,
+  Panel,
+  PanelHeader,
+  PanelBody,
+  Button,
+  Badge,
+  Select,
+  LoadFailedState,
+  Loading,
+  Icon,
+  cn,
+} from "@/shared/components";
+import ToolCard from "./components/ToolCard";
+import { CLI_TOOL_LIST, CLI_TOOL_BY_ID } from "./toolConfig";
 
-const ALL_STATUSES_URL = "/api/cli-tools/all-statuses";
+const WIZARD_TOOLS = CLI_TOOL_LIST.map((tool) => ({ value: tool.id, label: tool.name }));
 
-function RowSkeleton() {
-  return (
-    <div
-      aria-hidden="true"
-      className="grid gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-center"
-    >
-      <span className="flex min-w-0 items-center gap-3">
-        <span className="size-8 shrink-0 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
-        <span className="flex min-w-0 flex-col gap-1.5">
-          <span className="h-4 w-32 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
-          <span className="h-3 w-48 max-w-full rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
-        </span>
-      </span>
-      <span className="h-6 w-24 rounded-[var(--radius-pill)] bg-[var(--surface-muted)]" />
-      <span className="h-10 w-24 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
-    </div>
-  );
-}
+export default function CLIToolsPageClient() {
+  const [selectedToolId, setSelectedToolId] = useState("claude");
+  const [scanResults, setScanResults] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState("");
 
-export default function CLIToolsPageClient({ machineId }) {
-  const [loading, setLoading] = useState(true);
-  const [toolStatuses, setToolStatuses] = useState({});
-  const [statusError, setStatusError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
+  const [statuses, setStatuses] = useState({});
+  const [statusesError, setStatusesError] = useState("");
+  const [checkingStatuses, setCheckingStatuses] = useState(false);
+  const [checkedOnce, setCheckedOnce] = useState(false);
 
-  // Scrub legacy raw-key presets at page load, not only when a key select mounts.
-  useEffect(() => { readKeyPresets(); }, []);
+  const selectedTool = CLI_TOOL_BY_ID[selectedToolId] || CLI_TOOL_LIST[0];
 
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const res = await fetch(ALL_STATUSES_URL);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (mounted) {
-          setToolStatuses(data);
-          setStatusError("");
-        }
-      } catch (error) {
-        if (mounted) setStatusError(`Could not load CLI tool statuses: ${error.message}.`);
-      } finally {
-        if (mounted) setLoading(false);
+  const loadsStatuses = async () => {
+    setCheckingStatuses(true);
+    setStatusesError("");
+    try {
+      const res = await fetch("/api/cli-tools/all-statuses", { cache: "no-store" });
+      if (!res.ok) {
+        setStatusesError(`Status check failed (HTTP ${res.status}).`);
+        return;
       }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [reloadKey]);
+      const data = await res.json();
+      const next = {};
+      for (const tool of CLI_TOOL_LIST) {
+        const entry = Object.prototype.hasOwnProperty.call(data || {}, tool.id) ? data[tool.id] : undefined;
+        if (entry === null) next[tool.id] = "failed";
+        else if (entry === undefined) next[tool.id] = undefined;
+        else if (entry.error) next[tool.id] = "failed";
+        else if (typeof entry.installed === "boolean") next[tool.id] = { installed: entry.installed, message: entry.message || "" };
+        else next[tool.id] = undefined;
+      }
+      setStatuses(next);
+      setCheckedOnce(true);
+    } catch (error) {
+      setStatusesError(`Status check failed: ${error?.message || "network error"}.`);
+    } finally {
+      setCheckingStatuses(false);
+    }
+  };
 
-  const regularTools = Object.entries(CLI_TOOLS);
-  const mitmTools = Object.entries(MITM_TOOLS);
-  const setupTools = Object.entries(CLI_TOOLS).map(([toolId, tool]) => ({
-    id: tool.id || toolId,
-    name: tool.name || toolId,
-    settingsFile: tool.settingsFile,
-    description: tool.description,
-    guideSteps: tool.guideSteps,
-    envVars: tool.envVars,
-  }));
-  const detectedCount = regularTools.filter(([toolId]) => toolStatuses?.[toolId]?.installed === true).length;
+  const handleScan = async () => {
+    setScanning(true);
+    setScanError("");
+    try {
+      const res = await fetch("/api/cli-tools/scan", { cache: "no-store" });
+      if (!res.ok) {
+        // A failed scan is a failed read, never "0 applications detected".
+        setScanResults(null);
+        setScanError(`Scan failed (HTTP ${res.status}).`);
+        return;
+      }
+      const data = await res.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      setScanResults(results);
+      const firstDetected = results.find((result) => result.detected && CLI_TOOL_BY_ID[result.id]);
+      if (firstDetected) setSelectedToolId(firstDetected.id);
+    } catch (error) {
+      setScanResults(null);
+      setScanError(`Scan failed: ${error?.message || "network error"}.`);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const detectedCount = useMemo(
+    () => (scanResults || []).filter((result) => result.detected).length,
+    [scanResults]
+  );
+
+  const selectedStatus = statuses[selectedToolId];
+  const selectedStatusText = useMemo(() => {
+    if (checkingStatuses) return "Checking...";
+    if (selectedStatus === undefined) return checkedOnce ? "Status unavailable for this client." : "";
+    if (selectedStatus === "loading") return "Checking...";
+    if (selectedStatus === "failed") return "Status check failed.";
+    if (selectedStatus?.installed === true) return "Detected on this host.";
+    if (selectedStatus?.installed === false) return selectedStatus.message || "Not installed on this host.";
+    return "Status unavailable for this client.";
+  }, [selectedStatus, checkedOnce, checkingStatuses]);
 
   return (
-    <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-5 px-1 sm:px-0">
-      <header className="cli-tools-hero flex flex-col gap-4 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <p className="cli-tools-hero__eyebrow text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Guided setup</p>
-          <h1 className="page-title text-title font-semibold text-[var(--text)]">Client setup</h1>
-          <p className="mt-1 max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--text-muted)]">
-            Run the detector, pick a registered client, then copy its snippet or open its setup guide.
-          </p>
-        </div>
-        <dl className="cli-tools-hero__counts m-0 grid grid-cols-3 gap-px overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--border-subtle)]">
-          <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
-            <dt className="text-micro text-[var(--text-muted)]">Registered</dt>
-            <dd className="data-text m-0 text-base font-semibold text-[var(--text)]">{regularTools.length}</dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
-            <dt className="text-micro text-[var(--text-muted)]">Detected</dt>
-            <dd className="data-text m-0 text-base font-semibold text-[var(--text)]">{loading ? "N/A" : statusError ? "N/A" : detectedCount}</dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
-            <dt className="text-micro text-[var(--text-muted)]">Interception</dt>
-            <dd className="data-text m-0 text-base font-semibold text-[var(--text)]">{mitmTools.length}</dd>
-          </div>
-        </dl>
-      </header>
+    <DashboardPage>
+      <PageHeader
+        eyebrow="Operate"
+        title="Client setup"
+        description="Connect coding clients to this gateway with one endpoint and one key."
+      />
 
-      {statusError && (
-        <div className="cli-tools-status-error flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-sm text-[var(--text)]">
-          <Icon name="error" size={18} className="shrink-0 text-[var(--danger)]" />
-          <span role="alert" className="min-w-0 flex-1 break-words">{statusError}</span>
-          <button
-            type="button"
-            onClick={() => { setLoading(true); setStatusError(""); setReloadKey((key) => key + 1); }}
-            className="btn-secondary min-h-11 px-3 text-sm"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <section className="surface-panel min-w-0" aria-labelledby="cli-setup-wizard-heading">
-          <header className="surface-panel__header">
-            <div className="min-w-0">
-              <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Step sequence</p>
-              <h2 id="cli-setup-wizard-heading" className="text-lg font-semibold text-[var(--text)]">Setup wizard</h2>
-              <p className="text-xs text-[var(--text-muted)]">Detect local applications, inspect the detector state, then apply the snippet.</p>
-            </div>
-          </header>
-          <SetupWizardCard tools={setupTools} />
-        </section>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <section className="surface-panel min-w-0" aria-labelledby="cli-registered-heading">
-            <header className="surface-panel__header">
-              <h2 id="cli-registered-heading" className="text-lg font-semibold text-[var(--text)]">Registered clients</h2>
-              <span className="data-text ms-auto text-xs text-[var(--text-muted)]">
-                {regularTools.length} registered
-              </span>
-            </header>
-            {loading ? (
-              <div role="status" aria-busy="true">
-                <span className="sr-only">Loading registered clients</span>
-                {regularTools.slice(0, 4).map(([toolId]) => (
-                  <RowSkeleton key={toolId} />
-                ))}
+      <div className="flex min-w-0 flex-col gap-5">
+        <Panel>
+          <PanelHeader title="Setup wizard" count="2 steps" />
+          <PanelBody className="flex flex-col gap-5">
+            <section aria-labelledby="wizard-step-1" className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 id="wizard-step-1" className="m-0 text-sm font-semibold text-[var(--text)]">
+                    1. Detect installed clients
+                  </h3>
+                  <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
+                    Scans local user folders and PATH entries for supported coding clients.
+                  </p>
+                </div>
+                <Button variant="secondary" icon="search" onClick={handleScan} disabled={scanning}>
+                  {scanning ? "Scanning..." : "Scan this machine"}
+                </Button>
               </div>
-            ) : (
-              <ul className="cli-tool-list m-0 list-none p-0">
-                {regularTools.map(([toolId, tool]) => (
-                  <li key={toolId}>
-                    <ToolSummaryCard
-                      toolId={toolId}
-                      tool={tool}
-                      status={toolStatuses[toolId]}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
 
-          <section className="surface-panel min-w-0" aria-labelledby="cli-interception-heading">
-            <header className="surface-panel__header">
-              <h2 id="cli-interception-heading" className="text-lg font-semibold text-[var(--text)]">Interception tools</h2>
-              <span className="data-text ms-auto text-xs text-[var(--text-muted)]">
-                {mitmTools.length} registered
-              </span>
-            </header>
-            <ul className="m-0 list-none p-0">
-              {mitmTools.map(([toolId, tool]) => (
-                <li key={toolId}>
-                  <MitmLinkCard toolId={toolId} tool={tool} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
+              {scanError ? (
+                <LoadFailedState
+                  title="Scan failed"
+                  message={`${scanError} Detector state is unknown; try again.`}
+                  onRetry={handleScan}
+                  retrying={scanning}
+                />
+              ) : null}
+
+              {scanResults ? (
+                <div className="flex min-w-0 flex-col gap-2">
+                  <p className="m-0 text-xs text-[var(--text-muted)]" role="status">
+                    {detectedCount > 0
+                      ? `${detectedCount} of ${scanResults.length} scanned clients detected. Pick a client to configure it.`
+                      : "No supported clients were detected on this host. You can still configure any client with a direct config file."}
+                  </p>
+                  <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                    {scanResults.map((result) => {
+                      const configurable = Boolean(CLI_TOOL_BY_ID[result.id]);
+                      const selectable = result.detected && configurable;
+                      const evidence = Array.isArray(result.evidence) && result.evidence.length > 0 ? result.evidence[0] : "";
+                      return (
+                        <li key={result.id} className="min-w-0">
+                          <button
+                            type="button"
+                            disabled={!selectable}
+                            onClick={() => selectable && setSelectedToolId(result.id)}
+                            aria-pressed={selectable ? selectedToolId === result.id : undefined}
+                            className={cn(
+                              "hit-target flex min-h-11 w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-start transition-colors",
+                              selectable
+                                ? "border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
+                                : "cursor-default border-[var(--border-subtle)] bg-[var(--surface)]",
+                              selectable && selectedToolId === result.id && "border-[var(--accent)] bg-[var(--accent-pill-bg)]"
+                            )}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-[var(--text)]">{result.name || result.id}</span>
+                              {evidence ? (
+                                <span className="data-text mt-0.5 block truncate text-xs text-[var(--text-muted)]">{evidence}</span>
+                              ) : null}
+                              {result.error ? (
+                                <span className="mt-0.5 block text-xs text-[var(--danger)]">Probe failed: {result.error}</span>
+                              ) : null}
+                            </span>
+                            <Badge tone={result.detected ? "success" : "neutral"} dot>
+                              {result.detected ? "Detected" : "Not found"}
+                            </Badge>
+                            {result.detected && !configurable ? (
+                              <span className="text-xs text-[var(--text-muted)]">No direct setup page</span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+            </section>
+
+            <section aria-labelledby="wizard-step-2" className="flex min-w-0 flex-col gap-3 border-t border-[var(--border-subtle)] pt-4">
+              <div className="min-w-0">
+                <h3 id="wizard-step-2" className="m-0 text-sm font-semibold text-[var(--text)]">
+                  2. Check status and open the client guide
+                </h3>
+                <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
+                  Verifies whether the selected client is installed, then opens its setup page with the gateway URL and copyable snippet.
+                </p>
+              </div>
+
+              <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,16rem)_auto] sm:items-end">
+                <Select
+                  label="Client"
+                  value={selectedToolId}
+                  onChange={(event) => {
+                    setSelectedToolId(event.target.value);
+                    setStatusesError("");
+                  }}
+                >
+                  {WIZARD_TOOLS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+                <Button variant="secondary" icon="fact_check" onClick={loadsStatuses} disabled={checkingStatuses}>
+                  {checkingStatuses ? "Checking..." : "Check status"}
+                </Button>
+              </div>
+
+              {statusesError ? (
+                <LoadFailedState
+                  title="Status check failed"
+                  message={`${statusesError} Detector state is unchanged.`}
+                  onRetry={loadsStatuses}
+                  retrying={checkingStatuses}
+                />
+              ) : null}
+
+              {selectedStatusText ? (
+                <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-[var(--text)]" role="status">
+                  {checkingStatuses || selectedStatus === "loading" ? (
+                    <Badge tone="neutral">Checking</Badge>
+                  ) : selectedStatus?.installed === true ? (
+                    <Badge tone="success" dot>Installed</Badge>
+                  ) : selectedStatus?.installed === false ? (
+                    <Badge tone="neutral" dot>Not installed</Badge>
+                  ) : selectedStatus === "failed" ? (
+                    <Badge tone="danger" dot>Check failed</Badge>
+                  ) : (
+                    <Badge tone="neutral" dot>Unavailable</Badge>
+                  )}
+                  <span>{selectedStatusText}</span>
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/dashboard/cli-tools/${selectedTool.id}`}
+                  className="hit-target inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-transparent bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)]"
+                >
+                  Open {selectedTool.name} setup
+                  <Icon name="arrow_forward" size={18} className="rtl:-scale-x-100" />
+                </Link>
+                <span className="text-xs text-[var(--text-muted)]">Next step: copy the gateway URL and apply the config snippet.</span>
+              </div>
+            </section>
+          </PanelBody>
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Clients"
+            count={CLI_TOOL_LIST.length}
+            actions={
+              <Button variant="secondary" size="sm" icon="fact_check" onClick={loadsStatuses} disabled={checkingStatuses}>
+                {checkingStatuses ? "Checking..." : "Check all statuses"}
+              </Button>
+            }
+          />
+          <div className="flex flex-col">
+            {statusesError ? (
+              <div className="p-4">
+                <LoadFailedState
+                  title="Statuses could not be refreshed"
+                  message={`${statusesError} Existing status badges were kept.`}
+                  onRetry={loadsStatuses}
+                  retrying={checkingStatuses}
+                />
+              </div>
+            ) : null}
+            {CLI_TOOL_LIST.map((tool) => (
+              <ToolCard key={tool.id} tool={tool} status={statuses[tool.id]} selected={selectedToolId === tool.id} />
+            ))}
+          </div>
+        </Panel>
+
+        {checkingStatuses && !checkedOnce ? (
+          <Loading label="Checking client statuses" rows={2} />
+        ) : null}
       </div>
-    </div>
+    </DashboardPage>
   );
 }

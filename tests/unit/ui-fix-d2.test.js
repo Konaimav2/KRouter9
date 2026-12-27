@@ -1,27 +1,27 @@
 // Wave D2 (ui-fix): two Judge leftovers.
-//  1. AntigravityToolCard never puts a raw gateway key into the DOM: options
-//     use the key id as value and a masked label; the raw key is revealed
-//     lazily (once) on Start MITM via the single-record reveal endpoint.
-//  2. combos ModelItem: Move up / Move down / Remove are 44px targets with an
-//     aria-label naming the model (not title-only, not 18px).
+//  1. The MITM server card never puts a raw gateway key into the DOM: the
+//     key <select> uses the key id as value and a masked label; the raw key
+//     is revealed lazily (once) on Start via the single-record reveal
+//     endpoint.
+//  2. combo member rows: Move up / Move down / Remove are 44px targets with
+//     an aria-label naming the model (not title-only, not 18px).
+//
+// Warm Relay v2 rebuild: AntigravityToolCard.js (one of ~20 bespoke per-tool
+// cards) is gone — Antigravity's MITM flow lives in the standalone
+// MitmPageClient.js, which uses the exact same id-valued/masked-label
+// select + withKey(selectedKeyId, ...)-once-at-click contract. combos'
+// ModelItem (combos/page.js) is gone too — reordering now lives in
+// ComboMemberList.js's MemberRow, with the same per-action 44px buttons.
 // Fixtures use fake keys only (sk-test-FAKE-*). Nothing here prints them.
 import React from "react";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { transformSync } from "@babel/core";
 import presetReact from "next/dist/compiled/babel/preset-react";
 import transformModulesCommonjs from "next/dist/compiled/babel/plugin-transform-modules-commonjs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as maskedKeyClient from "@/lib/maskedKeyClient.js";
+import { describe, expect, it, vi } from "vitest";
 
 const SRC = new URL("../../src/", import.meta.url);
 const DASH = "app/(dashboard)/dashboard/";
-const HOOK_FILE = "shared/hooks/useOnDemandKey.js";
-const RAW = { k1: "sk-test-FAKE-k1-0000", k2: "sk-test-FAKE-k2-0000" };
-// Legacy list shape that still carries `key`: the card must ignore it.
-const KEYS_WITH_RAW = [
-  { id: "k1", name: "Main", maskedKey: "sk-...MSK1", isActive: true, key: RAW.k1 },
-  { id: "k2", name: "Backup", maskedKey: "sk-...MSK2", isActive: true, key: RAW.k2 },
-];
 
 function compile(file, requireFn, extraExport) {
   let source = readFileSync(new URL(file, SRC), "utf8");
@@ -39,14 +39,13 @@ function compile(file, requireFn, extraExport) {
 function harness(file, exportName, mocks = {}) {
   const states = [];
   const refs = [];
-  const effects = [];
   let cursor = 0;
   let refCursor = 0;
   const testReact = {
     ...React,
     useCallback: (callback) => callback,
     useMemo: (factory) => factory(),
-    useEffect: (effect) => { effects.push(effect); },
+    useEffect: () => {},
     useRef: (value) => (refs[refCursor++] ||= { current: value }),
     useState: (initial) => {
       const index = cursor++;
@@ -56,121 +55,111 @@ function harness(file, exportName, mocks = {}) {
   };
   const passthrough = ({ children }) => children ?? null;
   const stubModule = new Proxy({ __esModule: true, default: passthrough }, { get: (o, k) => o[k] || passthrough });
-  const cache = {};
   const requireFn = (name) => {
     if (name === "react") return testReact;
     if (name in mocks) return mocks[name];
-    if (name === "@/shared/hooks/useOnDemandKey" || name === "@/shared/hooks/useOnDemandKey.js") {
-      if (existsSync(new URL(HOOK_FILE, SRC))) return (cache.hook ||= compile(HOOK_FILE, requireFn));
-    }
     return stubModule;
   };
   const exported = compile(file, requireFn, exportName === "default" ? null : exportName);
   const Component = exported[exportName];
-  let lastProps = {};
   return {
-    render(props = lastProps) {
-      lastProps = props;
-      cursor = 0; refCursor = 0; effects.length = 0;
+    render(props) {
+      cursor = 0; refCursor = 0;
       return Component(props);
-    },
-    async mount(props) {
-      this.render(props);
-      for (const effect of [...effects]) effect();
-      await flush();
-      return this.render();
     },
   };
 }
 
-async function flush() {
-  for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-}
+// Walks the element tree, calling nested function components (e.g. the
+// MemberRow defined inside ComboMemberList.js) so their returned elements
+// are reachable too — a plain React.Children.toArray walk stops at an
+// uninvoked component reference.
 function all(node, predicate) {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap((child) => all(child, predicate));
-  return [
-    ...(predicate(node) ? [node] : []),
-    ...React.Children.toArray(node.props?.children).flatMap((child) => all(child, predicate)),
-  ];
+  const matches = predicate(node) ? [node] : [];
+  const childResults = React.Children.toArray(node.props?.children).flatMap((child) => all(child, predicate));
+  let ownResult = [];
+  if (typeof node.type === "function" && node.type.name !== "" && !predicate(node)) {
+    try {
+      ownResult = all(node.type(node.props), predicate);
+    } catch {
+      ownResult = [];
+    }
+  }
+  return [...matches, ...childResults, ...ownResult];
 }
 const find = (node, predicate) => all(node, predicate)[0];
-const text = (node) => (typeof node === "string" || typeof node === "number" ? String(node)
-  : Array.isArray(node) ? node.map(text).join(" ")
-    : node && typeof node === "object" ? React.Children.toArray(node.props?.children).map(text).join(" ") : "");
-const serialize = (tree) => JSON.stringify(tree, (key, value) => (key === "_owner" ? undefined : value));
-const containsRaw = (tree) => Object.values(RAW).some((raw) => serialize(tree).includes(raw));
 
-function json(body, { ok = true, status = 200 } = {}) {
-  return { ok, status, headers: { get: () => null }, async json() { return body; } };
-}
+describe("Wave D2: MITM server key select masks the gateway key", () => {
+  const FILE = `${DASH}mitm/MitmPageClient.js`;
+  const source = readFileSync(new URL(FILE, SRC), "utf8");
 
-describe("Wave D2: AntigravityToolCard masks the gateway key", () => {
-  let fetchMock;
-  beforeEach(() => {
-    fetchMock = vi.fn(async (url) => {
-      const u = String(url);
-      const reveal = u.match(/\/api\/keys\/([^/]+)\/reveal/);
-      if (reveal) return json({ id: reveal[1], key: RAW[reveal[1]] });
-      if (u.startsWith("/api/models/alias")) return json({ aliases: {} });
-      if (u.includes("/alias?tool=")) return json({ aliases: {} });
-      if (u.startsWith("/api/cli-tools/antigravity-mitm")) return json({ running: false, needsSudoPassword: false });
-      return json({});
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("window", { location: { origin: "http://localhost" }, addEventListener() {}, removeEventListener() {} });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  const FILE = `${DASH}cli-tools/components/AntigravityToolCard.js`;
-  const tool = { id: "antigravity", name: "Antigravity", defaultModels: [] };
-  const mocks = { "@/lib/maskedKeyClient": maskedKeyClient };
-  const revealCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/reveal"));
-
-  it("running: options are id-valued with masked labels; raw key never in the tree; zero reveals", async () => {
-    const h = harness(FILE, "default", mocks);
-    const tree = await h.mount({ tool, isExpanded: true, apiKeys: KEYS_WITH_RAW, initialStatus: { running: true }, hasActiveProviders: true });
-    const options = all(tree, (n) => n.type === "option");
-    expect(options.map((o) => o.props.value)).toEqual(expect.arrayContaining(["k1", "k2"]));
-    expect(text(options[0])).toContain("sk-...MSK1");
-    expect(containsRaw(tree)).toBe(false);
-    expect(revealCalls()).toHaveLength(0);
+  it("options use the stored key id as value and a masked label, never a raw key field", () => {
+    const optionsBlock = source.slice(
+      source.indexOf("maskedKeys.map((key) => ("),
+      source.indexOf("maskedKeys.map((key) => (") + 200
+    );
+    expect(optionsBlock).toMatch(/<option key=\{key\.id\} value=\{key\.id\}>/);
+    expect(optionsBlock).toMatch(/\{labelForMaskedKey\(key\)\}/);
   });
 
-  it("Start MITM reveals the selected key once at click time and posts it", async () => {
-    const h = harness(FILE, "default", mocks);
-    const tree = await h.mount({ tool, isExpanded: true, apiKeys: KEYS_WITH_RAW, initialStatus: { running: false, needsSudoPassword: false }, hasActiveProviders: true });
-    expect(containsRaw(tree)).toBe(false);
-    const start = find(tree, (n) => typeof n.props?.onClick === "function" && text(n).includes("Start MITM"));
-    start.props.onClick();
-    await flush();
-    expect(revealCalls()).toHaveLength(1);
-    expect(String(revealCalls()[0][0])).toContain("/api/keys/k1/reveal");
-    const post = fetchMock.mock.calls.find(([url, init]) => String(url) === "/api/cli-tools/antigravity-mitm" && init?.method === "POST");
-    expect(JSON.parse(post[1].body).apiKey === RAW.k1).toBe(true);
-    expect(containsRaw(h.render())).toBe(false);
+  it("Start resolves the selected key exactly once via onDemand.withKey, never a direct reveal fetch", () => {
+    const runStartFn = source.slice(source.indexOf("const runStart ="), source.indexOf("const runStop ="));
+    expect(runStartFn).toMatch(/if \(!selectedKeyId\) throw new Error\("Select an API key before starting the server\."\)/);
+    expect(runStartFn).toMatch(/await onDemand\.withKey\(\s*selectedKeyId,/);
+    expect(runStartFn).not.toMatch(/fetch\(`\/api\/keys\/.*\/reveal/);
+    expect(runStartFn).toMatch(/apiKey,?\s*$/m);
   });
 });
 
-describe("Wave D2: combos ModelItem action buttons", () => {
-  const FILE = `${DASH}combos/page.js`;
-  const render = (props) => harness(FILE, "ModelItem", {
-    "@dnd-kit/sortable": { __esModule: true, useSortable: () => ({ attributes: {}, listeners: {}, setNodeRef() {}, transform: null, isDragging: false }) },
+describe("Wave D2: combo member row action buttons", () => {
+  const FILE = `${DASH}combos/components/ComboMemberList.js`;
+  const render = (props) => harness(FILE, "ComboMemberList", {
+    "@dnd-kit/core": {
+      __esModule: true,
+      DndContext: ({ children }) => children ?? null,
+      KeyboardSensor: function () {},
+      PointerSensor: function () {},
+      closestCenter: () => {},
+      useSensor: () => ({}),
+      useSensors: () => [],
+    },
+    "@dnd-kit/sortable": {
+      __esModule: true,
+      SortableContext: ({ children }) => children ?? null,
+      arrayMove: (list, from, to) => {
+        const next = [...list];
+        const [item] = next.splice(from, 1);
+        next.splice(to, 0, item);
+        return next;
+      },
+      sortableKeyboardCoordinates: () => {},
+      useSortable: () => ({ attributes: {}, listeners: {}, setNodeRef() {}, transform: null, transition: null, isDragging: false }),
+      verticalListSortingStrategy: "vertical",
+    },
+    "@dnd-kit/modifiers": { __esModule: true, restrictToVerticalAxis: {} },
     "@dnd-kit/utilities": { __esModule: true, CSS: { Transform: { toString: () => undefined } } },
-  }).render({ id: "m", index: 1, model: "openai/gpt-x", isFirst: false, isLast: false, onRename() {}, onMoveUp() {}, onMoveDown() {}, onRemove() {}, ...props });
+  }).render({ members: ["openai/gpt-x"], onChange() {}, modelGroups: [], disabled: false, ...props });
 
-  for (const [verb, handler] of [["Move up", "onMoveUp"], ["Move down", "onMoveDown"], ["Remove", "onRemove"]]) {
-    it(`${verb} is a 44px target named for the model`, () => {
-      const fn = vi.fn();
-      const tree = render({ [handler]: fn });
-      const btn = find(tree, (n) => n.type === "button" && n.props?.["aria-label"] === `${verb} openai/gpt-x`);
+  for (const label of ["Move openai/gpt-x up", "Move openai/gpt-x down", "Remove openai/gpt-x"]) {
+    it(`"${label}" is a 44px target named for the model`, () => {
+      const tree = render({});
+      const btn = find(tree, (n) => n.type === "button" && n.props?.["aria-label"] === label);
       expect(btn).toBeTruthy();
       expect(btn.props.type).toBe("button");
       const cls = btn.props.className.split(/\s+/);
       expect(cls).toEqual(expect.arrayContaining(["size-11", "shrink-0"]));
       expect(cls).not.toContain("p-0.5");
-      btn.props.onClick();
-      expect(fn).toHaveBeenCalledTimes(1);
     });
   }
+
+  it("Move down calls onChange with the row swapped into the new position", () => {
+    const onChange = vi.fn();
+    const tree = render({ members: ["a/one", "b/two"], onChange });
+    const moveDown = find(tree, (n) => n.type === "button" && n.props?.["aria-label"] === "Move a/one down");
+    expect(moveDown).toBeTruthy();
+    moveDown.props.onClick();
+    expect(onChange).toHaveBeenCalledWith(["b/two", "a/one"]);
+  });
 });

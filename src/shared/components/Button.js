@@ -1,78 +1,65 @@
 "use client";
-import Icon from "./Icon";
+
+import PropTypes from "prop-types";
+import { forwardRef } from "react";
 import { cn } from "@/shared/utils/cn";
+import Icon from "./Icon";
 
-// Warm Relay button (DESIGN.md section 7). The wr-btn primitive classes carry
-// the shared geometry and state tokens; utility classes keep per-variant fills
-// explicit so call sites can still append overrides.
-const base =
-  "wr-btn inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border font-semibold transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50";
-
-const variants = {
+const VARIANT_CLASSES = {
   primary:
-    "wr-btn--primary border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)] enabled:active:translate-y-px",
+    "bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)] active:translate-y-px border border-transparent",
   secondary:
-    "wr-btn--secondary border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]",
-  outline:
-    "wr-btn--outline border-[var(--border-strong)] bg-transparent text-[var(--text)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]",
+    "bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]",
   ghost:
-    "wr-btn--ghost border-transparent bg-transparent text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] active:bg-[var(--surface-hover)]",
+    "bg-transparent text-[var(--text-muted)] border border-transparent hover:bg-[var(--surface-muted)] hover:text-[var(--text)]",
   danger:
-    "wr-btn--danger border-transparent bg-[var(--danger-fill)] text-[var(--on-danger)] hover:bg-[var(--danger-fill-hover)] active:bg-[var(--danger-fill-active)] enabled:active:translate-y-px",
-  success:
-    "wr-btn--success border-transparent bg-[var(--success)] text-[var(--on-accent)] hover:bg-[var(--success)] active:bg-[var(--success)]",
+    "bg-[var(--danger-fill)] text-[var(--on-danger)] border border-transparent hover:bg-[var(--danger-fill-hover)] active:bg-[var(--danger-fill-active)]",
+  "danger-ghost":
+    "bg-transparent text-[var(--danger)] border border-transparent hover:bg-[var(--danger-wash)]",
 };
 
-const sizes={sm:"wr-btn--sm min-h-11 px-3 text-xs",md:"wr-btn--md min-h-11 px-4 text-sm",lg:"wr-btn--lg min-h-12 px-5 text-sm"};
+const SIZE_CLASSES = {
+  sm: "h-9 px-3 text-xs gap-1.5",
+  md: "h-10 px-4 text-sm gap-2",
+  lg: "h-11 px-5 text-sm gap-2",
+};
 
-export default function Button({
-  children,
-  variant = "primary",
-  size = "md",
-  icon,
-  iconRight,
-  disabled = false,
-  loading = false,
-  fullWidth = false,
-  className,
-  type = "button",
-  ...props
-}) {
-  const tone = variants[variant] ? variant : "primary";
-  const scale = sizes[size] ? size : "md";
+/** Button — see DESIGN.md 7.1. 40px visual height, 44px effective hit area via padding. */
+const Button = forwardRef(function Button(
+  { variant = "primary", size = "md", icon, iconTrailing, fullWidth, disabled, className, children, type = "button", ...rest },
+  ref
+) {
   return (
     <button
+      ref={ref}
       type={type}
+      disabled={disabled}
       className={cn(
-        base,
-        variants[tone],
-        sizes[scale],
-        fullWidth && "wr-btn--full w-full",
+        "hit-target inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] font-medium transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] disabled:cursor-not-allowed disabled:opacity-50",
+        VARIANT_CLASSES[variant],
+        SIZE_CLASSES[size],
+        fullWidth && "w-full",
         className
       )}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      data-variant={tone}
-      {...props}
+      {...rest}
     >
-      {loading ? (
-        <>
-          <Icon
-            name="progress_activity"
-            className="text-[18px] motion-safe:animate-spin motion-reduce:hidden"
-            aria-hidden="true"
-          />
-          {children ? <span className="motion-reduce:hidden">{children}</span> : null}
-          <span className="hidden motion-reduce:inline">Loading</span>
-          <span className="sr-only motion-reduce:hidden">Loading</span>
-        </>
-      ) : (
-        <>
-          {icon ? <Icon name={icon} className="text-[18px]" aria-hidden="true" /> : null}
-          {children}
-        </>
-      )}
-      {iconRight && !loading ? <Icon name={iconRight} className="text-[18px]" aria-hidden="true" /> : null}
+      {icon ? <Icon name={icon} size={18} aria-hidden="true" /> : null}
+      {children ? <span className="min-w-0 truncate">{children}</span> : null}
+      {iconTrailing ? <Icon name={iconTrailing} size={18} aria-hidden="true" /> : null}
     </button>
   );
-}
+});
+
+Button.propTypes = {
+  variant: PropTypes.oneOf(["primary", "secondary", "ghost", "danger", "danger-ghost"]),
+  size: PropTypes.oneOf(["sm", "md", "lg"]),
+  icon: PropTypes.string,
+  iconTrailing: PropTypes.string,
+  fullWidth: PropTypes.bool,
+  disabled: PropTypes.bool,
+  className: PropTypes.string,
+  children: PropTypes.node,
+  type: PropTypes.string,
+};
+
+export default Button;

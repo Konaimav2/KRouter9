@@ -1,391 +1,597 @@
 "use client";
 
-import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import Badge from "@/shared/components/Badge";
-import LoadFailedState from "@/shared/components/LoadFailedState";
-import { CircleCheck, CircleX } from "lucide-react";
-import { AI_PROVIDERS, FREE_PROVIDERS } from "@/shared/constants/providers";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  PageHeader,
+  DashboardPage,
+  Panel,
+  PanelBody,
+  Button,
+  Input,
+  SegmentedControl,
+  LoadFailedState,
+  Loading,
+  cn,
+} from "@/shared/components";
+import { aggregatePerKey } from "./usageMeta.js";
+import { providerDisplayName } from "../../quota/quotaUtils";
 import OverviewCards from "./OverviewCards";
-import UsageTable, { fmt, fmtTime } from "./UsageTable";
-import dynamic from "next/dynamic";
+import UsageChart from "./UsageChart";
+import UsageTable from "./UsageTable";
+import UsageLogs from "./UsageLogs";
+import RequestDetailsTab from "./RequestDetailsTab";
+import ProviderTopology from "./ProviderTopology";
+import ProviderLimits from "./ProviderLimits";
+import {
+  formatNumber,
+  formatCost,
+  formatTimestamp,
+} from "./format";
 
-const ProviderTopology = dynamic(() => import("./ProviderTopology"), { ssr: false });
-const UsageChart = dynamic(() => import("./UsageChart"), { ssr: false });
-
-const TABLE_OPTIONS = [
-  { value: "model", label: "Model" },
-  { value: "account", label: "Account" },
-  { value: "apiKey", label: "API key" },
-  { value: "endpoint", label: "Endpoint" },
-];
-
-const MODEL_COLUMNS = [
-  { field: "rawModel", label: "Model" },
-  { field: "provider", label: "Provider" },
-  { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last used", align: "right" },
-];
-const ACCOUNT_COLUMNS = [
-  { field: "rawModel", label: "Model" },
-  { field: "provider", label: "Provider" },
-  { field: "accountName", label: "Account" },
-  { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last used", align: "right" },
-];
-const API_KEY_COLUMNS = [
-  { field: "keyName", label: "API key name" },
-  { field: "rawModel", label: "Model" },
-  { field: "provider", label: "Provider" },
-  { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last used", align: "right" },
-];
-const ENDPOINT_COLUMNS = [
-  { field: "endpoint", label: "Endpoint" },
-  { field: "rawModel", label: "Model" },
-  { field: "provider", label: "Provider" },
-  { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last used", align: "right" },
+const VIEW_OPTIONS = [
+  { value: "overview", label: "Overview" },
+  { value: "logs", label: "Logs" },
+  { value: "details", label: "Details" },
+  { value: "apikeys", label: "API keys" },
 ];
 
-function isLlmProvider(id) {
-  const provider = AI_PROVIDERS[id];
-  return !provider?.serviceKinds || provider.serviceKinds.includes("llm");
+const PERIOD_OPTIONS = [
+  { value: "today", label: "Today" },
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7D" },
+  { value: "30d", label: "30D" },
+  { value: "60d", label: "60D" },
+];
+
+const GROUP_OPTIONS = [
+  { value: "provider", label: "Providers" },
+  { value: "model", label: "Models" },
+  { value: "account", label: "Accounts" },
+  { value: "apiKey", label: "API keys" },
+  { value: "endpoint", label: "Endpoints" },
+];
+
+const EMPTY_RANGE = { startDate: "", endDate: "" };
+
+function rangeErrorOf(startValue, endValue) {
+  if (!startValue || !endValue) return "Choose both Start and End.";
+  const start = new Date(startValue);
+  const end = new Date(endValue);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+    return "Choose valid Start and End times.";
+  }
+  if (start > end) return "Start must not be after End.";
+  if (end - start > 60 * 86400000) return "Choose a range of 60 days or less.";
+  return "";
 }
 
-function maskAccount(value) {
-  const text = String(value || "").trim();
-  const at = text.indexOf("@");
-  if (at <= 0 || at === text.length - 1) return text;
-  const domain = text.slice(at + 1);
-  const dot = domain.lastIndexOf(".");
-  const domainName = dot > 0 ? domain.slice(0, dot) : domain;
-  const suffix = dot > 0 ? domain.slice(dot) : "";
-  return `${text[0]}***@${domainName[0]}***${suffix}`;
+function normalizeBreakdownRows(group, stats) {
+  if (!stats) return [];
+  const rows = [];
+  if (group === "provider") {
+    for (const [providerId, entry] of Object.entries(stats.byProvider || {})) {
+      const label = providerDisplayName(providerId);
+      rows.push({
+        key: providerId,
+        name: label,
+        sub: label !== providerId ? providerId : "",
+        provider: label,
+        requests: entry.requests,
+        promptTokens: entry.promptTokens,
+        cachedTokens: entry.cachedTokens,
+        completionTokens: entry.completionTokens,
+        totalTokens: (Number(entry.promptTokens) || 0) + (Number(entry.completionTokens) || 0),
+        cost: entry.cost,
+        lastUsed: null,
+      });
+    }
+    return rows;
+  }
+  if (group === "model") {
+    for (const [key, entry] of Object.entries(stats.byModel || {})) {
+      rows.push({
+        key,
+        name: entry.rawModel || key,
+        sub: "",
+        provider: entry.provider || "",
+        requests: entry.requests,
+        promptTokens: entry.promptTokens,
+        cachedTokens: entry.cachedTokens,
+        completionTokens: entry.completionTokens,
+        totalTokens: (Number(entry.promptTokens) || 0) + (Number(entry.completionTokens) || 0),
+        cost: entry.cost,
+        lastUsed: entry.lastUsed || null,
+      });
+    }
+    return rows;
+  }
+  if (group === "account") {
+    for (const [key, entry] of Object.entries(stats.byAccount || {})) {
+      rows.push({
+        key,
+        name: entry.rawModel || key,
+        sub: "",
+        provider: entry.provider || "",
+        account: entry.accountName || entry.connectionId || "",
+        requests: entry.requests,
+        promptTokens: entry.promptTokens,
+        cachedTokens: entry.cachedTokens,
+        completionTokens: entry.completionTokens,
+        totalTokens: (Number(entry.promptTokens) || 0) + (Number(entry.completionTokens) || 0),
+        cost: entry.cost,
+        lastUsed: entry.lastUsed || null,
+      });
+    }
+    return rows;
+  }
+  if (group === "endpoint") {
+    for (const [key, entry] of Object.entries(stats.byEndpoint || {})) {
+      const provider = entry.provider || "";
+      rows.push({
+        key,
+        name: entry.endpoint || key,
+        sub: [entry.rawModel, provider].filter(Boolean).join(", "),
+        provider,
+        requests: entry.requests,
+        promptTokens: entry.promptTokens,
+        cachedTokens: entry.cachedTokens,
+        completionTokens: entry.completionTokens,
+        totalTokens: (Number(entry.promptTokens) || 0) + (Number(entry.completionTokens) || 0),
+        cost: entry.cost,
+        lastUsed: entry.lastUsed || null,
+      });
+    }
+    return rows;
+  }
+  if (group === "apiKey") {
+    const aggregated = aggregatePerKey(stats.byApiKey);
+    for (const entry of aggregated) {
+      rows.push({
+        key: entry.keyName,
+        name: entry.keyName,
+        sub: entry.apiKeyMasked || "",
+        provider: (entry.providers || []).join(", "),
+        requests: entry.requests,
+        promptTokens: entry.promptTokens,
+        cachedTokens: entry.cachedTokens,
+        completionTokens: entry.completionTokens,
+        totalTokens: entry.totalTokens,
+        cost: entry.cost,
+        lastUsed: entry.lastUsed || null,
+      });
+    }
+    return rows;
+  }
+  return rows;
 }
 
-function timeAgo(timestamp) {
-  const seconds = Math.max(0, Math.floor((Date.now() - new Date(timestamp)) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
+function buildColumns(group) {
+  const columns = [
+    {
+      key: "name",
+      label:
+        group === "provider" ? "Provider" :
+        group === "model" || group === "account" ? "Model" :
+        group === "endpoint" ? "Endpoint" : "API key",
+      sortValue: (row) => row.name || "",
+      render: (row) => (
+        <span className="block min-w-0">
+          <span className="block truncate text-[var(--text)]">{row.name || "N/A"}</span>
+          {row.sub ? <span className="block truncate text-xs text-[var(--text-muted)]">{row.sub}</span> : null}
+        </span>
+      ),
+    },
+  ];
+  if (group !== "provider") {
+    columns.push({
+      key: "provider",
+      label: "Provider",
+      render: (row) => <span className="block max-w-[12rem] truncate" title={row.provider || undefined}>{row.provider || "N/A"}</span>,
+      sortValue: (row) => row.provider || "",
+    });
+  }
+  if (group === "account") {
+    columns.push({
+      key: "account",
+      label: "Account",
+      render: (row) => <span className="block max-w-[12rem] truncate" title={row.account || undefined}>{row.account || "N/A"}</span>,
+      sortValue: (row) => row.account || "",
+    });
+  }
+  columns.push(
+    {
+      key: "requests",
+      label: "Requests",
+      numeric: true,
+      render: (row) => formatNumber(row.requests),
+      sortValue: (row) => Number(row.requests) || 0,
+    },
+    {
+      key: "promptTokens",
+      label: "Input",
+      numeric: true,
+      render: (row) => formatNumber(row.promptTokens),
+      sortValue: (row) => Number(row.promptTokens) || 0,
+    },
+    {
+      key: "cachedTokens",
+      label: "Cached",
+      numeric: true,
+      render: (row) => formatNumber(row.cachedTokens),
+      sortValue: (row) => Number(row.cachedTokens) || 0,
+    },
+    {
+      key: "completionTokens",
+      label: "Output",
+      numeric: true,
+      render: (row) => formatNumber(row.completionTokens),
+      sortValue: (row) => Number(row.completionTokens) || 0,
+    },
+    {
+      key: "totalTokens",
+      label: "Total",
+      numeric: true,
+      render: (row) => formatNumber(row.totalTokens),
+      sortValue: (row) => Number(row.totalTokens) || 0,
+    },
+    {
+      key: "cost",
+      label: "Cost",
+      numeric: true,
+      render: (row) => formatCost(row.cost),
+      sortValue: (row) => Number(row.cost) || 0,
+    },
+    {
+      key: "lastUsed",
+      label: "Last used",
+      render: (row) => <span className="whitespace-nowrap">{row.lastUsed ? formatTimestamp(row.lastUsed) : "Not recorded"}</span>,
+      sortValue: (row) => (row.lastUsed ? new Date(row.lastUsed).getTime() : 0),
+    }
+  );
+  return columns;
 }
 
-function TimeAgo({ timestamp }) {
-  const [, setTick] = useState(0);
+export default function UsageDashboard() {
+  const [view, setView] = useState("overview");
+  const [period, setPeriod] = useState("today");
+  const [draftRange, setDraftRange] = useState(EMPTY_RANGE);
+  const [appliedRange, setAppliedRange] = useState(EMPTY_RANGE);
+  const [rangeError, setRangeError] = useState("");
+  const [breakdownGroup, setBreakdownGroup] = useState("provider");
+
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const [streamState, setStreamState] = useState("connecting");
+  const [lastUpdate, setLastUpdate] = useState(0);
+
+  const appliedCustom = Boolean(appliedRange.startDate && appliedRange.endDate);
+  const query = useMemo(() => {
+    if (!appliedCustom) return `period=${period}`;
+    const start = new Date(appliedRange.startDate);
+    const end = new Date(appliedRange.endDate);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return `period=${period}`;
+    return `period=${period}&startDate=${encodeURIComponent(start.toISOString())}&endDate=${encodeURIComponent(end.toISOString())}`;
+  }, [appliedCustom, appliedRange, period]);
+
   useEffect(() => {
-    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
-    return () => clearInterval(timer);
+    let cancelled = false;
+    const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStatsLoading(true);
+    setStatsError("");
+    setStats(null);
+    (async () => {
+      try {
+        const res = await fetch(`/api/usage/stats?${query}`, { signal: controller.signal, cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+        if (cancelled) return;
+        setStats(data || {});
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        if (cancelled) return;
+        setStatsError(err?.message || "network error");
+        setStats(null);
+      } finally {
+        if (!cancelled) setStatsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [query, refreshTick]);
+
+  const applyStreamFrame = useCallback((msg) => {
+    if (!msg || typeof msg !== "object") return;
+    const liveKeys = ["activeRequests", "recentRequests", "errorProvider", "pending", "last10Minutes"];
+    const live = {};
+    for (const key of liveKeys) {
+      if (msg[key] !== undefined) live[key] = msg[key];
+    }
+    setStats((prev) => {
+      if (!prev) return prev;
+      // The stream sends all-time totals; the scoped read owns period totals.
+      // Merge only live fields so a 7 day view never shows all-time totals.
+      return { ...prev, ...live };
+    });
   }, []);
-  return <>{timeAgo(timestamp)}</>;
-}
 
-function statusInfo(request) {
-  const status = String(request.status || "OK");
-  const code = request.statusCode ?? request.httpStatus ?? request.errorCode;
-  const success = /^(ok|success)$/i.test(status) && (!code || Number(code) < 400);
-  return { text: !success && code && !status.includes(String(code)) ? `${status} · ${code}` : status, success };
-}
+  useEffect(() => {
+    let cancelled = false;
+    let source = null;
+    let retryTimer = null;
+    let retryCount = 0;
 
-function EmptyStateIcon() {
-  return <span className="usage-empty__icon" aria-hidden="true">
-    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 13.5 5.2 4.5h9.6L17 13.5v2H3z" />
-      <path d="M3 13.5h4l1 1.5h4l1-1.5h4" />
-    </svg>
-  </span>;
-}
+    const connect = () => {
+      if (cancelled) return;
+      source = new EventSource("/api/usage/stream");
+      source.onopen = () => {
+        if (cancelled) return;
+        retryCount = 0;
+        setStreamState("connected");
+      };
+      source.onmessage = (event) => {
+        if (cancelled) return;
+        let msg = null;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        setLastUpdate(Date.now());
+        applyStreamFrame(msg);
+      };
+      source.onerror = () => {
+        if (cancelled) return;
+        const readyState = source?.readyState;
+        if (readyState === 2) {
+          source?.close();
+          if (retryCount >= 3) {
+            setStreamState("disconnected");
+            return;
+          }
+          retryCount += 1;
+          setStreamState("reconnecting");
+          retryTimer = setTimeout(connect, 1500 * retryCount);
+        } else {
+          setStreamState("reconnecting");
+        }
+      };
+    };
 
-function RecentRequests({ requests = [] }) {
-  return (
-    <div className="min-h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] xl:h-[480px]">
-      <div className="flex min-h-11 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
-        <h3 className="usage-panel__title">Recent requests</h3>
-        <span className="font-mono text-micro tabular-nums text-[var(--text-muted)]">{requests.length} shown</span>
-      </div>
-      {!requests.length ? (
-        <div className="usage-empty h-[260px]">
-          <p className="text-sm">No data yet. Send a request through <code className="rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1 py-0.5 font-mono text-xs text-[var(--text)]">/v1</code>.</p>
-        </div>
-      ) : (
-        <div className="max-h-[430px] w-full max-w-full overflow-auto custom-scrollbar" tabIndex={0} role="region" aria-label="Recent requests table">
-          <table className="usage-data-table usage-table w-full min-w-[520px] table-fixed border-collapse">
-            <colgroup>
-              <col className="w-[21%]" />
-              <col className="w-[21%]" />
-              <col className="w-[8%]" />
-              <col className="w-[9%]" />
-              <col className="w-[26%]" />
-              <col className="w-[15%]" />
-            </colgroup>
-            <thead className="text-[var(--text-muted)]">
-              <tr>
-                <th scope="col" className="px-3 py-2 text-start">Status</th>
-                <th scope="col" className="px-2 py-2 text-start">Model / provider</th>
-                <th scope="col" className="px-2 py-2 text-start">Key</th>
-                <th scope="col" className="px-2 py-2 text-start">Error</th>
-                <th scope="col" className="px-2 py-2 text-end">In / out</th>
-                <th scope="col" className="px-2 py-2 text-end">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((request, index) => {
-                const status = statusInfo(request);
-                return <tr key={`${request.timestamp}-${index}`} className="group border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]">
-                  <td className="px-3 py-2 font-medium">
-                    <span className={`usage-pill ${status.success ? "usage-pill--success" : "usage-pill--danger"}`}>
-                      {status.success ? <CircleCheck aria-hidden="true" size={14} className="shrink-0" /> : <CircleX aria-hidden="true" size={14} className="shrink-0" />}
-                      <span className="truncate">{status.text}</span>
-                    </span>
-                  </td>
-                  <td className="px-2 py-2">
-                    <span className="block truncate font-mono text-[var(--text)]">{request.model}</span>
-                    <span className="block truncate text-xs text-[var(--text-muted)]">{request.provider || "Unknown provider"}</span>
-                  </td>
-                  <td className="truncate px-2 py-2 font-mono text-[var(--text-muted)]">{request.keyName || request.apiKeyMasked || "N/A"}</td>
-                  <td className="truncate px-2 py-2 text-[var(--danger)]">{request.errorExcerpt || request.error || "N/A"}</td>
-                  <td className="whitespace-nowrap px-2 py-2 text-end font-mono tabular-nums">
-                    <span className="text-[var(--success)]">{`← ${fmt(request.promptTokens)}`}</span>
-                    <span className="mx-1 text-[var(--text-muted)]">/</span>
-                    <span className="text-[var(--danger)]">{`${fmt(request.completionTokens)} →`}</span>
-                  </td>
-                  <td className="truncate px-2 py-2 text-end text-[var(--text-muted)]"><TimeAgo timestamp={request.timestamp} /></td>
-                </tr>;
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+    connect();
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      source?.close();
+    };
+  }, [applyStreamFrame]);
+
+  const handlePeriodChange = (value) => {
+    setPeriod(value);
+    setDraftRange(EMPTY_RANGE);
+    setAppliedRange(EMPTY_RANGE);
+    setRangeError("");
+  };
+
+  const handleApplyRange = (event) => {
+    event.preventDefault();
+    const error = rangeErrorOf(draftRange.startDate, draftRange.endDate);
+    if (error) {
+      setRangeError(error);
+      return;
+    }
+    setRangeError("");
+    setAppliedRange({ ...draftRange });
+  };
+
+  const breakdownStats = useMemo(() => {
+    if (!stats) {
+      return { provider: 0, model: 0, account: 0, apiKey: 0, endpoint: 0 };
+    }
+    return {
+      provider: Object.keys(stats.byProvider || {}).length,
+      model: Object.keys(stats.byModel || {}).length,
+      account: Object.keys(stats.byAccount || {}).length,
+      apiKey: aggregatePerKey(stats.byApiKey).length,
+      endpoint: Object.keys(stats.byEndpoint || {}).length,
+    };
+  }, [stats]);
+
+  const breakdownRows = useMemo(
+    () => normalizeBreakdownRows(breakdownGroup, stats),
+    [breakdownGroup, stats]
+  );
+  const breakdownColumns = useMemo(() => buildColumns(breakdownGroup), [breakdownGroup]);
+
+  const apiKeyRows = useMemo(() => normalizeBreakdownRows("apiKey", stats), [stats]);
+
+  const showRangeControls = view === "overview" || view === "apikeys";
+  const retryingStats = statsLoading;
+
+  const groupChips = (
+    <div role="group" aria-label="Breakdown grouping" className="flex flex-wrap items-center gap-1.5">
+      {GROUP_OPTIONS.map((option) => {
+        const active = breakdownGroup === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setBreakdownGroup(option.value)}
+            className={cn(
+              "hit-target inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 text-xs font-medium transition-colors",
+              active
+                ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
+                : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+            )}
+          >
+            {option.label}
+            <span className="data-text rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 text-[11px] text-[var(--text-muted)]">
+              {breakdownStats[option.value]}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
-}
 
-function sortData(dataMap, pendingMap, sortBy, sortOrder) {
-  return Object.entries(dataMap || {}).map(([key, data]) => {
-    const totalTokens = (data.promptTokens || 0) + (data.completionTokens || 0);
-    const totalCost = data.cost || 0;
-    const cachedTokens = data.cachedTokens || 0;
-    const nonCachedInput = Math.max(0, (data.promptTokens || 0) - cachedTokens);
-    return {
-      ...data, key, totalTokens, totalCost,
-      inputCost: totalTokens ? nonCachedInput * (totalCost / totalTokens) : 0,
-      cachedCost: totalTokens ? cachedTokens * (totalCost / totalTokens) : 0,
-      outputCost: totalTokens ? (data.completionTokens || 0) * (totalCost / totalTokens) : 0,
-      pending: pendingMap?.[key] || 0,
-      accountName: maskAccount(data.accountName),
-    };
-  }).sort((a, b) => {
-    let left = a[sortBy]; let right = b[sortBy];
-    if (typeof left === "string") left = left.toLowerCase();
-    if (typeof right === "string") right = right.toLowerCase();
-    if (left === right) return 0;
-    return (left < right ? -1 : 1) * (sortOrder === "asc" ? 1 : -1);
-  });
-}
+  return (
+    <DashboardPage>
+      <PageHeader
+        eyebrow="Observe"
+        title="Usage"
+        description="Recorded gateway usage for the selected range."
+        actions={
+          <Button
+            variant="secondary"
+            icon="refresh"
+            onClick={() => setRefreshTick((tick) => tick + 1)}
+            disabled={statsLoading}
+          >
+            {statsLoading ? "Refreshing..." : "Refresh"}
+          </Button>
+        }
+      />
 
-function getGroupKey(item, field) {
-  if (field === "rawModel") return item.rawModel || "Unknown model";
-  if (field === "accountName") return item.accountName || `Account ${item.connectionId?.slice(0, 8)}…`;
-  if (field === "keyName") return item.keyName || "Unknown key";
-  return item[field] || "Unknown";
-}
+      <div className="flex min-w-0 flex-col gap-4">
+        <Panel>
+          <PanelBody className="flex min-w-0 flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-start">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-micro font-semibold uppercase text-[var(--text-muted)]">View</span>
+                <div className="max-w-full overflow-x-auto">
+                  <SegmentedControl
+                    options={VIEW_OPTIONS}
+                    value={view}
+                    onChange={setView}
+                    aria-label="Usage view"
+                  />
+                </div>
+              </div>
+              {showRangeControls ? (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-micro font-semibold uppercase text-[var(--text-muted)]">Range</span>
+                  <div className="max-w-full overflow-x-auto">
+                    <SegmentedControl
+                      options={PERIOD_OPTIONS}
+                      value={appliedCustom ? "" : period}
+                      onChange={handlePeriodChange}
+                      aria-label="Usage range"
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
 
-function groupData(data, field, sortBy, sortOrder) {
-  const groups = new Map();
-  for (const item of data || []) {
-    const groupKey = getGroupKey(item, field);
-    if (!groups.has(groupKey)) groups.set(groupKey, { groupKey, summary: { requests: 0, promptTokens: 0, cachedTokens: 0, completionTokens: 0, totalTokens: 0, cost: 0, inputCost: 0, cachedCost: 0, outputCost: 0, pending: 0, lastUsed: null }, items: [] });
-    const group = groups.get(groupKey);
-    for (const key of ["requests", "promptTokens", "cachedTokens", "completionTokens", "totalTokens", "cost", "inputCost", "cachedCost", "outputCost", "pending"]) group.summary[key] += item[key] || 0;
-    if (item.lastUsed && (!group.summary.lastUsed || new Date(item.lastUsed) > new Date(group.summary.lastUsed))) group.summary.lastUsed = item.lastUsed;
-    group.items.push(item);
-  }
-  return [...groups.values()].sort((a, b) => {
-    const value = (group) => group.summary[sortBy] ?? group.items[0]?.[sortBy] ?? group.groupKey;
-    const left = value(a); const right = value(b);
-    const comparison = typeof left === "string" && typeof right === "string"
-      ? left.toLowerCase().localeCompare(right.toLowerCase())
-      : (left || 0) - (right || 0);
-    return comparison * (sortOrder === "asc" ? 1 : -1);
-  });
-}
+            {showRangeControls ? (
+              <form
+                onSubmit={handleApplyRange}
+                className="grid min-w-0 grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                aria-label="Custom usage range"
+              >
+                <Input
+                  label="Start"
+                  type="datetime-local"
+                  value={draftRange.startDate}
+                  onChange={(event) => setDraftRange((prev) => ({ ...prev, startDate: event.target.value }))}
+                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                />
+                <Input
+                  label="End"
+                  type="datetime-local"
+                  value={draftRange.endDate}
+                  onChange={(event) => setDraftRange((prev) => ({ ...prev, endDate: event.target.value }))}
+                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                />
+                <Button type="submit" variant="secondary">
+                  Apply range
+                </Button>
+                <p className="m-0 text-xs leading-5 text-[var(--text-muted)] sm:col-span-3">
+                  Local time, up to 60 days.{" "}
+                  {appliedCustom
+                    ? "Custom range applied. Choose a preset range to reset."
+                    : "Choose Start and End, then apply."}
+                </p>
+                {rangeError ? (
+                  <p role="alert" className="m-0 text-sm text-[var(--danger)] sm:col-span-3">
+                    {rangeError} Apply a valid range or choose a preset.
+                  </p>
+                ) : null}
+              </form>
+            ) : null}
+          </PanelBody>
+        </Panel>
 
-function LoadingBands() {
-  return <div className="space-y-6" role="status" aria-busy="true">
-    <span className="sr-only">Loading usage</span>
-    {["Overview", "Route activity", "Trend", "Breakdown"].map((title) => <section key={title} className="usage-panel">
-      <header className="usage-panel__header"><h2 className="usage-panel__title">{title}</h2></header>
-      <div aria-hidden="true" className={`${title === "Overview" ? "h-24" : "h-72"} bg-[var(--surface-muted)]`} />
-    </section>)}
-  </div>;
-}
+        {view === "logs" ? <UsageLogs /> : null}
+        {view === "details" ? <RequestDetailsTab /> : null}
 
-export default function UsageDashboard({ period, mode, scopeQuery }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const sortBy = searchParams.get("sortBy") || "rawModel";
-  const sortOrder = searchParams.get("sortOrder") || "asc";
-  const requestedTable = searchParams.get("table");
-  const [tableView, setTableView] = useState(TABLE_OPTIONS.some((option) => option.value === requestedTable) ? requestedTable : "model");
-  const [stats, setStats] = useState(null);
-  const [providers, setProviders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [fetching, setFetching] = useState(false);
-  const [statsError, setStatsError] = useState("");
-  const [streamError, setStreamError] = useState(false);
-  const loaded = useRef(false);
-  const statsRequest = useRef(0);
-  const query = scopeQuery || new URLSearchParams({ period }).toString();
+        {view === "overview" ? (
+          statsError ? (
+            <LoadFailedState
+              title="Usage stats could not be loaded"
+              message={`${statsError}. Retry to load usage for this range.`}
+              onRetry={() => setRefreshTick((tick) => tick + 1)}
+              retrying={retryingStats}
+            />
+          ) : statsLoading || !stats ? (
+            <Loading label="Loading usage stats" rows={4} />
+          ) : (
+            <>
+              <OverviewCards stats={stats} />
+              <UsageChart
+                query={query}
+                validRange
+                streamState={streamState}
+                lastUpdate={lastUpdate}
+              />
+              <UsageTable
+                title={`Breakdown by ${GROUP_OPTIONS.find((option) => option.value === breakdownGroup)?.label.toLowerCase() || breakdownGroup}`}
+                filterBar={groupChips}
+                columns={breakdownColumns}
+                rows={breakdownRows}
+                initialSortBy={breakdownGroup === "provider" ? "totalTokens" : "cost"}
+                emptyTitle="No usage recorded for this range."
+                emptyMessage="Requests recorded on the gateway appear in this breakdown once they match the selected range and dates."
+                emptyActionLabel="Refresh stats"
+                onEmptyAction={() => setRefreshTick((tick) => tick + 1)}
+                minWidthClass="min-w-[860px]"
+              />
+              <ProviderTopology stats={stats} />
+              <ProviderLimits />
+            </>
+          )
+        ) : null}
 
-  const fetchStats = useCallback(async () => {
-    const request = ++statsRequest.current;
-    loaded.current ? setFetching(true) : setLoading(true);
-    setStatsError("");
-    try {
-      const response = await fetch(`/api/usage/stats?${query}`);
-      if (!response.ok) throw new Error(`Usage statistics failed (${response.status})`);
-      const data = await response.json();
-      if (request !== statsRequest.current) return;
-      setStats(data);
-      loaded.current = true;
-    } catch (error) {
-      if (request !== statsRequest.current) return;
-      setStatsError(error.message || "Failed to load usage statistics.");
-    } finally { if (request === statsRequest.current) { setLoading(false); setFetching(false); } }
-  }, [query]);
-
-  useEffect(() => {
-    // Data loading is intentionally initiated when the selected period changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchStats();
-    return () => { statsRequest.current += 1; };
-  }, [fetchStats]);
-  useEffect(() => {
-    Promise.all([fetch("/api/providers?mode=full").then((response) => response.ok ? response.json() : null), fetch("/api/provider-nodes").then((response) => response.ok ? response.json() : null)]).then(([data, nodeData]) => {
-      const names = Object.fromEntries((nodeData?.nodes || []).map((node) => [node.id, node.name]));
-      const seen = new Set();
-      const connected = (data?.connections || []).filter((connection) => connection.isActive !== false && isLlmProvider(connection.provider) && !seen.has(connection.provider) && seen.add(connection.provider)).map((connection) => ({ ...connection, nodeName: names[connection.provider] || null }));
-      const free = Object.values(FREE_PROVIDERS).filter((provider) => provider.noAuth && !seen.has(provider.id) && isLlmProvider(provider.id)).map((provider) => ({ provider: provider.id, name: provider.name }));
-      setProviders([...connected, ...free]);
-    }).catch(() => {});
-  }, []);
-  useEffect(() => {
-    const source = new EventSource("/api/usage/stream");
-    source.onopen = () => setStreamError(false);
-    source.onmessage = (event) => { try { const data = JSON.parse(event.data); setStats((previous) => previous ? ({ ...previous, activeRequests: data.activeRequests, recentRequests: data.recentRequests, errorProvider: data.errorProvider, pending: data.pending }) : previous); } catch {} };
-    source.onerror = () => setStreamError(true);
-    return () => source.close();
-  }, []);
-
-  const toggleSort = useCallback((table, field) => {
-    const params = new URLSearchParams(searchParams.toString());
-    const nextOrder = sortBy === field && sortOrder === "asc" ? "desc" : "asc";
-    params.set("table", table);
-    params.set("sortBy", field);
-    params.set("sortOrder", nextOrder);
-    router.replace(`?${params.toString()}`, { scroll: false });
-  }, [router, searchParams, sortBy, sortOrder]);
-
-  const config = useMemo(() => {
-    if (!stats) return null;
-    const commonSummary = (count) => {
-      function SummaryCells(group) {
-        return <>{Array.from({ length: count }, (_, index) => <td key={index} className="px-3 py-2 text-[var(--text-muted)]">N/A</td>)}<td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text)]">{fmt(group.summary.requests)}</td><td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">{fmtTime(group.summary.lastUsed)}</td></>;
-      }
-      return SummaryCells;
-    };
-    const detail = (item, first) => <><td className="px-3 py-2 font-medium text-[var(--text)]" title={first}>{first}</td>{tableView !== "model" && <td className="px-3 py-2 font-mono tabular-nums text-[var(--text-muted)]">{item.rawModel || "N/A"}</td>}<td className="px-3 py-2"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>{tableView === "account" && <td className="px-3 py-2 text-[var(--text)]">{item.accountName}</td>}<td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text)]">{fmt(item.requests)}</td><td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">{fmtTime(item.lastUsed)}</td></>;
-    if (tableView === "account") return { columns: ACCOUNT_COLUMNS, groups: groupData(sortData(stats.byAccount, {}, sortBy, sortOrder), "accountName", sortBy, sortOrder), summary: commonSummary(2), detail: (item) => detail(item, item.accountName), empty: "No account-specific usage recorded yet." };
-    if (tableView === "apiKey") return { columns: API_KEY_COLUMNS, groups: groupData(sortData(stats.byApiKey, {}, sortBy, sortOrder), "keyName", sortBy, sortOrder), summary: commonSummary(2), detail: (item) => detail(item, item.keyName), empty: "No API key usage recorded yet." };
-    if (tableView === "endpoint") return { columns: ENDPOINT_COLUMNS, groups: groupData(sortData(stats.byEndpoint, {}, sortBy, sortOrder), "endpoint", sortBy, sortOrder), summary: commonSummary(2), detail: (item) => detail(item, item.endpoint), empty: "No endpoint usage recorded yet." };
-    return { columns: MODEL_COLUMNS, groups: groupData(sortData(stats.byModel, stats.pending?.byModel || {}, sortBy, sortOrder), "rawModel", sortBy, sortOrder), summary: commonSummary(1), detail: (item) => detail(item, item.rawModel), empty: "No usage recorded yet." };
-  }, [sortBy, sortOrder, stats, tableView]);
-
-  // Breakdown: a table whose selected metric is zero in every row is not evidence.
-  // Replace it with an explanation that still names the request count.
-  const breakdownMetric = useMemo(() => {
-    const groups = config?.groups || [];
-    const key = mode === "costs" ? "cost" : "totalTokens";
-    let metric = 0;
-    let requests = 0;
-    for (const group of groups) {
-      metric += Number(group.summary?.[key]) || 0;
-      requests += Number(group.summary?.requests) || 0;
-    }
-    return { metric, requests, hasRows: groups.length > 0 };
-  }, [config, mode]);
-
-  if (loading && !stats) return <LoadingBands />;
-  if (!stats) return <LoadFailedState title="Usage unavailable" message={statsError || "Usage statistics could not be loaded. Retry to load them again."} onRetry={fetchStats} retrying={fetching} />;
-
-  const nextPeriod = period === "30d" ? "60d" : "30d";
-  const widenBreakdownHref = `/dashboard/usage?tab=overview&period=${nextPeriod}&mode=${mode}&table=${tableView}`;
-  const toggleBreakdownModeHref = `/dashboard/usage?tab=overview&period=${period}&mode=${mode === "costs" ? "tokens" : "costs"}&table=${tableView}`;
-
-  return <div className="w-full min-w-0 max-w-full space-y-[var(--space-6)]">
-    {(statsError || streamError) && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] p-3 text-sm text-[var(--warning)]">{statsError || "Stream disconnected. Displayed aggregate data may be stale."} <button type="button" onClick={fetchStats} className="inline-flex min-h-[var(--touch-min)] items-center px-2 font-semibold underline">Refresh</button></div>}
-    <section className="min-w-0" aria-labelledby="usage-overview-title">
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <h2 id="usage-overview-title" className="text-sm font-semibold text-[var(--text-muted)]">Overview</h2>
-        <span className="text-xs text-[var(--text-muted)]">{mode === "costs" ? "Estimated cost in USD" : "Token counts"}</span>
-        {fetching && <span role="status" className="ms-auto text-xs text-[var(--text-muted)]">Refreshing…</span>}
+        {view === "apikeys" ? (
+          statsError ? (
+            <LoadFailedState
+              title="Usage stats could not be loaded"
+              message={`${statsError}. Retry to load API key usage.`}
+              onRetry={() => setRefreshTick((tick) => tick + 1)}
+              retrying={retryingStats}
+            />
+          ) : statsLoading || !stats ? (
+            <Loading label="Loading API key usage" rows={4} />
+          ) : (
+            <UsageTable
+              title="Usage by API key"
+              columns={buildColumns("apiKey")}
+              rows={apiKeyRows}
+              initialSortBy="cost"
+              emptyTitle="No API key usage recorded for this range."
+              emptyMessage="Recorded requests with a gateway key or the local no-key path appear here."
+              emptyActionLabel="Refresh stats"
+              onEmptyAction={() => setRefreshTick((tick) => tick + 1)}
+              minWidthClass="min-w-[820px]"
+            />
+          )
+        ) : null}
       </div>
-      <OverviewCards stats={stats} viewMode={mode} density="compact" />
-    </section>
-    <section className="usage-panel">
-      <header className="usage-panel__header">
-        <h2 className="usage-panel__title">Route activity</h2>
-        <span className="font-mono tabular-nums text-xs text-[var(--text-muted)]">{stats.activeRequests?.length || 0} active</span>
-        <span className="ms-auto font-mono tabular-nums text-xs text-[var(--text-muted)]">{stats.recentRequests?.length || 0} recent</span>
-      </header>
-      <div className="usage-activity-grid gap-0">
-        <ProviderTopology providers={providers} activeRequests={stats.activeRequests || []} lastProvider={stats.recentRequests?.[0]?.provider || ""} errorProvider={stats.errorProvider || ""} />
-        <RecentRequests requests={stats.recentRequests || []} />
-      </div>
-    </section>
-    <section className="usage-panel">
-      <header className="usage-panel__header">
-        <h2 className="usage-panel__title">Trend</h2>
-        <span className="ms-auto font-mono tabular-nums text-xs text-[var(--text-muted)]">{mode === "tokens" ? "Tokens" : "USD"}</span>
-      </header>
-      <UsageChart period={period} viewMode={mode} scopeQuery={query} />
-    </section>
-    <section className="usage-panel">
-      <header className="usage-panel__header">
-        <h2 className="usage-panel__title">Breakdown</h2>
-        <div className="ms-auto flex min-w-0 items-center gap-2">
-          <label htmlFor="usage-breakdown" className="sr-only">Break down usage by</label>
-          <select id="usage-breakdown" value={tableView} onChange={(event) => { setTableView(event.target.value); const params = new URLSearchParams(searchParams.toString()); params.set("table", event.target.value); router.replace(`?${params.toString()}`, { scroll: false }); }} className="h-11 max-w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] sm:text-sm">
-            {TABLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-        </div>
-      </header>
-      {!breakdownMetric.hasRows || !config?.groups?.length ? (
-        <div className="usage-empty">
-          <EmptyStateIcon />
-          <span className="font-medium text-[var(--text)]">{config?.empty || "No usage recorded yet."}</span>
-          <span className="text-sm">Widen the period or clear the scope filter.</span>
-          <Link href={widenBreakdownHref} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">Widen to {nextPeriod === "60d" ? "60 days" : "30 days"}</Link>
-        </div>
-      ) : breakdownMetric.metric === 0 ? (
-        <div className="usage-empty">
-          <EmptyStateIcon />
-          <span className="font-medium text-[var(--text)]">
-            {mode === "costs" ? "No measured cost for this period" : "No token counts for this period"}
-          </span>
-          <span className="text-sm">
-            {breakdownMetric.requests > 0
-              ? `${fmt(breakdownMetric.requests)} requests were recorded, but no ${mode === "costs" ? "cost was" : "tokens were"} measured.`
-              : "Widen the period or clear the scope filter."}
-          </span>
-          {mode === "costs" && breakdownMetric.requests > 0
-            ? <Link href={toggleBreakdownModeHref} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">View token counts</Link>
-            : <Link href={widenBreakdownHref} className="inline-flex min-h-[var(--touch-min)] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">Widen to {nextPeriod === "60d" ? "60 days" : "30 days"}</Link>}
-        </div>
-      ) : <UsageTable title="" columns={config.columns} groupedData={config.groups} tableType={tableView} sortBy={sortBy} sortOrder={sortOrder} onToggleSort={toggleSort} viewMode={mode} storageKey={`usage-ledger:${tableView}`} renderSummaryCells={config.summary} renderDetailCells={config.detail} emptyMessage={config.empty} />}
-      {tableView === "apiKey" && config?.groups?.length > 0 && <div className="border-t border-[var(--border-subtle)] p-3 text-xs text-[var(--text-muted)]">Deep-link a key group without copying credentials: {config.groups.slice(0, 3).map((group, index) => <Fragment key={group.groupKey}>{index ? " · " : ""}<Link className="break-all text-[var(--accent)] underline" href={`?tab=overview&table=apiKey&key=${encodeURIComponent(group.groupKey)}`}>{group.groupKey}</Link></Fragment>)}</div>}
-    </section>
-  </div>;
+    </DashboardPage>
+  );
 }

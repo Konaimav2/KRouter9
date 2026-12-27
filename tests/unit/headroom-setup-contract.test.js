@@ -57,13 +57,17 @@ describe("Headroom container setup constants", () => {
 
 describe("Token Saver verification contract", () => {
   it("uses the published image and hides the container prompt once running", () => {
+    // Warm Relay v2 rebuild: the old step-list model ("state: headroomRunning
+    // ? 'Complete' : ...") became a status dl + conditional panels, but the
+    // same property holds — the service Badge is driven by headroomRunning
+    // alone, never gated on status.installed, so a container install (no
+    // local pip binary) still reads as running.
     expect(UI).toContain("HEADROOM_IMAGE");
     expect(UI).not.toContain("Copy Dockerfile");
     expect(UI).toContain("!headroomLocalUrl && !headroomRunning");
-    // A reachable service is "Complete" even without a locally installed binary.
-    expect(UI).toMatch(/state: headroomRunning \? "Complete"/);
-    // And it must not receive a static install prompt either.
-    expect(UI).toContain("headroomLocalUrl && !headroomRunning ?");
+    expect(UI).toMatch(/Badge tone=\{headroomRunning \? "success" : "neutral"\} dot>\s*\{headroomRunning \? "Running" : "Stopped"\}/);
+    // The run-command panel disappears once the container is actually reachable.
+    expect(UI).toContain("!headroomLocalUrl && headroomRunning ?");
   });
 
   it("tests through the guarded dashboard proxy", () => {

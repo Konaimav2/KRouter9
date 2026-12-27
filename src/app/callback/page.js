@@ -5,28 +5,33 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Icon from "@/shared/components/Icon";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { cn } from "@/shared/utils/cn";
+
+const TONE_ICON_CLASSES = {
+  progress: "bg-[var(--surface-muted)] text-[var(--text-muted)]",
+  success: "bg-[var(--success-pill-bg)] text-[var(--success)]",
+  manual: "bg-[var(--info-pill-bg)] text-[var(--info)]",
+};
 
 function CallbackStatusCard({ headingId, tone, label, icon, title, spin = false, actions, children }) {
   return (
-    <main className="auth-shell">
-      <section className={`status-panel status-panel--${tone}`} aria-labelledby={headingId}>
-        <header className="status-panel__head">
-          <span className={`status-panel__icon status-panel__icon--${tone}`} aria-hidden="true">
-            <Icon name={icon} size={28} className={spin ? "status-panel__spin" : undefined} />
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--bg)] px-4">
+      <section aria-labelledby={headingId} className="panel w-full max-w-[480px] p-6 text-center">
+        <div className="flex flex-col items-center gap-2">
+          <span aria-hidden="true" className={cn("flex size-12 items-center justify-center rounded-[var(--radius-control)]", TONE_ICON_CLASSES[tone])}>
+            <Icon name={icon} size={28} className={spin ? "animate-spin motion-reduce:animate-none" : undefined} />
           </span>
-          <p className="status-panel__eyebrow data-text">{label}</p>
-        </header>
-        <h1 id={headingId} className="page-title text-title font-semibold tracking-[-0.02em]">{title}</h1>
+          <p className="data-text m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">{label}</p>
+        </div>
+        <h1 id={headingId} className="page-title mt-2">{title}</h1>
         {children}
-        {actions ? <div className="status-panel__actions">{actions}</div> : null}
+        {actions ? <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{actions}</div> : null}
       </section>
     </main>
   );
 }
 
-/**
- * OAuth Callback Page Content
- */
+/** OAuth callback relay. Preserves the postMessage/BroadcastChannel/localStorage contract exactly. DESIGN.md 9.3. */
 function CallbackContent() {
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("processing");
@@ -40,52 +45,36 @@ function CallbackContent() {
     const error = searchParams.get("error");
     const errorDescription = searchParams.get("error_description");
 
-    const callbackData = {
-      code,
-      token,
-      state,
-      error,
-      errorDescription,
-      fullUrl: window.location.href,
-    };
+    const callbackData = { code, token, state, error, errorDescription, fullUrl: window.location.href };
 
     // Trusted origins that may receive this callback. The OAuth code/state
-    // must only be relayed to the dashboard window we expect to be the opener
-    // (same origin) or the Codex helper that listens on a fixed loopback port.
-    // Any other origin is treated as hostile (drive-by attacker that opened
-    // the popup against the well-known redirect_uri to phish the code).
-    const expectedOrigins = [
-      window.location.origin, // Same origin (for most providers)
-      "http://localhost:1455", // Codex specific port
-    ];
+    // must only be relayed to the dashboard window we expect to be the
+    // opener (same origin) or the Codex helper listening on a fixed
+    // loopback port. Any other origin is a hostile drive-by popup.
+    const expectedOrigins = [window.location.origin, "http://localhost:1455"];
 
-    // Method 1: postMessage to opener (popup mode).
-    // Send once per expected origin; the browser delivers the message only
-    // when the opener's origin matches the targetOrigin we pass.
     if (window.opener) {
       for (const origin of expectedOrigins) {
         try {
           window.opener.postMessage({ type: "oauth_callback", data: callbackData }, origin);
         } catch {
-          /* opener refused the message */
+          // Opener refused the message.
         }
       }
     }
 
-    // Method 2: BroadcastChannel (same origin tabs)
     try {
       const channel = new BroadcastChannel("oauth_callback");
       channel.postMessage(callbackData);
       channel.close();
     } catch {
-      /* BroadcastChannel unavailable */
+      // BroadcastChannel unavailable.
     }
 
-    // Method 3: localStorage event (fallback)
     try {
       localStorage.setItem("oauth_callback", JSON.stringify({ ...callbackData, timestamp: Date.now() }));
     } catch {
-      /* localStorage unavailable */
+      // localStorage unavailable.
     }
 
     if (!(code || token || error)) {
@@ -111,15 +100,8 @@ function CallbackContent() {
 
   if (status === "processing") {
     return (
-      <CallbackStatusCard
-        headingId="callback-title"
-        tone="progress"
-        label="OAuth callback"
-        icon="progress_activity"
-        title="Processing authorization"
-        spin
-      >
-        <p className="status-panel__message" role="status" aria-live="polite">
+      <CallbackStatusCard headingId="callback-title" tone="progress" label="OAuth callback" icon="progress_activity" title="Processing authorization" spin>
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-[var(--text-muted)]">
           Please wait while the authorization completes. Keep this window open.
         </p>
       </CallbackStatusCard>
@@ -134,11 +116,9 @@ function CallbackContent() {
         label="OAuth callback"
         icon="check_circle"
         title="Authorization complete"
-        actions={
-          <Link href="/dashboard" className="status-panel__link">Open dashboard</Link>
-        }
+        actions={<Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]">Open dashboard</Link>}
       >
-        <p className="status-panel__message" role="status" aria-live="polite">
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-[var(--text-muted)]">
           {status === "success" ? "This window will close automatically." : "You can close this tab now."}
         </p>
       </CallbackStatusCard>
@@ -158,50 +138,38 @@ function CallbackContent() {
             type="button"
             onClick={() => { copy(callbackUrl, "callback-url").catch(() => {}); }}
             aria-label={copiedUrl ? "Copied callback URL" : "Copy callback URL"}
-            className="status-panel__copy"
             disabled={!callbackUrl}
+            className="hit-target inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
           >
-            <Icon name={copiedUrl ? "check" : "copy"} size={16} />
-            <span className="grid text-center">
-              <span className={copiedUrl ? "invisible col-start-1 row-start-1" : "visible col-start-1 row-start-1"}>Copy URL</span>
-              <span aria-hidden="true" className={copiedUrl ? "visible col-start-1 row-start-1" : "invisible col-start-1 row-start-1"}>Copied</span>
-            </span>
+            <Icon name={copiedUrl ? "check" : "content_copy"} size={16} />
+            <span>{copiedUrl ? "Copied" : "Copy URL"}</span>
           </button>
-          <Link href="/dashboard" className="status-panel__link">Open dashboard</Link>
+          <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]">
+            Open dashboard
+          </Link>
           <span className="sr-only" aria-live="polite">{copiedUrl ? "Copied to clipboard" : ""}</span>
         </>
       }
     >
-      <p className="status-panel__message">
-        Copy the URL from the address bar and paste it into the application.
-      </p>
-      <div className="code-surface status-panel__url">
+      <p className="mt-2 text-sm text-[var(--text-muted)]">Copy the URL from the address bar and paste it into the application.</p>
+      <div className="code-surface data-text mt-3 overflow-x-auto rounded-[var(--radius-control)] p-3 text-start text-xs">
         <code>{callbackUrl || "Reading the current address..."}</code>
       </div>
     </CallbackStatusCard>
   );
 }
 
-/**
- * OAuth Callback Page
- * Receives callback from OAuth providers and sends data back via multiple methods
- */
 export default function CallbackPage() {
   return (
-    <Suspense fallback={
-      <CallbackStatusCard
-        headingId="callback-loading-title"
-        tone="progress"
-        label="OAuth callback"
-        icon="progress_activity"
-        title="Processing authorization"
-        spin
-      >
-        <p className="status-panel__message" role="status" aria-live="polite">
-          Please wait while the authorization completes. Keep this window open.
-        </p>
-      </CallbackStatusCard>
-    }>
+    <Suspense
+      fallback={
+        <CallbackStatusCard headingId="callback-loading-title" tone="progress" label="OAuth callback" icon="progress_activity" title="Processing authorization" spin>
+          <p role="status" aria-live="polite" className="mt-2 text-sm text-[var(--text-muted)]">
+            Please wait while the authorization completes. Keep this window open.
+          </p>
+        </CallbackStatusCard>
+      }
+    >
       <CallbackContent />
     </Suspense>
   );

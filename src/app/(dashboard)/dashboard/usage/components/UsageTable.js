@@ -1,254 +1,214 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
+import { useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
+import {
+  Panel,
+  PanelHeader,
+  PanelBody,
+  Button,
+  Icon,
+  LoadFailedState,
+  Loading,
+  cn,
+} from "@/shared/components";
 
-const fmt = (n) => new Intl.NumberFormat().format(n || 0);
-const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
-const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "group";
-
-function fmtTime(iso) {
-  if (!iso) return "Not recorded";
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return "Not recorded";
-  const diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
-  return date.toLocaleDateString();
+function sortValueOf(row, col) {
+  if (typeof col.sortValue === "function") return col.sortValue(row);
+  return row[col.key];
 }
 
-function SortIcon({ field, currentSort, currentOrder }) {
-  if (currentSort !== field) return <ArrowUpDown aria-hidden="true" className="ms-1 inline opacity-30" size={14} />;
-  return currentOrder === "asc"
-    ? <ArrowUp aria-hidden="true" className="ms-1 inline" size={14} />
-    : <ArrowDown aria-hidden="true" className="ms-1 inline" size={14} />;
-}
-
-SortIcon.propTypes = {
-  field: PropTypes.string.isRequired,
-  currentSort: PropTypes.string.isRequired,
-  currentOrder: PropTypes.string.isRequired,
-};
-
-/**
- * Render 3 token or cost cells based on viewMode
- */
-function ValueCells({ item, viewMode, isSummary = false }) {
-  if (viewMode === "tokens") {
-    return (
-      <>
-        <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
-          {isSummary && item.promptTokens === undefined ? "N/A" : fmt(item.promptTokens)}
-        </td>
-        <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
-          {item.cachedTokens ? fmt(item.cachedTokens) : "N/A"}
-        </td>
-        <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
-          {isSummary && item.completionTokens === undefined ? "N/A" : fmt(item.completionTokens)}
-        </td>
-        <td className="px-3 py-2 text-end font-mono font-medium tabular-nums text-[var(--text)]">
-          {fmt(item.totalTokens)}
-        </td>
-      </>
-    );
-  }
-  return (
-    <>
-      <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
-        {isSummary && item.inputCost === undefined ? "N/A" : fmtCost(item.inputCost)}
-      </td>
-      <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
-        {item.cachedCost ? fmtCost(item.cachedCost) : "N/A"}
-      </td>
-      <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
-        {isSummary && item.outputCost === undefined ? "N/A" : fmtCost(item.outputCost)}
-      </td>
-      <td className="px-3 py-2 text-end font-mono font-medium tabular-nums text-[var(--warning)]">
-        {fmtCost(item.totalCost || item.cost)}
-      </td>
-    </>
-  );
-}
-
-ValueCells.propTypes = {
-  item: PropTypes.object.isRequired,
-  viewMode: PropTypes.string.isRequired,
-  isSummary: PropTypes.bool,
-};
-
-/**
- * Reusable sortable usage table with expandable group rows.
- *
- * @param {object} props
- * @param {string} props.title - Table title
- * @param {Array} props.columns - Column definitions [{field, label}]
- * @param {Array} props.groupedData - Grouped data from groupDataByKey
- * @param {string} props.tableType - Table type key for sort URL params
- * @param {string} props.sortBy - Current sort field
- * @param {string} props.sortOrder - Current sort order
- * @param {function} props.onToggleSort - Sort toggle handler
- * @param {string} props.viewMode - "tokens" or "costs"
- * @param {string} props.storageKey - localStorage key for expanded state
- * @param {function} props.renderGroupLabel - Render group summary first cell content
- * @param {function} props.renderDetailCells - Render detail row custom cells (before value cells)
- * @param {function} props.renderSummaryCells - Render summary row cells after group label (placeholder cols)
- * @param {string} props.emptyMessage - Empty state message
- */
 export default function UsageTable({
   title,
+  actions,
+  filterBar,
   columns,
-  groupedData,
-  tableType,
-  sortBy,
-  sortOrder,
-  onToggleSort,
-  viewMode,
-  storageKey,
-  renderDetailCells,
-  renderSummaryCells,
-  emptyMessage,
+  rows,
+  loading = false,
+  error = "",
+  onRetry,
+  retrying = false,
+  emptyTitle = "No usage recorded",
+  emptyMessage = "Requests recorded on the gateway appear here once they match this range.",
+  emptyActionLabel,
+  onEmptyAction,
+  initialSortBy,
+  initialSortOrder = "desc",
+  minWidthClass = "min-w-[760px]",
 }) {
-  const [expanded, setExpanded] = useState(new Set());
+  const [sortBy, setSortBy] = useState(initialSortBy || columns[0]?.key || "");
+  const [sortOrder, setSortOrder] = useState(initialSortOrder);
 
-  // Load expanded state from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      // Restore the user-controlled expansion state after hydration.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (saved) setExpanded(new Set(JSON.parse(saved)));
-    } catch (e) {
-      console.error(`Failed to load ${storageKey}:`, e);
-    }
-  }, [storageKey]);
-
-  // Save expanded state to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify([...expanded]));
-    } catch (e) {
-      console.error(`Failed to save ${storageKey}:`, e);
-    }
-  }, [expanded, storageKey]);
-
-  const toggleGroup = useCallback((groupKey) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      next.has(groupKey) ? next.delete(groupKey) : next.add(groupKey);
-      return next;
+  const sortedRows = useMemo(() => {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!sortBy) return list;
+    const column = columns.find((col) => col.key === sortBy);
+    if (!column) return list;
+    return [...list].sort((a, b) => {
+      let left = sortValueOf(a, column);
+      let right = sortValueOf(b, column);
+      if (left === null || left === undefined || left === "") return 1;
+      if (right === null || right === undefined || right === "") return -1;
+      if (column.numeric || typeof left === "number" || typeof right === "number") {
+        left = Number(left) || 0;
+        right = Number(right) || 0;
+      } else if (column.sortValue) {
+        left = String(left).toLowerCase();
+        right = String(right).toLowerCase();
+      } else {
+        left = String(left).toLowerCase();
+        right = String(right).toLowerCase();
+      }
+      if (left === right) return 0;
+      return (left < right ? -1 : 1) * (sortOrder === "asc" ? 1 : -1);
     });
-  }, []);
+  }, [rows, columns, sortBy, sortOrder]);
 
-  const valueColumns = useMemo(() => {
-    if (viewMode === "tokens") {
-      return [
-        { field: "promptTokens", label: "Token In" },
-        { field: "cachedTokens", label: "Cached" },
-        { field: "completionTokens", label: "Token Out" },
-        { field: "totalTokens", label: "Total tokens" },
-      ];
+  const toggleSort = (key) => {
+    if (sortBy === key) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(key);
+      setSortOrder("desc");
     }
-    return [
-      { field: "inputCost", label: "Input Cost" },
-      { field: "cachedCost", label: "Cached Cost" },
-      { field: "outputCost", label: "Output Cost" },
-      { field: "cost", label: "Total Cost" },
-    ];
-  }, [viewMode]);
+  };
 
-  const totalColSpan = columns.length + valueColumns.length;
+  const count = loading || error ? undefined : sortedRows.length;
 
   return (
-    <div className="min-w-0 max-w-full overflow-hidden">
-      {title ? (
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
-          <h3 className="usage-panel__title">{title}</h3>
+    <Panel className="min-w-0 overflow-hidden">
+      <PanelHeader title={title} count={count} actions={actions} />
+      {filterBar ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+          {filterBar}
         </div>
       ) : null}
-      <div className="usage-table-scroll w-full max-w-full overflow-x-auto overscroll-x-contain" tabIndex={0} role="region" aria-label="Usage breakdown table">
-        <table className="usage-table usage-data-table w-full text-start">
-          <caption className="sr-only">Usage breakdown by group</caption>
-          <thead className="text-[var(--text-muted)]">
-            <tr>
-              {columns.map((col) => (
-                <th key={col.field} scope="col" aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className={`px-3 py-2 hover:bg-[var(--surface-hover)] ${col.align === "right" ? "text-end" : "text-start"}`}><button type="button" className="min-h-[var(--touch-min)] min-w-11 w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
-              ))}
-              {valueColumns.map((col) => (
-                <th key={col.field} scope="col" aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-2 text-end hover:bg-[var(--surface-hover)]"><button type="button" className="min-h-[var(--touch-min)] min-w-11 w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {groupedData.map((group) => {
-              // Accessible disclosure: aria-expanded/aria-controls live on the
-              // button inside the cell, never on the <tr> itself. A table row
-              // has an implicit "row" role axe rejects aria-expanded on, so
-              // the toggle state is owned entirely by the interactive control.
-              const groupPanelId = `usage-group-${tableType}-${slugify(group.groupKey)}`;
-              const isExpanded = expanded.has(group.groupKey);
-              return (
-                <Fragment key={group.groupKey}>
-                  {/* Group summary row */}
-                  <tr className="group-summary border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]">
-                    <td className="px-3 py-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <button type="button" aria-expanded={isExpanded} aria-controls={isExpanded ? groupPanelId : undefined} aria-label={`${isExpanded ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--touch-min)] items-center gap-2 text-start">
-                          <ChevronRight aria-hidden="true" size={18} className={`shrink-0 text-[var(--text-muted)] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
-                          <span className={`truncate font-medium ${group.summary.pending > 0 ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{group.groupKey}</span>
-                        </button>
-                      </div>
-                    </td>
-                    {renderSummaryCells(group)}
-                    <ValueCells item={group.summary} viewMode={viewMode} isSummary />
-                  </tr>
-                  {/* Detail rows */}
-                  {isExpanded && group.items.map((item, index) => (
-                    <tr
-                      key={`detail-${item.key}`}
-                      id={index === 0 ? groupPanelId : undefined}
-                      className="group-detail border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] hover:bg-[var(--surface-hover)]"
-                    >
-                      {renderDetailCells(item)}
-                      <ValueCells item={item} viewMode={viewMode} />
-                    </tr>
-                  ))}
-                </Fragment>
-              );
-            })}
-            {groupedData.length === 0 && (
+      {loading ? (
+        <PanelBody>
+          <Loading label={`Loading ${title || "usage table"}`} rows={5} />
+        </PanelBody>
+      ) : null}
+      {!loading && error ? (
+        <PanelBody>
+          <LoadFailedState
+            title={`${title || "Usage table"} could not be loaded`}
+            message={`${error}. Retry to load this table.`}
+            onRetry={onRetry}
+            retrying={retrying}
+          />
+        </PanelBody>
+      ) : null}
+      {!loading && !error && sortedRows.length === 0 ? (
+        <PanelBody className="flex flex-col items-center gap-3 py-10 text-center">
+          <span className="grid size-11 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+            <Icon name="query_stats" size={22} />
+          </span>
+          <p className="m-0 text-sm font-semibold text-[var(--text)]">{emptyTitle}</p>
+          <p className="m-0 max-w-prose text-sm leading-5 text-[var(--text-muted)]">{emptyMessage}</p>
+          {onEmptyAction ? (
+            <Button variant="secondary" size="sm" onClick={onEmptyAction}>
+              {emptyActionLabel || "Refresh"}
+            </Button>
+          ) : null}
+        </PanelBody>
+      ) : null}
+      {!loading && !error && sortedRows.length > 0 ? (
+        <div
+          className="max-w-full overflow-x-auto"
+          role="region"
+          aria-label={`${title || "Usage"} table`}
+          tabIndex={0}
+        >
+          <table className={cn("w-full border-collapse text-start text-[13px]", minWidthClass)}>
+            <thead>
               <tr>
-                <td colSpan={totalColSpan} className="px-3 py-8 text-center text-[var(--text-muted)]">
-                  {emptyMessage}
-                </td>
+                {columns.map((col, index) => {
+                  const isSorted = sortBy === col.key;
+                  return (
+                    <th
+                      key={col.key}
+                      scope="col"
+                      aria-sort={isSorted ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}
+                      className={cn(
+                        "sticky top-0 z-10 whitespace-nowrap border-b border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 font-medium text-[var(--text-muted)]",
+                        col.numeric ? "text-end" : "text-start",
+                        index === 0 && "min-[480px]:sticky min-[480px]:start-0 z-20"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col.key)}
+                        className={cn(
+                          "hit-target inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-compact)] text-[13px] font-medium hover:text-[var(--text)]",
+                          col.numeric && "justify-end"
+                        )}
+                        title={`Sort by ${col.label}`}
+                      >
+                        <span>{col.label}</span>
+                        <Icon
+                          name={isSorted ? (sortOrder === "asc" ? "arrow_upward" : "arrow_downward") : "unfold_more"}
+                          size={14}
+                          className={isSorted ? "text-[var(--accent)]" : "opacity-60"}
+                        />
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+            </thead>
+            <tbody>
+              {sortedRows.map((row, rowIndex) => (
+                <tr
+                  key={row.key ?? rowIndex}
+                  className="group border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--surface-hover)]"
+                >
+                  {columns.map((col, colIndex) => {
+                    const raw = col.render ? col.render(row) : row[col.key];
+                    const empty = raw === null || raw === undefined || raw === "";
+                    return (
+                      <td
+                        key={col.key}
+                        className={cn(
+                          "px-3 py-2 align-middle",
+                          col.numeric ? "text-end" : "text-start",
+                          (col.mono || col.numeric) && "data-text",
+                          colIndex === 0 &&
+                            "bg-[var(--surface)] group-hover:bg-[var(--surface-hover)] min-[480px]:sticky min-[480px]:start-0 z-10 min-[480px]:max-w-[min(14rem,36vw)] truncate whitespace-nowrap"
+                        )}
+                      >
+                        {empty ? (
+                          <span className={cn((col.mono || col.numeric) && "data-text", "text-[var(--text-muted)]")}>N/A</span>
+                        ) : (
+                          raw
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Panel>
   );
 }
 
 UsageTable.propTypes = {
-  title: PropTypes.string.isRequired,
-  columns: PropTypes.arrayOf(PropTypes.shape({
-    field: PropTypes.string.isRequired,
-    label: PropTypes.string.isRequired,
-    align: PropTypes.string,
-  })).isRequired,
-  groupedData: PropTypes.array.isRequired,
-  tableType: PropTypes.string.isRequired,
-  sortBy: PropTypes.string.isRequired,
-  sortOrder: PropTypes.string.isRequired,
-  onToggleSort: PropTypes.func.isRequired,
-  viewMode: PropTypes.string.isRequired,
-  storageKey: PropTypes.string.isRequired,
-  renderDetailCells: PropTypes.func.isRequired,
-  renderSummaryCells: PropTypes.func.isRequired,
-  emptyMessage: PropTypes.string.isRequired,
+  title: PropTypes.string,
+  actions: PropTypes.node,
+  filterBar: PropTypes.node,
+  columns: PropTypes.arrayOf(PropTypes.object).isRequired,
+  rows: PropTypes.array,
+  loading: PropTypes.bool,
+  error: PropTypes.string,
+  onRetry: PropTypes.func,
+  retrying: PropTypes.bool,
+  emptyTitle: PropTypes.string,
+  emptyMessage: PropTypes.string,
+  emptyActionLabel: PropTypes.string,
+  onEmptyAction: PropTypes.func,
+  initialSortBy: PropTypes.string,
+  initialSortOrder: PropTypes.string,
+  minWidthClass: PropTypes.string,
 };
-
-// Re-export utilities for use in UsageStats orchestrator
-export { fmt, fmtCost, fmtTime };

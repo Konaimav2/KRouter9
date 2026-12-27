@@ -1,6 +1,10 @@
-import { DashboardLayout } from "@/shared/components";
+import { DashboardLayout, SkipLink } from "@/shared/components/layouts";
 
 export default function DashboardRootLayout({ children }) {
-  return <DashboardLayout>{children}</DashboardLayout>;
+  return (
+    <>
+      <SkipLink />
+      <DashboardLayout>{children}</DashboardLayout>
+    </>
+  );
 }
-

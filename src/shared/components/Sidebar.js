@@ -1,59 +1,57 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import PropTypes from "prop-types";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/shared/utils/cn";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Icon from "./Icon";
+import { ConfirmModal } from "./Modal";
 import useSettingsStore from "@/store/settingsStore";
 import { APP_CONFIG, UPDATER_CONFIG } from "@/shared/constants/config";
-import { ConfirmModal } from "./Modal";
-import Icon from "./Icon";
+import { cn } from "@/shared/utils/cn";
 
 const RAIL_COLLAPSED_STORAGE_KEY = "krouter9.railCollapsed";
-const RAIL_NAV_ID = "app-rail-nav";
 
-// Rail groups and destinations (DESIGN.md 6.1). Docs lives in the top bar.
-const ZONES = [
+/** Rail groups and destinations. See DESIGN.md 6.1 table. Single source of truth
+ *  for nav structure — DashboardLayout's mobile dock/sheet reuse NAV_GROUPS. */
+export const NAV_GROUPS = [
   {
     id: "operate",
     label: "Operate",
     items: [
-      ["/dashboard", "Endpoint & keys", "api"],
-      ["/dashboard/providers", "Providers", "dns"],
-      ["/dashboard/combos", "Combos", "account_tree"],
-      ["/dashboard/media-providers/web", "Media", "perm_media"],
-      ["/dashboard/basic-chat", "Playground", "chat"],
-      ["/dashboard/cli-tools", "CLI Tools", "terminal"],
-      ["/dashboard/proxy-pools", "Proxy Pools", "lan"],
+      { href: "/dashboard", label: "Endpoint & keys", icon: "api" },
+      { href: "/dashboard/providers", label: "Providers", icon: "dns" },
+      { href: "/dashboard/combos", label: "Combos", icon: "account_tree" },
+      { href: "/dashboard/media-providers/web", label: "Media", icon: "perm_media" },
+      { href: "/dashboard/basic-chat", label: "Playground", icon: "chat" },
+      { href: "/dashboard/cli-tools", label: "CLI Tools", icon: "terminal" },
+      { href: "/dashboard/proxy-pools", label: "Proxy Pools", icon: "lan" },
     ],
   },
   {
     id: "observe",
     label: "Observe",
     items: [
-      ["/dashboard/usage", "Usage", "query_stats"],
-      ["/dashboard/quota", "Quota", "data_usage"],
-      ["/dashboard/console-log", "Console Log", "monitor"],
-      ["/dashboard/translator", "Translator", "translate", "translator"],
-      ["/dashboard/token-saver", "Token Saver", "bolt"],
-      ["/dashboard/pxpipe", "PXPIPE", "image_search"],
+      { href: "/dashboard/usage", label: "Usage", icon: "query_stats" },
+      { href: "/dashboard/quota", label: "Quota", icon: "data_usage" },
+      { href: "/dashboard/console-log", label: "Console Log", icon: "monitor" },
+      { href: "/dashboard/translator", label: "Translator", icon: "translate", gate: "translator" },
+      { href: "/dashboard/token-saver", label: "Token Saver", icon: "bolt" },
+      { href: "/dashboard/pxpipe", label: "PXPIPE", icon: "image_search" },
     ],
   },
   {
     id: "system",
     label: "System",
     items: [
-      ["/dashboard/profile", "Settings", "settings"],
-      ["/dashboard/settings/pricing", "Pricing", "savings"],
-      ["/dashboard/skills", "Skills", "extension"],
-      ["/dashboard/mitm", "MITM", "security"],
+      { href: "/dashboard/profile", label: "Settings", icon: "settings" },
+      { href: "/dashboard/settings/pricing", label: "Pricing", icon: "savings" },
+      { href: "/dashboard/skills", label: "Skills", icon: "extension" },
+      { href: "/dashboard/mitm", label: "MITM", icon: "security" },
     ],
   },
 ];
 
-// Routes a destination owns beyond its own href.
 const DESTINATION_PREFIXES = {
   "/dashboard/media-providers/web": ["/dashboard/media-providers"],
   "/dashboard/cli-tools": ["/dashboard/cli-tools"],
@@ -61,7 +59,7 @@ const DESTINATION_PREFIXES = {
   "/dashboard/profile": ["/dashboard/profile"],
 };
 
-function isDestinationActive(pathname, href) {
+export function isNavDestinationActive(pathname, href) {
   if (!pathname) return false;
   if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/dashboard/endpoint";
   const prefixes = DESTINATION_PREFIXES[href] || [href];
@@ -75,17 +73,12 @@ function readInitialCollapsed() {
     if (stored === "true") return true;
     if (stored === "false") return false;
   } catch {
-    // localStorage may be unavailable; fall through to viewport default.
+    // ignore
   }
   if (typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1024px) and (max-width: 1279px)").matches) {
     return true;
   }
   return false;
-}
-
-function readDirection() {
-  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") return "ltr";
-  return window.getComputedStyle(document.documentElement).direction === "rtl" ? "rtl" : "ltr";
 }
 
 export default function Sidebar({ onCollapsedChange }) {
@@ -95,10 +88,11 @@ export default function Sidebar({ onCollapsedChange }) {
   const [updateInfo, setUpdateInfo] = useState(null);
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
-  const [tooltip, setTooltip] = useState(null);
   const shutdownReturnFocusRef = useRef(null);
 
   useEffect(() => {
+    // One-time read of the persisted rail-collapsed preference on mount;
+    // not a reactive cascade off other state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCollapsed(readInitialCollapsed());
   }, []);
@@ -112,10 +106,9 @@ export default function Sidebar({ onCollapsedChange }) {
     useSettingsStore.getState().fetchSettings().then((data) => {
       if (!cancelled && data) setEnableTranslator(data.enableTranslator === true);
     }).catch(() => {});
-    // Lazy check for a new package version in the background after initial render.
     const timer = setTimeout(() => {
       fetch("/api/version")
-        .then((response) => response.json())
+        .then((res) => res.json())
         .then((data) => {
           if (!cancelled && data?.hasUpdate) setUpdateInfo(data);
         })
@@ -129,100 +122,69 @@ export default function Sidebar({ onCollapsedChange }) {
 
   const toggleCollapsed = useCallback(() => {
     const next = !collapsed;
-    setTooltip(null);
     setCollapsed(next);
     try {
       window.localStorage.setItem(RAIL_COLLAPSED_STORAGE_KEY, String(next));
     } catch {
-      // Ignore storage failures; the rail still toggles for this session.
+      // Session-only toggle if storage is unavailable.
     }
   }, [collapsed]);
 
-  // A collapsed-only tooltip must not linger after expanding or route changes.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTooltip(null);
-  }, [collapsed, pathname]);
-
-  const hideTooltip = useCallback(() => setTooltip(null), []);
-  const showTooltip = useCallback((event, label) => {
-    if (!collapsed) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const isRtl = readDirection() === "rtl";
-    setTooltip({
-      label,
-      pathname,
-      id: `rail-tooltip-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`,
-      style: {
-        top: rect.top + rect.height / 2,
-        left: isRtl ? rect.left - 8 : rect.right + 8,
-        transform: isRtl ? "translate(-100%, -50%)" : "translateY(-50%)",
-      },
-    });
-  }, [collapsed, pathname]);
-  const tooltipHandlers = (label) => (collapsed ? {
-    onMouseEnter: (event) => showTooltip(event, label),
-    onMouseLeave: hideTooltip,
-    onFocus: (event) => showTooltip(event, label),
-    onBlur: hideTooltip,
-  } : {});
-
   const handleShutdown = async () => {
     setIsShuttingDown(true);
-    try { await fetch("/api/version/shutdown", { method: "POST" }); } catch {}
+    try {
+      await fetch("/api/version/shutdown", { method: "POST" });
+    } catch {
+      // best-effort
+    }
     setIsShuttingDown(false);
     setShutdownOpen(false);
   };
 
-  const openShutdown = (event) => {
-    shutdownReturnFocusRef.current = event?.currentTarget || null;
-    setShutdownOpen(true);
-  };
-
-  const updateHref = UPDATER_CONFIG.installCmdLatest
-    ? "/dashboard/profile#updates"
-    : "/dashboard/profile";
+  const updateHref = UPDATER_CONFIG.installCmdLatest ? "/dashboard/profile#updates" : "/dashboard/profile";
   const versionTitle = `Version v${APP_CONFIG.version}${updateInfo ? ", update available" : ""}`;
-  const collapseLabel = collapsed ? "Expand navigation" : "Collapse navigation";
 
   return (
     <>
-      <aside className={cn("app-rail", collapsed && "is-collapsed")} aria-label="Dashboard navigation">
-        <Link href="/dashboard" className="app-rail__brand" aria-label={`${APP_CONFIG.name} dashboard home`}>
-          <Image src="/krouter9.png" alt="" width={32} height={32} className="app-rail__mark" />
-          <span className="app-rail__brand-text">
-            <span className="app-rail__brand-name">KRouter9</span>
-            <span className="app-rail__brand-sub">Gateway</span>
-          </span>
+      <aside className={cn("app-rail hidden shrink-0 flex-col border-e border-[var(--border)] bg-[var(--surface)] lg:flex", collapsed ? "w-[72px]" : "w-[236px]")} aria-label="Dashboard navigation">
+        <Link href="/dashboard" className="flex min-h-16 shrink-0 items-center gap-2 border-b border-[var(--border)] px-3" aria-label={`${APP_CONFIG.name} dashboard home`}>
+          <Image src="/krouter9.png" alt="" width={32} height={32} className="shrink-0 rounded-[var(--radius-compact)]" />
+          {!collapsed ? (
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-semibold text-[var(--text)]">KRouter9</span>
+              <span className="block truncate text-micro text-[var(--text-subtle)]">Gateway</span>
+            </span>
+          ) : null}
         </Link>
 
-        <nav id={RAIL_NAV_ID} className="app-rail__nav" aria-label="Dashboard destinations">
-          {ZONES.map((zoneGroup) => {
-            const items = zoneGroup.items.filter(([, , , gate]) => gate !== "translator" || enableTranslator);
-            if (!items.length) return null;
-            const labelId = `rail-zone-${zoneGroup.id}`;
+        <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Dashboard destinations">
+          {NAV_GROUPS.map((group) => {
+            const items = group.items.filter((item) => item.gate !== "translator" || enableTranslator);
+            if (items.length === 0) return null;
             return (
-              <div key={zoneGroup.id} className="app-rail__group" role="group" aria-labelledby={labelId}>
-                <p id={labelId} className="app-rail__zone-label">{zoneGroup.label}</p>
-                <ul className="app-rail__list">
-                  {items.map(([href, label, icon]) => {
-                    const selected = isDestinationActive(pathname, href);
+              <div key={group.id} role="group" aria-labelledby={`rail-zone-${group.id}`} className="mb-4">
+                {!collapsed ? (
+                  <p id={`rail-zone-${group.id}`} className="mb-1 px-2 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-subtle)]">
+                    {group.label}
+                  </p>
+                ) : null}
+                <ul className="space-y-0.5">
+                  {items.map((item) => {
+                    const selected = isNavDestinationActive(pathname, item.href);
                     return (
-                      <li key={href}>
+                      <li key={item.href}>
                         <Link
-                          href={href}
+                          href={item.href}
                           aria-current={selected ? "page" : undefined}
-                          className={cn("app-rail__link", selected && "is-current")}
-                          title={label}
-                          {...tooltipHandlers(label)}
+                          title={item.label}
+                          className={cn(
+                            "flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-2 text-sm font-medium transition-colors duration-[var(--duration-fast)]",
+                            selected ? "bg-[var(--accent-wash)] text-[var(--accent)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]",
+                            collapsed && "justify-center"
+                          )}
                         >
-                          <Icon
-                            name={icon}
-                            size={20}
-                            className={cn("app-rail__icon", selected && "is-filled")}
-                            aria-hidden="true"
-                          />
-                          <span className="app-rail__label">{label}</span>
+                          <Icon name={item.icon} size={20} filled={selected} />
+                          {!collapsed ? <span className="truncate">{item.label}</span> : null}
                           {selected ? <span className="sr-only">Current page</span> : null}
                         </Link>
                       </li>
@@ -234,84 +196,60 @@ export default function Sidebar({ onCollapsedChange }) {
           })}
         </nav>
 
-        <div className="app-rail__footer">
+        <div className="shrink-0 border-t border-[var(--border)] p-2">
           {collapsed ? (
             <Link
               href={updateInfo ? updateHref : "/dashboard/profile"}
-              className="app-rail__version-icon"
-              aria-label={versionTitle}
+              className="hit-target relative mb-1 flex min-h-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"
               title={versionTitle}
-              {...tooltipHandlers(versionTitle)}
+              aria-label={versionTitle}
             >
-              <Icon name="package" size={18} aria-hidden="true" />
-              <span
-                className={cn("app-rail__version-badge", updateInfo && "app-rail__version-badge--update")}
-                aria-hidden="true"
-              />
-            </Link>
-          ) : updateInfo ? (
-            <Link href={updateHref} className="app-rail__version app-rail__version--update" title={versionTitle} aria-label={versionTitle}>
-              <Icon name="download" size={16} aria-hidden="true" />
-              <span className="app-rail__version-text">{`v${APP_CONFIG.version}`}</span>
-              <span className="app-rail__version-update">{`Update v${updateInfo.latestVersion}`}</span>
+              <Icon name="inventory_2" size={18} />
+              <span aria-hidden="true" className={cn("absolute right-1.5 top-1.5 size-1.5 rounded-full", updateInfo ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]")} />
             </Link>
           ) : (
-            <span className="app-rail__version" title={versionTitle}>
-              <span className="app-rail__version-text">{`v${APP_CONFIG.version}`}</span>
-            </span>
+            <Link href={updateInfo ? updateHref : "/dashboard/profile"} className="mb-1 flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-hover)]">
+              <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", updateInfo ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]")} />
+              <span className="data-text truncate">v{APP_CONFIG.version}{updateInfo ? " \u2022 update available" : ""}</span>
+            </Link>
           )}
-
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            className="app-rail__collapse"
-            aria-label={collapseLabel}
-            aria-expanded={!collapsed}
-            aria-controls={RAIL_NAV_ID}
-            title={collapseLabel}
-            {...tooltipHandlers(collapseLabel)}
-          >
-            <Icon name={collapsed ? "chevron_right" : "chevron_left"} size={18} aria-hidden="true" />
-            <span className="app-rail__footer-label">{collapsed ? "Expand" : "Collapse"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={openShutdown}
-            className="app-rail__shutdown"
-            aria-label="Shutdown KRouter9"
-            title="Shutdown KRouter9"
-            {...tooltipHandlers("Shutdown KRouter9")}
-          >
-            <Icon name="power_settings_new" size={18} aria-hidden="true" />
-            <span className="app-rail__footer-label">Shutdown</span>
-          </button>
+          <div className={cn("flex gap-1", collapsed ? "flex-col" : "flex-row")}>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+              title={collapsed ? "Expand navigation" : "Collapse navigation"}
+              className="hit-target flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+            >
+              <Icon name={collapsed ? "dock_to_right" : "dock_to_left"} size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={(event) => {
+                shutdownReturnFocusRef.current = event.currentTarget;
+                setShutdownOpen(true);
+              }}
+              aria-label="Shut down KRouter9"
+              title="Shut down"
+              className="hit-target flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-control)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"
+            >
+              <Icon name="power_settings_new" size={18} />
+            </button>
+          </div>
         </div>
       </aside>
 
-      {collapsed && tooltip && tooltip.pathname === pathname ? (
-        <span id={tooltip.id} className="rail-tooltip" role="tooltip" style={tooltip.style}>{tooltip.label}</span>
-      ) : null}
-
       <ConfirmModal
-        isOpen={shutdownOpen}
-        onClose={() => {
-          setShutdownOpen(false);
-          shutdownReturnFocusRef.current?.focus?.();
-        }}
+        open={shutdownOpen}
+        onClose={() => setShutdownOpen(false)}
         onConfirm={handleShutdown}
-        title="Shutdown KRouter9?"
-        message="Active gateway requests will be interrupted. The server must be started again from the host."
-        confirmText="Shutdown"
-        cancelText="Cancel"
-        variant="danger"
-        loading={isShuttingDown}
+        confirming={isShuttingDown}
+        danger
+        title="Shut down KRouter9?"
+        message="This stops the gateway process on this host. Any in-flight requests will be dropped."
+        confirmLabel="Shut down"
+        returnFocusRef={shutdownReturnFocusRef}
       />
     </>
   );
 }
-
-export const NAV_GROUPS = ZONES;
-export const isNavDestinationActive = isDestinationActive;
-
-Sidebar.propTypes = { onCollapsedChange: PropTypes.func };

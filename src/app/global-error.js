@@ -1,69 +1,56 @@
 "use client";
 
-import { useEffect } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource/commit-mono/400.css";
-import "@fontsource/commit-mono/500.css";
-import "@fontsource/commit-mono/600.css";
+import "material-symbols/outlined.css";
 import "./globals.css";
 
-const themeBootScript = `(function(){try{var s=localStorage.getItem('theme');var t=s?(JSON.parse(s).state||{}).theme:'system';t=t||'system';var m=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&m)){document.documentElement.classList.add('dark')}}catch(e){}})();`;
-
-function readPersistedTheme() {
-  try {
-    const stored = localStorage.getItem("theme");
-    const theme = stored ? JSON.parse(stored)?.state?.theme : "system";
-    return theme === "dark" || theme === "light" ? theme : "system";
-  } catch {
-    return "system";
-  }
-}
-
-export default function GlobalError({ reset }) {
-  useEffect(() => {
-    const theme = readPersistedTheme();
-    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const isDark = theme === "dark" || (theme === "system" && systemDark);
-    document.documentElement.classList.toggle("dark", isDark);
-  }, []);
-
+/**
+ * Next.js App Router's global-error.js replaces the root <html>/<body>, so it
+ * bypasses the normal root layout entirely. It must import globals.css and
+ * the font CSS itself and apply the persisted theme so it renders with full
+ * Warm Relay tokens in both themes. DESIGN.md 9.2.
+ */
+export default function GlobalError({ error, reset }) {
   return (
-    <html lang="en" className="font-sans" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var raw=localStorage.getItem("theme");var theme="system";if(raw){try{theme=JSON.parse(raw).state.theme;}catch(e){}}var dark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(dark)document.documentElement.classList.add("dark");}catch(e){}})();`,
+          }}
+        />
       </head>
       <body className="font-sans antialiased">
-        <main className="warm-error-shell">
-          <section className="warm-error warm-error--global" role="alert">
-            <div className="warm-error__top">
-              <span className="warm-error__mark" aria-hidden="true">
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
-                  <path d="M12 9v4" />
-                  <path d="M12 17h.01" />
-                </svg>
+        <div className="flex min-h-dvh items-center justify-center bg-[var(--bg)] p-4">
+          <div className="panel w-full max-w-md p-8 text-center">
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-4 flex size-12 items-center justify-center rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] text-[var(--danger)]"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 28 }}>
+                error
               </span>
-              <p className="warm-error__code data-text">Interface error</p>
             </div>
-            <div className="warm-error__body">
-              <h1>This section could not render.</h1>
-              <p>An unexpected interface error interrupted this view. Retry the view or return to the dashboard.</p>
+            <h1 className="page-title">Something went wrong.</h1>
+            {error?.digest ? <p className="data-text mt-2 text-xs text-[var(--text-subtle)]">Ref: {error.digest}</p> : null}
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+              >
+                Retry
+              </button>
+              <a
+                href="/dashboard"
+                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
+              >
+                Dashboard
+              </a>
             </div>
-            <div className="warm-error__actions">
-              <button type="button" className="btn-primary" onClick={() => reset()}>Retry</button>
-              <a className="btn-secondary" href="/dashboard">Dashboard</a>
-            </div>
-          </section>
-        </main>
+          </div>
+        </div>
       </body>
     </html>
   );

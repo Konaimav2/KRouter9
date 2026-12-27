@@ -33,12 +33,13 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Apply persisted theme before first paint so a reload does not flash the
-            default (light) theme before the client store hydrates. Mirrors the
-            zustand-persist "theme" key and the `dark` class applyTheme() sets. */}
+        {/* Apply the persisted theme before first paint so a reload never
+            flashes the default (light) theme before the client store
+            hydrates. Mirrors zustand-persist's "theme" key and the `dark`
+            class applyTheme() sets. See DESIGN.md 5.5. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=localStorage.getItem('theme');var t=s?(JSON.parse(s).state||{}).theme:'system';t=t||'system';var m=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&m)){document.documentElement.classList.add('dark')}}catch(e){}})();`,
+            __html: `(function(){try{var raw=localStorage.getItem("theme");var theme="system";if(raw){try{theme=JSON.parse(raw).state.theme;}catch(e){}}var dark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(dark)document.documentElement.classList.add("dark");}catch(e){}})();`,
           }}
         />
         <script
@@ -49,11 +50,9 @@ export default function RootLayout({ children }) {
       </head>
       <body className="font-sans antialiased">
         <ThemeProvider>
-          <RuntimeI18nProvider>
-            {children}
-          </RuntimeI18nProvider>
+          <RuntimeI18nProvider>{children}</RuntimeI18nProvider>
         </ThemeProvider>
-        <GoogleAnalytics gaId={"G-LC959F603F"} />
+        <GoogleAnalytics gaId="G-LC959F603F" />
       </body>
     </html>
   );

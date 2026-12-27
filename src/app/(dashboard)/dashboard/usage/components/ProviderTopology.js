@@ -1,383 +1,352 @@
 "use client";
 
-import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import {
-  ReactFlow,
-  Handle,
-  Position,
-  Controls,
-  BaseEdge,
-  getBezierPath,
-} from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
-import { AI_PROVIDERS } from "@/shared/constants/providers";
-import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
+  Panel,
+  PanelHeader,
+  PanelBody,
+  Badge,
+  Button,
+  Icon,
+  LoadFailedState,
+  Loading,
+} from "@/shared/components";
+import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
+import { formatNumber, formatClock } from "./format";
 
-// Force-stop FE animation if a provider stays active longer than this
-const FE_ACTIVE_TIMEOUT_MS = 60000;
-const FE_ACTIVE_TICK_MS = 1000;
-
-function getProviderConfig(providerId) {
-  return AI_PROVIDERS[providerId] || { name: providerId };
+function providerLabel(providerId) {
+  if (!providerId) return "N/A";
+  const byAlias = typeof getProviderByAlias === "function" ? getProviderByAlias(providerId) : null;
+  return AI_PROVIDERS?.[providerId]?.name || byAlias?.name || providerId;
 }
 
-function getProviderImageUrl(providerId) {
-  return getProviderIconSrc(providerId);
+async function fetchJson(url) {
+  const res = await fetch(url, { cache: "no-store" });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
 }
 
-// Custom provider node - rectangle with image + name
-function ProviderNode({ data }) {
-  const { label, imageUrl, textIcon, active } = data;
-  const [imgError, setImgError] = useState(false);
-  return (
-    <div
-      className={`flex min-h-11 items-center gap-2.5 rounded-[var(--radius-control)] border bg-[var(--surface)] px-4 py-2.5 ${active ? "border-[var(--accent)]" : "border-[var(--border)]"}`}
-      style={{ minWidth: "150px" }}
-    >
-      <Handle type="target" position={Position.Top} id="top" className="!bg-transparent !border-0 !w-0 !h-0" />
-      <Handle type="target" position={Position.Bottom} id="bottom" className="!bg-transparent !border-0 !w-0 !h-0" />
-      <Handle type="target" position={Position.Left} id="left" className="!bg-transparent !border-0 !w-0 !h-0" />
-      <Handle type="target" position={Position.Right} id="right" className="!bg-transparent !border-0 !w-0 !h-0" />
+function connectionHealth(conn) {
+  const status = String(conn?.testStatus || "").toLowerCase();
+  if (status === "error" || status === "refresh-invalid" || conn?.lastError) return "danger";
+  if (status === "active") return "success";
+  return "neutral";
+}
 
-      {/* Provider icon */}
-      <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-compact)] bg-[var(--surface-muted)]">
-        {imageUrl && !imgError ? (
-          <img
-            src={imageUrl}
-            alt={label}
-            className="size-6 rounded-[var(--radius-compact)] object-contain"
-            loading="lazy"
-            decoding="async"
-            onError={() => {
-              const m = imageUrl?.match(/^\/providers\/([^/]+)\.png$/i);
-              if (m) markProviderIconMissing(m[1]);
-              setImgError(true);
-            }}
-          />
-        ) : (
-          <span className="text-sm font-bold text-[var(--accent)]">{textIcon}</span>
-        )}
-      </div>
+export default function ProviderTopology({ stats }) {
+  const [nodes, setNodes] = useState([]);
+  const [connections, setConnections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [providersError, setProvidersError] = useState("");
+  const [nodesError, setNodesError] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
-      {/* Provider name */}
-      <span className="truncate text-sm font-medium text-[var(--text)]">
-        {label}
-      </span>
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [nodesResult, providersResult] = await Promise.allSettled([
+      fetchJson("/api/provider-nodes"),
+      fetchJson("/api/providers?mode=full"),
+    ]);
 
-      {/* Active indicator */}
-      {active && <span className="size-2 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden="true" />}
-    </div>
+    if (providersResult.status === "fulfilled") {
+      setConnections(Array.isArray(providersResult.value?.connections) ? providersResult.value.connections : []);
+      setProvidersError("");
+    } else {
+      setProvidersError(providersResult.reason?.message || "network error");
+    }
+
+    if (nodesResult.status === "fulfilled") {
+      setNodes(Array.isArray(nodesResult.value?.nodes) ? nodesResult.value.nodes : []);
+      setNodesError("");
+    } else {
+      setNodesError(nodesResult.reason?.message || "network error");
+    }
+
+    setLoaded(true);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const nodeIds = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
+
+  const nodeRows = useMemo(
+    () =>
+      nodes.map((node) => ({
+        node,
+        connections: connections.filter((conn) => conn.provider === node.id),
+      })),
+    [nodes, connections]
   );
-}
 
-ProviderNode.propTypes = {
-  data: PropTypes.object.isRequired,
-};
+  const directGroups = useMemo(() => {
+    const map = new Map();
+    for (const conn of connections) {
+      if (nodeIds.has(conn.provider)) continue;
+      const key = conn.provider || "unknown";
+      if (!map.has(key)) {
+        map.set(key, { id: key, label: providerLabel(key), count: 0, active: 0, errors: 0 });
+      }
+      const group = map.get(key);
+      group.count += 1;
+      if (conn.isActive !== false) group.active += 1;
+      if (connectionHealth(conn) === "danger" || conn.isActive === false) group.errors += 1;
+    }
+    return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [connections, nodeIds]);
 
-// Center KRouter9 node
-function RouterNode({ data }) {
-  const powering = (data.activeCount || 0) > 0;
-  return (
-    <div
-      className={`relative z-[1] flex min-h-11 min-w-[130px] items-center justify-center rounded-[var(--radius-control)] border px-5 py-3 ${powering ? "border-[var(--accent)] bg-[var(--accent-pill-bg)]" : "border-[var(--border-strong)] bg-[var(--surface)]"}`}
-    >
-      <Handle type="source" position={Position.Top} id="top" className="!bg-transparent !border-0 !w-0 !h-0" />
-      <Handle type="source" position={Position.Bottom} id="bottom" className="!bg-transparent !border-0 !w-0 !h-0" />
-      <Handle type="source" position={Position.Left} id="left" className="!bg-transparent !border-0 !w-0 !h-0" />
-      <Handle type="source" position={Position.Right} id="right" className="!bg-transparent !border-0 !w-0 !h-0" />
+  const activeRequests = Array.isArray(stats?.activeRequests) ? stats.activeRequests : [];
+  const recentRequests = Array.isArray(stats?.recentRequests) ? stats.recentRequests : [];
+  const errorProvider = stats?.errorProvider || "";
+  const activeTotal = activeRequests.reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+  const lastRecent = recentRequests[0] || null;
 
-      <img
-        src="/favicon.svg"
-        alt="KRouter9"
-        className="me-2 size-6"
-        loading="lazy"
-        decoding="async"
-      />
-      <span className="text-sm font-bold text-[var(--text)]">
-        KRouter9
-      </span>
-      {data.activeCount > 0 && (
-        <span className="ms-2 rounded-[var(--radius-pill)] bg-[var(--accent)] px-1.5 py-0.5 font-mono text-xs font-bold text-[var(--on-accent)]">
-          {data.activeCount}
-        </span>
-      )}
-    </div>
-  );
-}
-
-RouterNode.propTypes = {
-  data: PropTypes.object.isRequired,
-};
-
-function TopologyEdge({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-  style = {},
-  data,
-}) {
-  const [edgePath] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
-  const active = !!data?.active;
-  const stroke = style.stroke || "var(--border)";
-  return <BaseEdge id={id} path={edgePath} style={{ ...style, stroke, strokeWidth: active ? Math.max(Number(style.strokeWidth) || 1, 2.5) : style.strokeWidth }} />;
-}
-
-TopologyEdge.propTypes = {
-  id: PropTypes.string,
-  sourceX: PropTypes.number,
-  sourceY: PropTypes.number,
-  targetX: PropTypes.number,
-  targetY: PropTypes.number,
-  sourcePosition: PropTypes.string,
-  targetPosition: PropTypes.string,
-  style: PropTypes.object,
-  data: PropTypes.object,
-};
-
-const nodeTypes = { provider: ProviderNode, router: RouterNode };
-const edgeTypes = { topology: TopologyEdge };
-
-// Place N nodes evenly along an ellipse around the router center.
-function buildLayout(providers, activeSet, lastSet, errorSet) {
-  const nodeW = 180;
-  const nodeH = 30;
-  const routerW = 120;
-  const routerH = 44;
-  const nodeGap = 24;
-
-  const count = providers.length;
-
-  // Compute rx so arc spacing between nodes >= nodeW + nodeGap
-  const minRx = ((nodeW + nodeGap) * count) / (2 * Math.PI);
-  const rx = Math.max(320, minRx);
-  const ry = Math.max(200, rx * 0.55); // ellipse ratio ~0.55
-  if (count === 0) {
-    return {
-      nodes: [{ id: "router", type: "router", position: { x: 0, y: 0 }, data: { activeCount: 0 }, draggable: false }],
-      edges: [],
-    };
-  }
-
-  const nodes = [];
-  const edges = [];
-
-  nodes.push({
-    id: "router",
-    type: "router",
-    position: { x: -routerW / 2, y: -routerH / 2 },
-    data: { activeCount: activeSet.size },
-    draggable: false,
-  });
-
-  const edgeStyle = (active, last, error) => {
-    if (error) return { stroke: "var(--danger)", strokeWidth: 2.5, opacity: 0.9 };
-    if (active) return { stroke: "var(--accent)", strokeWidth: 3, opacity: 1 };
-    if (last) return { stroke: "var(--warning)", strokeWidth: 2, opacity: 0.7 };
-    return { stroke: "var(--border)", strokeWidth: 1, opacity: 0.3 };
+  const activeCountFor = (providerId, label) => {
+    return activeRequests
+      .filter((item) => item.provider === providerId || item.provider === label)
+      .reduce((sum, item) => sum + (Number(item.count) || 0), 0);
   };
 
-  providers.forEach((p, i) => {
-    const config = getProviderConfig(p.provider);
-    const active = activeSet.has(p.provider?.toLowerCase());
-    const last = !active && lastSet.has(p.provider?.toLowerCase());
-    const error = !active && errorSet.has(p.provider?.toLowerCase());
-    const nodeId = `provider-${p.provider}`;
-    const data = {
-      label: (config.name !== p.provider ? config.name : null) || p.nodeName || p.name || p.provider,
-      imageUrl: getProviderImageUrl(p.provider),
-      textIcon: config.textIcon || (p.provider || "?").slice(0, 2).toUpperCase(),
-      active,
-    };
-
-    // Distribute evenly starting from top (-pi/2), clockwise
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
-    const cx = rx * Math.cos(angle);
-    const cy = ry * Math.sin(angle);
-
-    // Pick router handle closest to the node direction
-    let sourceHandle, targetHandle;
-    if (Math.abs(angle + Math.PI / 2) < Math.PI / 4 || Math.abs(angle - 3 * Math.PI / 2) < Math.PI / 4) {
-      sourceHandle = "top"; targetHandle = "bottom";
-    } else if (Math.abs(angle - Math.PI / 2) < Math.PI / 4) {
-      sourceHandle = "bottom"; targetHandle = "top";
-    } else if (cx > 0) {
-      sourceHandle = "right"; targetHandle = "left";
-    } else {
-      sourceHandle = "left"; targetHandle = "right";
-    }
-
-    nodes.push({
-      id: nodeId,
-      type: "provider",
-      position: { x: cx - nodeW / 2, y: cy - nodeH / 2 },
-      data,
-      draggable: false,
-    });
-
-    edges.push({
-      id: `e-${nodeId}`,
-      type: "topology",
-      source: "router",
-      sourceHandle,
-      target: nodeId,
-      targetHandle,
-      animated: false,
-      data: { active },
-      style: edgeStyle(active, last, error),
-    });
-  });
-
-  return { nodes, edges };
-}
-
-export default function ProviderTopology({ providers = [], activeRequests = [], lastProvider = "", errorProvider = "" }) {
-  // Serialize to stable string keys so useMemo only re-runs when values actually change
-  const activeKey = useMemo(
-    () => activeRequests.map((r) => r.provider?.toLowerCase()).filter(Boolean).sort().join(","),
-    [activeRequests]
-  );
-  const lastKey = lastProvider?.toLowerCase() || "";
-  const errorKey = errorProvider?.toLowerCase() || "";
-
-  const rawActiveSet = useMemo(() => new Set(activeKey ? activeKey.split(",") : []), [activeKey]);
-  const lastSet = useMemo(() => new Set(lastKey ? [lastKey] : []), [lastKey]);
-  const errorSet = useMemo(() => new Set(errorKey ? [errorKey] : []), [errorKey]);
-
-  // Track firstSeen per active provider; drop provider if running too long (BE stuck)
-  const firstSeenRef = useRef({});
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const seen = firstSeenRef.current;
-    const now = Date.now();
-    for (const p of rawActiveSet) {
-      if (!seen[p]) seen[p] = now;
-    }
-    for (const p of Object.keys(seen)) {
-      if (!rawActiveSet.has(p)) delete seen[p];
-    }
-  }, [rawActiveSet]);
-
-  useEffect(() => {
-    if (rawActiveSet.size === 0) return;
-    const id = setInterval(() => setTick((t) => t + 1), FE_ACTIVE_TICK_MS);
-    return () => clearInterval(id);
-  }, [rawActiveSet]);
-
-  const activeSet = useMemo(() => {
-    const now = Date.now();
-    const filtered = new Set();
-    for (const p of rawActiveSet) {
-      const ts = firstSeenRef.current[p];
-      if (!ts || now - ts < FE_ACTIVE_TIMEOUT_MS) filtered.add(p);
-    }
-    return filtered;
-  }, [rawActiveSet, tick]);
-
-  const { nodes, edges } = useMemo(
-    () => buildLayout(providers, activeSet, lastSet, errorSet),
-    [providers, activeSet, lastSet, errorSet]
-  );
-
-  // Stable key — only remount when provider list changes
-  const providersKey = useMemo(
-    () => providers.map((p) => p.provider).sort().join(","),
-    [providers]
-  );
-
-  const rfInstance = useRef(null);
-  const containerRef = useRef(null);
-  const fitOpts = { padding: 0.2, duration: 0 };
-  const onInit = useCallback((instance) => {
-    rfInstance.current = instance;
-    setTimeout(() => instance.fitView(fitOpts), 50);
-  }, []);
-
-  // Re-fit on container resize
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      if (rfInstance.current) rfInstance.current.fitView(fitOpts);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Re-fit when node count/layout changes
-  useEffect(() => {
-    if (rfInstance.current) {
-      const id = setTimeout(() => rfInstance.current.fitView(fitOpts), 50);
-      return () => clearTimeout(id);
-    }
-  }, [nodes.length]);
+  const hasNothing = loaded && !providersError && !nodesError && nodes.length === 0 && connections.length === 0;
 
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-2 text-xs text-[var(--text-muted)]">
-        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-[var(--radius-pill)] bg-[var(--accent)]" />Active route</span>
-        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-[var(--radius-pill)] bg-[var(--success)]" />Last provider</span>
-        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-[var(--radius-pill)] bg-[var(--danger)]" />Error provider</span>
-        <span className="ms-auto font-mono tabular-nums">{providers.length} connected</span>
-      </div>
-      <div ref={containerRef} className="h-[320px] w-full min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] sm:h-[480px]">
-        {providers.length === 0 ? (
-          <div className="flex h-full items-center justify-center px-4 text-center text-sm text-[var(--text-muted)]">
-            No providers connected
+    <Panel className="min-w-0 overflow-hidden">
+      <PanelHeader
+        title="Provider topology"
+        count={loaded && !providersError ? connections.length : undefined}
+        actions={
+          errorProvider ? (
+            <Badge tone="warning" dot className="max-w-[min(14rem,100%)]">Recent errors: {errorProvider}</Badge>
+          ) : (
+            <Badge tone="success" dot>No recent provider errors</Badge>
+          )
+        }
+      />
+      <PanelBody className="flex flex-col gap-4">
+        {loading && !loaded ? <Loading label="Loading provider topology" rows={3} /> : null}
+
+        {!loading && providersError && !loaded ? (
+          <LoadFailedState
+            title="Provider topology could not be loaded"
+            message={`${providersError}. Retry to load connections.`}
+            onRetry={load}
+            retrying={loading}
+          />
+        ) : null}
+
+        {providersError && loaded ? (
+          <LoadFailedState
+            title="Provider connections could not be loaded"
+            message={`${providersError}. Node names may still be listed, but connections are unknown.`}
+            onRetry={load}
+            retrying={loading}
+          />
+        ) : null}
+
+        {nodesError ? (
+          <p className="m-0 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-3 py-2 text-sm leading-5 text-[var(--text)]">
+            Provider nodes could not be loaded ({nodesError}). Direct providers are still shown.
+          </p>
+        ) : null}
+
+        {hasNothing ? (
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <span className="grid size-11 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+              <Icon name="hub" size={22} />
+            </span>
+            <p className="m-0 text-sm font-semibold text-[var(--text)]">No provider connections are configured.</p>
+            <p className="m-0 max-w-prose text-sm leading-5 text-[var(--text-muted)]">
+              Add a provider connection to see routing topology and active requests here.
+            </p>
+            <Link
+              href="/dashboard/providers"
+              className="hit-target inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
+            >
+              Open providers
+            </Link>
           </div>
-        ) : (
-          <ReactFlow
-            key={providersKey}
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            fitView
-            fitViewOptions={fitOpts}
-            minZoom={0.1}
-            maxZoom={2}
-            onInit={onInit}
-            proOptions={{ hideAttribution: true }}
-            panOnDrag
-            zoomOnScroll
-            zoomOnPinch
-            zoomOnDoubleClick
-            preventScrolling={false}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            elementsSelectable={false}
-          >
-            <Controls showInteractive={false} className="react-flow-controls-custom" />
-          </ReactFlow>
-        )}
-      </div>
-    </div>
+        ) : null}
+
+        {!hasNothing ? (
+          <>
+            <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
+              {[
+                { label: "Active requests", value: formatNumber(activeTotal) },
+                { label: "Provider nodes", value: formatNumber(nodes.length) },
+                { label: "Direct providers", value: formatNumber(directGroups.length) },
+                { label: "Last completed", value: lastRecent ? lastRecent.provider || "N/A" : "N/A" },
+              ].map((cell) => (
+                <div key={cell.label} className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] px-3 py-2">
+                  <dt className="text-micro uppercase text-[var(--text-muted)]">{cell.label}</dt>
+                  <dd className="data-text m-0 truncate text-[15px] font-semibold text-[var(--text)]">{cell.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+              <section aria-labelledby="topology-nodes-heading" className="min-w-0">
+                <h3 id="topology-nodes-heading" className="m-0 mb-2 text-sm font-semibold text-[var(--text)]">
+                  Provider nodes
+                </h3>
+                {nodeRows.length === 0 ? (
+                  <p className="m-0 text-sm text-[var(--text-muted)]">No provider nodes configured.</p>
+                ) : (
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                    {nodeRows.map(({ node, connections: nodeConnections }) => (
+                      <li key={node.id} className="min-w-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0 truncate text-sm font-medium text-[var(--text)]">{node.name || node.id}</span>
+                          <span className="data-text rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">
+                            {node.prefix || node.id}
+                          </span>
+                        </div>
+                        <p className="data-text m-0 mt-1 break-all text-xs text-[var(--text-muted)]">
+                          {node.baseUrl || "Base URL not recorded"}
+                        </p>
+                        <ul className="m-0 mt-2 flex list-none flex-col gap-1 border-t border-[var(--border-subtle)] pt-2 p-0">
+                          {nodeConnections.length === 0 ? (
+                            <li className="text-xs text-[var(--text-muted)]">No bound connections.</li>
+                          ) : (
+                            nodeConnections.map((conn) => (
+                              <li key={conn.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="min-w-0 truncate text-[var(--text)]">{conn.name || conn.id}</span>
+                                <span className="flex items-center gap-1">
+                                  {activeCountFor(node.id, node.name) > 0 ? (
+                                    <Badge tone="accent" compact>{activeCountFor(node.id, node.name)} active</Badge>
+                                  ) : null}
+                                  <Badge tone={connectionHealth(conn)} dot compact>
+                                    {conn.isActive === false ? "Disabled" : conn.testStatus || "Active"}
+                                  </Badge>
+                                </span>
+                              </li>
+                            ))
+                          )}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section aria-labelledby="topology-direct-heading" className="min-w-0">
+                <h3 id="topology-direct-heading" className="m-0 mb-2 text-sm font-semibold text-[var(--text)]">
+                  Direct providers
+                </h3>
+                {directGroups.length === 0 ? (
+                  <p className="m-0 text-sm text-[var(--text-muted)]">No direct provider connections.</p>
+                ) : (
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                    {directGroups.map((group) => {
+                      const active = activeCountFor(group.id, group.label);
+                      return (
+                        <li
+                          key={group.id}
+                          className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] py-2 last:border-b-0"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm text-[var(--text)]">{group.label}</span>
+                            <span className="data-text block truncate text-xs text-[var(--text-muted)]">
+                              {group.count} connection{group.count === 1 ? "" : "s"}, {group.active} active
+                            </span>
+                          </span>
+                          <span className="flex flex-wrap items-center gap-1">
+                            {active > 0 ? <Badge tone="accent" compact>{active} active</Badge> : null}
+                            {group.errors > 0 ? <Badge tone="warning" dot compact>{group.errors} issue{group.errors === 1 ? "" : "s"}</Badge> : null}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </div>
+
+            <section aria-labelledby="topology-live-heading" className="min-w-0 border-t border-[var(--border-subtle)] pt-4">
+              <h3 id="topology-live-heading" className="m-0 mb-2 text-sm font-semibold text-[var(--text)]">
+                Live activity
+              </h3>
+              {activeRequests.length > 0 ? (
+                <ul className="m-0 mb-3 flex list-none flex-col gap-1 p-0">
+                  {activeRequests.map((item, index) => (
+                    <li key={`${item.model}-${item.account}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate">
+                        <span className="data-text text-[13px] text-[var(--text)]">{item.model || "N/A"}</span>
+                        <span className="text-[var(--text-muted)]"> on {item.provider || "N/A"}</span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span className="truncate text-xs text-[var(--text-muted)]">{item.account || "N/A"}</span>
+                        <Badge tone="accent" compact>{item.count || 0} active</Badge>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="m-0 mb-3 text-sm text-[var(--text-muted)]">No active requests right now.</p>
+              )}
+
+              <h4 className="m-0 mb-1 text-xs font-medium text-[var(--text-muted)]">Recent requests</h4>
+              {recentRequests.length === 0 ? (
+                <p className="m-0 text-sm text-[var(--text-muted)]">No recent requests recorded.</p>
+              ) : (
+                <div className="max-w-full overflow-x-auto">
+                  <table className="w-full min-w-[520px] border-collapse text-start text-[13px]">
+                    <thead>
+                      <tr>
+                        {["When", "Model", "Provider", "Tokens", "Status"].map((label, index) => (
+                          <th
+                            key={label}
+                            scope="col"
+                            className={`border-b border-[var(--border-subtle)] py-1.5 pe-3 font-medium text-[var(--text-muted)] ${index >= 3 ? "text-end" : "text-start"}`}
+                          >
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentRequests.slice(0, 6).map((item, index) => (
+                        <tr key={`${item.timestamp}-${index}`} className="border-b border-[var(--border-subtle)] last:border-b-0">
+                          <td className="whitespace-nowrap py-1.5 pe-3 data-text text-[var(--text-muted)]">
+                            {item.timestamp ? formatClock(item.timestamp) : "Not recorded"}
+                          </td>
+                          <td className="max-w-[10rem] truncate py-1.5 pe-3" title={item.model || undefined}>{item.model || "N/A"}</td>
+                          <td className="py-1.5 pe-3">{item.provider || "N/A"}</td>
+                          <td className="data-text py-1.5 pe-3 text-end">
+                            {formatNumber((Number(item.promptTokens) || 0) + (Number(item.completionTokens) || 0))}
+                          </td>
+                          <td className="py-1.5 text-end">
+                            <Badge tone={item.status === "ok" || item.status === "success" ? "success" : "warning"} compact>
+                              {item.status || "N/A"}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        ) : null}
+
+        {!loading && loaded ? (
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" icon="refresh" onClick={load} disabled={loading}>
+              {loading ? "Refreshing..." : "Refresh topology"}
+            </Button>
+          </div>
+        ) : null}
+      </PanelBody>
+    </Panel>
   );
 }
 
 ProviderTopology.propTypes = {
-  providers: PropTypes.arrayOf(PropTypes.shape({
-    id: PropTypes.string,
-    provider: PropTypes.string,
-    name: PropTypes.string,
-  })),
-  activeRequests: PropTypes.arrayOf(PropTypes.shape({
-    provider: PropTypes.string,
-    model: PropTypes.string,
-    account: PropTypes.string,
-  })),
-  lastProvider: PropTypes.string,
-  errorProvider: PropTypes.string,
+  stats: PropTypes.object,
 };

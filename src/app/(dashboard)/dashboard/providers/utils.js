@@ -1,3 +1,9 @@
+// Pure helpers shared by the Providers list and detail pages: status-filter
+// vocabulary (list filter chips + the Add Endpoint confirmation), and
+// readable `custom-<slug>` URLs for custom OpenAI/Anthropic-compatible
+// endpoints (F16-routes) so bookmarks survive a rename and stay more
+// readable than a raw node id.
+
 export const STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "active", label: "Active" },

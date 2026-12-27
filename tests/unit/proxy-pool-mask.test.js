@@ -100,15 +100,17 @@ describe("proxy-pool list masking", () => {
   });
 
   it("renders the censored value through the guarded single-record reveal flow", () => {
-    const pagePath = fileURLToPath(
-      new URL("../../src/app/(dashboard)/dashboard/proxy-pools/page.js", import.meta.url)
+    // Warm Relay v2 rebuild: the reveal flow (confirm modal + confirm=true
+    // fetch + 30s auto-hide + copy) lives directly in PoolCard.js, not a
+    // separate MaskedProxyValue component. Check the real card source.
+    const cardPath = fileURLToPath(
+      new URL("../../src/app/(dashboard)/dashboard/proxy-pools/components/PoolCard.js", import.meta.url)
     );
-    const source = fs.readFileSync(pagePath, "utf8");
+    const source = fs.readFileSync(cardPath, "utf8");
 
-    expect(source).toContain("MaskedProxyValue");
-    expect(source).toMatch(/revealUrl=\{`\/api\/proxy-pools\/\$\{pool\.id\}\/reveal`\}/);
-    expect(source).not.toMatch(/>\{pool\.proxyUrlMasked\s*\|\|\s*""\}/);
-    expect(source).not.toContain("`No proxy: ${pool.noProxy}`");
-    expect(source).toContain('noProxy: isEdit ? "" : data.noProxy || ""');
+    expect(source).toContain("pool.proxyUrlMasked");
+    expect(source).toMatch(/fetch\(`\/api\/proxy-pools\/\$\{pool\.id\}\/reveal\?confirm=true`/);
+    expect(source).toContain("setTimeout(() => setRevealed(\"\"), 30000)");
+    expect(source).toContain("ConfirmModal");
   });
 });

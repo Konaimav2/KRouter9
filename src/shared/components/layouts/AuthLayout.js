@@ -1,22 +1,15 @@
 "use client";
 
-import PropTypes from "prop-types";
-import ThemeToggle from "../ThemeToggle";
+import ThemeToggle from "@/shared/components/ThemeToggle";
 
+/** Minimal centered shell for login/callback. DESIGN.md 9.3. */
 export default function AuthLayout({ children }) {
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent-pill-bg)] selection:text-[var(--accent)]">
-      <div className="absolute top-6 end-6 z-20">
-        <ThemeToggle variant="card" />
+    <div className="flex min-h-dvh flex-col bg-[var(--bg)]">
+      <div className="flex justify-end p-4">
+        <ThemeToggle />
       </div>
-
-      <main className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center p-4 sm:p-6">
-        {children}
-      </main>
+      <main className="flex flex-1 items-center justify-center px-4 pb-16">{children}</main>
     </div>
   );
 }
-
-AuthLayout.propTypes = {
-  children: PropTypes.node.isRequired,
-};

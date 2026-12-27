@@ -1,25 +1,57 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Badge, CopyButton, cn } from "@/shared/components";
 
-export default function EndpointRow({ label, url, copyId, copied, onCopy, status = "Configured", access = "Host", disabled = false, actions }) {
-  const healthy = /reachable|connected/i.test(status);
-  const neutral = status === "Off" || status === "Configured";
-  const pillTone = healthy
-    ? "border-[color-mix(in_srgb,var(--success)_32%,transparent)] bg-[var(--success-pill-bg)] text-[var(--success)]"
-    : neutral
-      ? "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
-      : "border-[color-mix(in_srgb,var(--warning)_32%,transparent)] bg-[var(--warning-pill-bg)] text-[var(--warning)]";
+/**
+ * One URL row inside an endpoint panel: label + status pill, monospace URL with
+ * a Copy button, optional helper line and trailing actions. DESIGN.md 7.3/9.2.
+ */
+export default function EndpointRow({
+  label,
+  url,
+  configured = Boolean(url),
+  status,
+  helper,
+  actions,
+  copyAriaLabel,
+}) {
+  const pill = typeof status === "string"
+    ? { label: status, tone: "neutral" }
+    : status;
+
   return (
-    <div className="grid min-w-0 gap-2 border-b border-[var(--border)] px-4 py-3 last:border-b-0 md:grid-cols-[7rem_8rem_minmax(0,1fr)_7rem_minmax(9rem,auto)] md:items-center">
-      <span className="text-sm font-medium text-[var(--text)]">{label}</span>
-      <span className={`inline-flex w-fit items-center rounded-[var(--radius-pill)] border px-2.5 py-0.5 text-xs font-semibold ${pillTone}`}>{status}</span>
-      <code className="min-w-0 truncate font-[var(--font-data)] text-[13px] text-[var(--text-muted)]" title={url}>{url}</code>
-      <span className="text-xs text-[var(--text-muted)]">{access}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <button type="button" disabled={disabled} onClick={() => onCopy(url, copyId)} className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-hover)] disabled:text-[var(--text-subtle)] disabled:hover:bg-transparent" aria-label={`Copy ${label} endpoint`}>{copied === copyId ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{copied === copyId ? "Copied" : "Copy"}</button>
-        {actions}
+    <div className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-[var(--text)]">{label}</span>
+          {pill ? (
+            <Badge tone={pill.tone || "neutral"} dot>
+              {pill.label}
+            </Badge>
+          ) : null}
+        </div>
+        <div className="mt-2 flex min-w-0 items-center gap-1">
+          <code
+            className={cn(
+              "data-text min-w-0 flex-1 truncate rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-2 py-1.5 text-[13px]",
+              configured ? "text-[var(--text)]" : "text-[var(--text-muted)]"
+            )}
+            title={configured && url ? url : undefined}
+          >
+            {configured && url ? url : "Not configured"}
+          </code>
+          {configured && url ? (
+            <CopyButton
+              value={url}
+              iconOnly
+              label="Copy URL"
+              ariaLabel={copyAriaLabel || `Copy ${label} URL`}
+            />
+          ) : null}
+        </div>
+        {helper ? <p className="mt-1.5 text-xs leading-5 text-[var(--text-muted)]">{helper}</p> : null}
       </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

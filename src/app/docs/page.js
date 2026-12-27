@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import CopyButton from "./CopyButton";
 import DocsJumpMenu from "./DocsJumpMenu";
 import { getGatewayOrigin } from "@/shared/utils/gatewayOrigin";
@@ -61,8 +62,7 @@ const ERROR_STATUSES = [
   ["502 / 503 / 504", "Upstream failure"],
 ];
 
-const slug = (value) =>
-  value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+const slug = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 const json = (value) => JSON.stringify(value, null, 2);
 
 function curlExample(endpoint) {
@@ -96,42 +96,43 @@ function clientExample(endpoint) {
     ...endpoint.extraHeaders,
     ...(endpoint.body ? { "Content-Type": "application/json" } : {}),
   };
-  const options = [
-    `method: "${endpoint.method}"`,
-    `headers: ${JSON.stringify(headers, null, 2)}`,
-  ];
+  const options = [`method: "${endpoint.method}"`, `headers: ${JSON.stringify(headers, null, 2)}`];
   if (endpoint.body) options.push(`body: JSON.stringify(${json(endpoint.body)})`);
   return `const baseUrl = ${JSON.stringify(GATEWAY_ORIGIN)};\nconst response = await fetch(\`${"${baseUrl}"}${path}\`, {\n  ${options.join(",\n  ")}\n});\n${endpoint.output ? "const audio = await response.blob();" : "const result = await response.json();"}`;
 }
 
 const QUICKSTART = curlExample(ENDPOINTS[0][1][0]);
 
-const SECTION_SCROLL_MARGIN = "calc(var(--docs-header-offset, 4.5rem) + 1rem)";
+// Published to --docs-header-offset by a tiny inline measuring script would
+// be ideal, but the header height here is fixed (64px) so a static fallback
+// is exact and needs no JS. DESIGN.md 6.3 "focus not obscured" pattern.
+const SECTION_SCROLL_MARGIN = "calc(4rem + 1rem)";
 
 function CodeExample({ label, text, language = "json" }) {
   return (
-    <div className="code-surface docs-code min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)]">
-      <div className="docs-code__bar min-w-0 max-w-full">
-        <span className="docs-code__label data-text">{label}</span>
+    <div className="code-surface min-w-0 max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)]">
+      <div className="flex min-h-11 min-w-0 max-w-full items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
+        <span className="data-text text-micro text-[var(--code-muted)]">{label}</span>
         <CopyButton label={`Copy ${label}`} text={text} tone="code" />
       </div>
-      <pre tabIndex={0} role="group" aria-label={label} className="docs-code__pre min-w-0 max-w-full overflow-x-auto p-4 text-xs leading-5 text-[var(--code-fg)]"><code className={`language-${language}`}>{text}</code></pre>
+      <pre tabIndex={0} role="group" aria-label={label} className="min-w-0 max-w-full overflow-x-auto p-4 text-xs leading-5 text-[var(--code-fg)]">
+        <code className={`language-${language}`}>{text}</code>
+      </pre>
     </div>
   );
 }
 
-const panelClass = "docs-section docs-panel min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]";
+const panelClass = "min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]";
 const panelHeaderClass = "flex min-h-14 flex-wrap items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3 sm:px-5";
-const sectionNumberClass = "data-text shrink-0 text-xs font-semibold tabular-nums text-[var(--accent)]";
 
 function SectionHeader({ number, title, note, count }) {
   return (
     <header className={panelHeaderClass}>
-      <span className={sectionNumberClass}>{number}</span>
-      <div className="docs-section__heading">
-        <h2 className="docs-section__title">{title}</h2>
-        {note ? <p className="docs-section__note">{note}</p> : null}
-        {count ? <span className="docs-section__count data-text">{count}</span> : null}
+      <span className="data-text shrink-0 text-xs font-semibold tabular-nums text-[var(--accent)]">{number}</span>
+      <div className="min-w-0 flex-1">
+        <h2 className="m-0 text-lg font-semibold text-[var(--text)]">{title}</h2>
+        {note ? <p className="m-0 text-xs text-[var(--text-muted)]">{note}</p> : null}
+        {count ? <span className="data-text block text-micro text-[var(--text-subtle)]">{count}</span> : null}
       </div>
     </header>
   );
@@ -146,60 +147,62 @@ export default function DocsPage() {
   ];
 
   return (
-    <div className="docs-shell min-h-dvh bg-[var(--bg)] text-[var(--text)]">
-      <a href="#docs-main" className="skip-link">Skip to content</a>
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
+      <a href="#docs-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[var(--z-toast)] focus:rounded-[var(--radius-control)] focus:bg-[var(--surface-raised)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-[var(--shadow-modal)]">
+        Skip to content
+      </a>
       <header className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--border-subtle)] bg-[var(--surface)]">
-        <div className="fluid-frame flex min-h-16 flex-wrap items-center gap-3 py-3 sm:flex-nowrap sm:py-0">
-          <Link href="/landing" className="docs-header__brand inline-flex min-h-11 items-center gap-2 text-[var(--text)] no-underline">
-            <img src="/krouter9.png" alt="" className="size-8 object-contain" />
-            <span className="docs-header__brand-name">KRouter9</span>
+        <div className="mx-auto flex min-h-16 max-w-[var(--layout-content-max)] flex-wrap items-center gap-3 px-[var(--page-padding)] py-3 sm:flex-nowrap sm:py-0">
+          <Link href="/landing" className="inline-flex min-h-11 items-center gap-2 text-[var(--text)] no-underline">
+            <Image src="/krouter9.png" alt="" width={32} height={32} className="size-8 rounded-[var(--radius-compact)] object-contain" />
+            <span className="font-semibold">KRouter9</span>
           </Link>
-          <span aria-hidden="true" className="docs-header__slash hidden text-[var(--text-subtle)] sm:inline">/</span>
-          <span className="docs-header__context">API Reference</span>
+          <span aria-hidden="true" className="hidden text-[var(--text-subtle)] sm:inline">/</span>
+          <span className="text-sm text-[var(--text-muted)]">API Reference</span>
           <nav aria-label="Documentation actions" className="flex w-full flex-wrap items-center gap-2 sm:ms-auto sm:w-auto sm:flex-nowrap">
-            <Link href="/dashboard" className="docs-header__link inline-flex min-h-11 items-center">
+            <Link href="/dashboard" className="hit-target inline-flex min-h-11 items-center rounded-[var(--radius-control)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]">
               Dashboard
             </Link>
-            <a href="/api/docs/openapi.yaml" className="docs-header__primary inline-flex min-h-11 items-center">
+            <a href="/api/docs/openapi.yaml" className="hit-target inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-[var(--accent)] px-3 text-sm font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]">
               OpenAPI YAML
             </a>
           </nav>
         </div>
       </header>
 
-      <div className="docs-layout">
-        <aside aria-label="Page sections" className="docs-aside hidden lg:block">
-          <nav aria-label="Documentation sections" className="docs-side docs-nav border-s border-[var(--border)] ps-4">
-            <p className="docs-side__label">Sections</p>
+      <div className="mx-auto grid max-w-[var(--layout-content-max)] grid-cols-1 gap-8 px-[var(--page-padding)] py-8 lg:grid-cols-[200px_minmax(0,1fr)_200px]">
+        <aside aria-label="Page sections" className="hidden lg:block">
+          <nav aria-label="Documentation sections" className="sticky top-24 border-s border-[var(--border)] ps-4">
+            <p className="data-text mb-2 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-subtle)]">Sections</p>
             <DocsJumpMenu sections={index} variant="links" />
           </nav>
         </aside>
 
-        <main id="docs-main" tabIndex={-1} className="docs-main min-w-0">
+        <main id="docs-main" tabIndex={-1} className="min-w-0">
           <DocsJumpMenu sections={index} />
 
-          <header className="docs-intro">
-            <div className="docs-intro__meta">
-              <span className="docs-eyebrow">KRouter9 API</span>
-              <span className="docs-intro__version">OpenAI compatible surface</span>
+          <header>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="data-text text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">KRouter9 API</span>
+              <span className="text-xs text-[var(--text-subtle)]">OpenAI compatible surface</span>
             </div>
-            <h1 className="page-title text-title font-semibold tracking-[-0.02em] text-[var(--text)]">API Reference</h1>
-            <p className="docs-intro__lead">
+            <h1 className="page-title mt-1">API Reference</h1>
+            <p className="mt-2 max-w-[46rem] text-sm leading-6 text-[var(--text-muted)]">
               Send requests to the gateway origin with a KRouter9 API key. Endpoints accept JSON and return JSON unless a section says otherwise.
             </p>
-            <dl className="docs-intro__facts">
-              <div className="docs-intro__fact">
-                <dt>Base URL</dt>
-                <dd className="data-text">{GATEWAY_ORIGIN}</dd>
+            <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Base URL</dt>
+                <dd className="data-text mt-1 break-all text-sm text-[var(--text)]">{GATEWAY_ORIGIN}</dd>
               </div>
-              <div className="docs-intro__fact">
-                <dt>Auth header</dt>
-                <dd className="data-text">Authorization: Bearer &lt;key&gt;</dd>
+              <div>
+                <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Auth header</dt>
+                <dd className="data-text mt-1 text-sm text-[var(--text)]">Authorization: Bearer &lt;key&gt;</dd>
               </div>
-              <div className="docs-intro__fact">
-                <dt>Specification</dt>
-                <dd>
-                  <a href="/api/docs/openapi.yaml" className="docs-inline-link hit-target">OpenAPI YAML</a>
+              <div>
+                <dt className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Specification</dt>
+                <dd className="mt-1">
+                  <a href="/api/docs/openapi.yaml" className="hit-target text-sm text-[var(--accent)] underline underline-offset-2">OpenAPI YAML</a>
                 </dd>
               </div>
             </dl>
@@ -207,9 +210,9 @@ export default function DocsPage() {
 
           <section id="quickstart" tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
             <SectionHeader number="01" title="Quickstart" note="First request from a shell" />
-            <div className="docs-prose docs-section__body">
-              <p className="docs-copy">
-                Set <code>$BASE</code> to your gateway origin. Create an API key in Endpoint &amp; Key. Replace the placeholder key before sending the request. Add <code>&quot;stream&quot;: true</code> for server-sent events.
+            <div className="p-4 sm:p-5">
+              <p className="mb-4 text-sm leading-6 text-[var(--text-muted)]">
+                Set <code>$BASE</code> to your gateway origin. Create an API key in Endpoint &amp; Keys. Replace the placeholder key before sending the request. Add <code>&quot;stream&quot;: true</code> for server-sent events.
               </p>
               <CodeExample label="shell" text={QUICKSTART} language="shell" />
             </div>
@@ -217,7 +220,7 @@ export default function DocsPage() {
 
           <section id="authentication" tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
             <SectionHeader number="02" title="Authentication" note="Key and session rules" />
-            <ul className="docs-prose docs-list">
+            <ul className="m-0 list-disc space-y-2 p-4 ps-9 text-sm leading-6 text-[var(--text-muted)] sm:p-5 sm:ps-9">
               <li><strong className="text-[var(--text)]">LLM API</strong>: send <code>Authorization: Bearer &lt;key&gt;</code> or <code>x-api-key</code>. The Gemini-native <code>/v1beta/*</code> surface also accepts <code>x-goog-api-key</code> and <code>?key=</code>.</li>
               <li><strong className="text-[var(--text)]">Dashboard API</strong>: same-origin session cookie or JWT, or <code>x-9r-cli-token</code>.</li>
               <li>Per-key limits: RPM, TPM, model allow or deny lists, credit and token quota (0 means unlimited).</li>
@@ -226,13 +229,15 @@ export default function DocsPage() {
 
           <section id="errors" tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
             <SectionHeader number="03" title="Errors" note="Response shape and status codes" />
-            <div className="docs-prose docs-section__body">
-              <pre tabIndex={0} role="group" aria-label="Error response shape" className="code-surface overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] p-4 text-xs leading-5 text-[var(--code-fg)]"><code>{`{ "error": { "message": "...", "type": "...", "code": "..." } }`}</code></pre>
-              <dl className="docs-status-list">
+            <div className="p-4 sm:p-5">
+              <pre tabIndex={0} role="group" aria-label="Error response shape" className="code-surface overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] p-4 text-xs leading-5 text-[var(--code-fg)]">
+                <code>{`{ "error": { "message": "...", "type": "...", "code": "..." } }`}</code>
+              </pre>
+              <dl className="mt-4 divide-y divide-[var(--border-subtle)]">
                 {ERROR_STATUSES.map(([code, text]) => (
-                  <div key={code} className="docs-status-list__row">
-                    <dt className="data-text">{code}</dt>
-                    <dd>{text}</dd>
+                  <div key={code} className="flex items-center gap-3 py-2">
+                    <dt className="data-text w-28 shrink-0 text-sm text-[var(--text)]">{code}</dt>
+                    <dd className="m-0 text-sm text-[var(--text-muted)]">{text}</dd>
                   </div>
                 ))}
               </dl>
@@ -241,32 +246,26 @@ export default function DocsPage() {
 
           {ENDPOINTS.map(([title, endpoints], sectionIndex) => (
             <section id={slug(title)} key={title} tabIndex={-1} style={{ scrollMarginTop: SECTION_SCROLL_MARGIN }} className={`${panelClass} mt-8`}>
-              <SectionHeader
-                number={String(sectionIndex + 4).padStart(2, "0")}
-                title={title}
-                count={`${endpoints.length} ${endpoints.length === 1 ? "endpoint" : "endpoints"}`}
-              />
+              <SectionHeader number={String(sectionIndex + 4).padStart(2, "0")} title={title} count={`${endpoints.length} ${endpoints.length === 1 ? "endpoint" : "endpoints"}`} />
               <div className="divide-y divide-[var(--border-subtle)]">
                 {endpoints.map((endpoint) => {
                   const curl = curlExample(endpoint);
                   const client = clientExample(endpoint);
                   const response = endpoint.responseText || json(endpoint.response);
                   return (
-                    <article key={endpoint.path} className="docs-prose docs-endpoint min-w-0">
-                      <div className="docs-endpoint__head">
-                        <div className="docs-endpoint__line">
-                          <span className={`docs-method ${endpoint.method === "GET" ? "docs-method--get" : "docs-method--post"}`}>{endpoint.method}</span>
-                          <code className="docs-endpoint__path">{endpoint.path}</code>
+                    <article key={endpoint.path} className="min-w-0 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className={`data-text rounded-[var(--radius-compact)] px-2 py-0.5 text-micro font-semibold ${endpoint.method === "GET" ? "bg-[var(--info-pill-bg)] text-[var(--info)]" : "bg-[var(--accent-pill-bg)] text-[var(--accent)]"}`}>{endpoint.method}</span>
+                          <code className="data-text min-w-0 truncate text-sm text-[var(--text)]">{endpoint.path}</code>
                         </div>
                         <CopyButton label={`Copy ${endpoint.method} ${endpoint.path} URL`} path={endpoint.path} />
                       </div>
-                      <p className="docs-endpoint__desc">{endpoint.description}</p>
-                      <div className="docs-endpoint__examples">
+                      <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">{endpoint.description}</p>
+                      <div className="mt-3 grid gap-3">
                         <CodeExample label="curl request" text={curl} language="shell" />
                         <CodeExample label="response" text={response} />
-                        <div className="docs-endpoint__client">
-                          <CodeExample label="JavaScript client" text={client} language="javascript" />
-                        </div>
+                        <CodeExample label="JavaScript client" text={client} language="javascript" />
                       </div>
                     </article>
                   );
@@ -276,28 +275,28 @@ export default function DocsPage() {
           ))}
         </main>
 
-        <aside aria-label="On this page" className="docs-aside hidden lg:block">
-          <div className="docs-side docs-note text-sm text-[var(--text-muted)]">
-            <p className="docs-side__label">On this page</p>
-            <p className="docs-note__copy">Every endpoint includes a copyable curl request, a representative response, and a JavaScript client snippet.</p>
-            <dl className="docs-note__facts">
-              <div className="docs-note__fact">
-                <dt>Examples</dt>
-                <dd>Placeholder credentials only</dd>
+        <aside aria-label="On this page" className="hidden lg:block">
+          <div className="sticky top-24 text-sm text-[var(--text-muted)]">
+            <p className="data-text mb-2 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-subtle)]">On this page</p>
+            <p className="m-0 text-xs leading-5">Every endpoint includes a copyable curl request, a representative response, and a JavaScript client snippet.</p>
+            <dl className="mt-3 space-y-2">
+              <div>
+                <dt className="text-micro font-semibold text-[var(--text-subtle)]">Examples</dt>
+                <dd className="m-0 text-xs">Placeholder credentials only</dd>
               </div>
-              <div className="docs-note__fact">
-                <dt>Base URL</dt>
-                <dd>Set $BASE to the gateway origin</dd>
+              <div>
+                <dt className="text-micro font-semibold text-[var(--text-subtle)]">Base URL</dt>
+                <dd className="m-0 text-xs">Set $BASE to the gateway origin</dd>
               </div>
-              <div className="docs-note__fact">
-                <dt>Streaming</dt>
-                <dd>Send stream: true for SSE</dd>
+              <div>
+                <dt className="text-micro font-semibold text-[var(--text-subtle)]">Streaming</dt>
+                <dd className="m-0 text-xs">Send stream: true for SSE</dd>
               </div>
             </dl>
-            <nav aria-label="Jump links" className="docs-note__links">
-              <a href="#quickstart" className="docs-note__link">Quickstart</a>
-              <a href="#authentication" className="docs-note__link">Authentication</a>
-              <a href="#errors" className="docs-note__link">Errors</a>
+            <nav aria-label="Jump links" className="mt-4 flex flex-col gap-1">
+              <a href="#quickstart" className="hit-target text-xs text-[var(--accent)] underline underline-offset-2">Quickstart</a>
+              <a href="#authentication" className="hit-target text-xs text-[var(--accent)] underline underline-offset-2">Authentication</a>
+              <a href="#errors" className="hit-target text-xs text-[var(--accent)] underline underline-offset-2">Errors</a>
             </nav>
           </div>
         </aside>

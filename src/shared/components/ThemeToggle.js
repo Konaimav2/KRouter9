@@ -1,36 +1,36 @@
 "use client";
 
-import Icon from "@/shared/components/Icon";
-import { useTheme } from "@/shared/hooks/useTheme";
+import { useEffect, useState } from "react";
+import useThemeStore from "@/store/themeStore";
+import Icon from "./Icon";
 import { cn } from "@/shared/utils/cn";
 
-export default function ThemeToggle({ className, variant = "default" }) {
-  const { isDark, toggleTheme } = useTheme();
+/** 40px icon control / 44px effective hit area. DESIGN.md 6.1. */
+export default function ThemeToggle({ className }) {
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
+  // Read the real applied class after mount only: the server never knows
+  // the persisted theme, and the pre-paint boot script in layout.js already
+  // applied it before hydration, so reading `document` during render (server
+  // always sees false) would mismatch the client's first paint.
+  const [isDark, setIsDark] = useState(false);
 
-  const variants = {
-    default:
-      "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] active:bg-[var(--surface-muted)]",
-    card:
-      "border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] active:bg-[var(--surface-muted)]",
-  };
-
-  const label = `Switch to ${isDark ? "light" : "dark"} mode`;
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains("dark"));
+  }, [theme]);
 
   return (
     <button
       type="button"
       onClick={toggleTheme}
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      title={`Theme: ${theme}`}
       className={cn(
-        "wr-icon-btn hit-target inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
-        variants[variant] || variants.default,
+        "hit-target grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]",
         className
       )}
-      aria-label={label}
-      aria-pressed={isDark}
-      title={label}
-      data-theme-state={isDark ? "dark" : "light"}
     >
-      <Icon name={isDark ? "sun" : "moon"} size={20} />
+      <Icon name={isDark ? "light_mode" : "dark_mode"} size={20} />
     </button>
   );
 }

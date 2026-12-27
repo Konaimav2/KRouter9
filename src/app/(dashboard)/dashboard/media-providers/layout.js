@@ -1,11 +1,11 @@
-import MediaKindSwitcher from "@/shared/components/MediaKindSwitcher";
+import MediaKindSwitcher from "./components/MediaKindSwitcher";
 
-// Media hub shell: one kind switcher above every media listing page, so each
-// MEDIA_PROVIDER_KINDS page is one click from the hub.
 export default function MediaProvidersLayout({ children }) {
   return (
     <>
-      <MediaKindSwitcher />
+      <div className="mx-auto w-full max-w-[var(--layout-dashboard-max)] px-[var(--page-padding)] pt-6">
+        <MediaKindSwitcher />
+      </div>
       {children}
     </>
   );

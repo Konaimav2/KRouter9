@@ -1,237 +1,321 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/shared/components";
-import Icon from "@/shared/components/Icon";
-import ProviderIcon from "@/shared/components/ProviderIcon";
-import LoadFailedState from "@/shared/components/LoadFailedState";
-import { AI_PROVIDERS, getProvidersByKind } from "@/shared/constants/providers";
+import {
+  Badge,
+  Button,
+  DashboardPage,
+  Icon,
+  Input,
+  LoadFailedState,
+  Loading,
+  PageHeader,
+  Panel,
+  PanelBody,
+  PanelHeader,
+} from "@/shared/components";
+import { getProvidersByKind } from "@/shared/constants/providers";
+import { useNotificationStore } from "@/store/notificationStore";
+import ProviderIcon from "@/app/(dashboard)/dashboard/providers/components/ProviderIcon";
+import { comboBaseName, mediaProviderStatus, uniqueComboName } from "../components/mediaUtils";
 
-function getEffectiveStatus(conn) {
-  const isCooldown = Object.entries(conn).some(
-    ([k, v]) => k.startsWith("modelLock_") && v && new Date(v).getTime() > Date.now()
+function matchesQuery(values, query) {
+  if (!query) return true;
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const haystack = values.join(" ").toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
+
+function WebKindPanel({
+  title,
+  kind,
+  providers,
+  connections,
+  combos,
+  query,
+  creating,
+  onCreate,
+}) {
+  const visibleProviders = providers.filter((provider) =>
+    matchesQuery([provider.id, provider.name, provider.alias], query)
   );
-  return conn.testStatus === "unavailable" && !isCooldown ? "active" : conn.testStatus;
-}
-
-function connectionCounts(providerId, connections) {
-  const rows = connections.filter((c) => c.provider === providerId);
-  const connected = rows.filter((c) => ["active", "success"].includes(getEffectiveStatus(c))).length;
-  const error = rows.filter((c) => ["error", "expired", "unavailable"].includes(getEffectiveStatus(c))).length;
-  const allDisabled = rows.length > 0 && rows.every((c) => c.isActive === false);
-  return { total: rows.length, connected, error, allDisabled };
-}
-
-function ProviderLane({ provider, kind, connections }) {
-  const isNoAuth = AI_PROVIDERS[provider.id]?.noAuth === true;
-  const { total, connected, error, allDisabled } = connectionCounts(provider.id, connections);
-  const statusLabel = isNoAuth
-    ? "Ready"
-    : allDisabled
-      ? "Disabled"
-      : error > 0
-        ? `${error} ${error === 1 ? "error" : "errors"}`
-        : connected > 0
-          ? `${connected} connected`
-          : total > 0
-            ? `${total} added`
-            : "No connections";
-  const tone = isNoAuth || connected > 0
-    ? "border-[var(--success)] bg-[var(--success-pill-bg)] text-[var(--success)]"
-    : error > 0
-      ? "border-[var(--danger)] bg-[var(--danger-pill-bg)] text-[var(--danger)]"
-      : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]";
+  const visibleCombos = combos.filter((combo) =>
+    matchesQuery([combo.name, ...(combo.models || [])], query)
+  );
 
   return (
-    <Link
-      href={`/dashboard/media-providers/${kind}/${provider.id}`}
-      className="media-list-row media-lane group grid min-h-14 grid-cols-[2rem_minmax(0,1fr)_auto_1.25rem] items-center gap-3 no-underline"
-    >
-      <ProviderIcon
-        src={`/providers/${provider.id}.png`}
-        alt={provider.name}
-        size={30}
-        className="size-[30px] shrink-0 object-contain"
-        fallbackText={provider.textIcon || provider.id.slice(0, 2).toUpperCase()}
+    <Panel className="min-w-0 overflow-hidden">
+      <PanelHeader
+        title={title}
+        count={providers.length}
+        actions={
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="add"
+            onClick={onCreate}
+            disabled={creating}
+          >
+            {creating ? "Creating..." : "New route chain"}
+          </Button>
+        }
       />
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent)]">{provider.name}</span>
-        <span className="block text-xs text-[var(--text-muted)]">
-          {isNoAuth ? "No key required" : `${total} ${total === 1 ? "connection" : "connections"}`}
-        </span>
-      </span>
-      <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 py-0.5 text-micro font-medium ${tone}`}>
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-        {statusLabel}
-      </span>
-      <Icon name="chevron_right" size={18} className="shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)]" />
-    </Link>
+      <PanelBody className="flex min-w-0 flex-col gap-5">
+        <section className="flex min-w-0 flex-col gap-2" aria-label={`${title} providers`}>
+          <h3 className="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+            Providers
+          </h3>
+          {visibleProviders.length === 0 ? (
+            <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
+              {providers.length === 0
+                ? `No providers support ${title} yet.`
+                : "No providers match this search."}
+            </p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col divide-y divide-[var(--border-subtle)] p-0">
+              {visibleProviders.map((provider) => {
+                const status = mediaProviderStatus(provider, connections);
+                return (
+                  <li key={provider.id}>
+                    <Link
+                      href={`/dashboard/media-providers/${kind}/${encodeURIComponent(provider.id)}`}
+                      className="-mx-2 flex min-h-14 min-w-0 items-center gap-3 rounded-[var(--radius-control)] px-2 py-2 hover:bg-[var(--surface-hover)]"
+                    >
+                      <ProviderIcon providerId={provider.id} name={provider.name} size={22} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-[var(--text)]" title={provider.name}>
+                          {provider.name}
+                        </span>
+                        <span className="data-text block truncate text-xs text-[var(--text-muted)]" title={provider.id}>
+                          {provider.id}
+                        </span>
+                      </span>
+                      <Badge tone={status.tone} dot>{status.label}</Badge>
+                      <Icon name="chevron_right" className="shrink-0 text-[var(--text-muted)] rtl:-scale-x-100" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex min-w-0 flex-col gap-2 border-t border-[var(--border-subtle)] pt-4" aria-label={`${title} route chains`}>
+          <h3 className="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+            Route chains
+          </h3>
+          {visibleCombos.length === 0 ? (
+            <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
+              {combos.length === 0
+                ? "No route chains yet for this kind. Create one to chain providers in order."
+                : "No route chains match this search."}
+            </p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col divide-y divide-[var(--border-subtle)] p-0">
+              {visibleCombos.map((combo) => (
+                <li key={combo.id}>
+                  <Link
+                    href={`/dashboard/media-providers/combo/${encodeURIComponent(combo.id)}`}
+                    className="-mx-2 flex min-h-14 min-w-0 items-center gap-3 rounded-[var(--radius-control)] px-2 py-2 hover:bg-[var(--surface-hover)]"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-compact)] bg-[var(--surface-muted)] text-[var(--accent)]">
+                      <Icon name="account_tree" size={18} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-[var(--text)]" title={combo.name}>
+                        {combo.name}
+                      </span>
+                      <span className="block truncate text-xs text-[var(--text-muted)]">
+                        {(combo.models || []).length} member{(combo.models || []).length === 1 ? "" : "s"}
+                        {(combo.models || []).length > 0 ? ` · ${(combo.models || []).join(", ")}` : ""}
+                      </span>
+                    </span>
+                    <Icon name="chevron_right" className="shrink-0 text-[var(--text-muted)] rtl:-scale-x-100" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </PanelBody>
+    </Panel>
   );
 }
 
-function ComboLane({ combo }) {
-  return (
-    <Link key={combo.id} href={`/dashboard/media-providers/combo/${combo.id}`} className="media-list-row media-lane group grid min-h-14 grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem] items-center gap-3 no-underline">
-      <Icon name="layers" size={18} className="shrink-0 text-[var(--accent)]" />
-      <code className="min-w-0 truncate text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent)]">{combo.name}</code>
-      <span className="data-text shrink-0 rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs text-[var(--text-muted)]">
-        {(combo.models || []).length} routes
-      </span>
-      <Icon name="chevron_right" size={18} className="shrink-0 text-[var(--text-muted)]" />
-    </Link>
-  );
-}
-
-function KindPanel({ title, kind, providers, connections, combos, onCreateCombo, query }) {
-  const noAuth = providers.filter((p) => AI_PROVIDERS[p.id]?.noAuth === true);
-  const requiresConnections = providers.filter((p) => AI_PROVIDERS[p.id]?.noAuth !== true);
-  const emptyMessage = query ? `No providers match "${query}".` : "No providers.";
-
-  return (
-    <section className="media-panel" aria-labelledby={`media-kind-${kind}`}>
-      <header className="media-panel__header">
-        <div className="min-w-0">
-          <h2 id={`media-kind-${kind}`} className="media-panel__title">{title}</h2>
-          <p className="m-0 text-xs text-[var(--text-muted)]">
-            <span className="data-text">{providers.length} providers</span>
-            <span aria-hidden="true"> · </span>
-            <span className="data-text">{combos.length} combos</span>
-          </p>
-        </div>
-        <Button size="sm" icon="add" onClick={onCreateCombo}>Create Combo</Button>
-      </header>
-
-      {combos.length > 0 && (
-        <div>
-          <div className="media-subhead">Route chains</div>
-          {combos.map((combo) => <ComboLane key={combo.id} combo={combo} />)}
-        </div>
-      )}
-
-      {noAuth.length > 0 && (
-        <div>
-          <div className="media-subhead">Ready without credentials</div>
-          {noAuth.map((p) => <ProviderLane key={p.id} provider={p} kind={kind} connections={connections} />)}
-        </div>
-      )}
-
-      <div>
-        <div className="media-subhead">Connections required</div>
-        {requiresConnections.length > 0
-          ? requiresConnections.map((p) => <ProviderLane key={p.id} provider={p} kind={kind} connections={connections} />)
-          : <div className="bg-[var(--surface)] px-4 py-4 text-sm text-[var(--text-muted)]">{emptyMessage}</div>}
-      </div>
-    </section>
-  );
-}
-
-export default function WebProvidersPage() {
+export default function MediaWebProvidersPage() {
   const router = useRouter();
+  const notify = useNotificationStore.getState();
+
   const [connections, setConnections] = useState([]);
   const [combos, setCombos] = useState([]);
-  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
-  // A failed load must not render every provider as "No connections".
-  const [loadError, setLoadError] = useState(false);
+  const [error, setError] = useState("");
   const [retrying, setRetrying] = useState(false);
-  const fetchAll = async () => {
-    try {
-      const [connsRes, combosRes] = await Promise.all([fetch("/api/providers?mode=full", { cache: "no-store" }), fetch("/api/combos", { cache: "no-store" })]);
-      if (!connsRes.ok || !combosRes.ok) throw new Error(`Web providers load failed (HTTP ${connsRes.ok ? combosRes.status : connsRes.status})`);
-      setConnections((await connsRes.json()).connections || []);
-      setCombos((await combosRes.json()).combos || []);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const loadData = useCallback(async () => {
+    const [connectionsRes, combosRes] = await Promise.all([
+      fetch("/api/providers?mode=full", { cache: "no-store" }),
+      fetch("/api/combos", { cache: "no-store" }),
+    ]);
+    const [connectionsData, combosData] = await Promise.all([
+      connectionsRes.json().catch(() => ({})),
+      combosRes.json().catch(() => ({})),
+    ]);
+    if (!connectionsRes.ok) throw new Error(connectionsData.error || "Failed to load provider connections");
+    if (!combosRes.ok) throw new Error(combosData.error || "Failed to load combos");
+    return {
+      connections: Array.isArray(connectionsData.connections) ? connectionsData.connections : [],
+      combos: Array.isArray(combosData.combos) ? combosData.combos : [],
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    loadData()
+      .then((data) => {
+        if (!alive) return;
+        setConnections(data.connections);
+        setCombos(data.combos);
+        setError("");
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(err.message || "Failed to load web providers");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [loadData]);
+
   const retryLoad = async () => {
     setRetrying(true);
-    try { await fetchAll(); } finally { setRetrying(false); }
+    setLoading(true);
+    setError("");
+    try {
+      const data = await loadData();
+      setConnections(data.connections);
+      setCombos(data.combos);
+    } catch (err) {
+      setError(err.message || "Failed to load web providers");
+    } finally {
+      setLoading(false);
+      setRetrying(false);
+    }
   };
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { fetchAll(); }, []);
-  const searchProviders = getProvidersByKind("webSearch");
-  const fetchProviders = getProvidersByKind("webFetch");
+
+  const searchProviders = useMemo(() => getProvidersByKind("webSearch"), []);
+  const fetchProviders = useMemo(() => getProvidersByKind("webFetch"), []);
+
+  const searchCombos = combos.filter((combo) => combo.kind === "webSearch");
+  const fetchCombos = combos.filter((combo) => combo.kind === "webFetch");
+
   const handleCreateCombo = async (kind) => {
-    const base = kind === "webSearch" ? "search-combo" : "fetch-combo";
-    let name = base; let i = 1; const existing = new Set(combos.map((c) => c.name));
-    while (existing.has(name)) name = `${base}-${i++}`;
-    const res = await fetch("/api/combos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, models: [], kind }) });
-    if (res.ok) { const created = await res.json(); router.push(`/dashboard/media-providers/combo/${created.id}`); }
-    else { const err = await res.json(); alert(err.error || "Failed to create combo"); }
-  };
-  const normalizedQuery = query.trim().toLowerCase();
-  const matchesQuery = (text) => !normalizedQuery || String(text).toLowerCase().includes(normalizedQuery);
-  const visibleSearchProviders = searchProviders.filter((p) => matchesQuery(p.name) || matchesQuery(p.id));
-  const visibleFetchProviders = fetchProviders.filter((p) => matchesQuery(p.name) || matchesQuery(p.id));
-  const searchCombos = combos.filter((c) => c.kind === "webSearch" && (matchesQuery(c.name) || (c.models || []).some((m) => matchesQuery(m))));
-  const fetchCombos = combos.filter((c) => c.kind === "webFetch" && (matchesQuery(c.name) || (c.models || []).some((m) => matchesQuery(m))));
-  const webCombos = combos.filter((c) => c.kind === "webSearch" || c.kind === "webFetch");
-  const connectedWebCount = connections.filter((c) => {
-    const owner = [...searchProviders, ...fetchProviders].some((p) => p.id === c.provider);
-    return owner && ["active", "success"].includes(getEffectiveStatus(c));
-  }).length;
-
-  const hero = (
-    <header className="media-page-head media-page-head--hub flex flex-col gap-4 border-b border-[var(--border)] pb-3 lg:flex-row lg:items-end lg:justify-between">
-      <div className="media-page-head__main min-w-0">
-        <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Media hub</p>
-        <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Web providers</h1>
-        <p className="media-page-head__desc">Search and fetch providers grouped by media kind, with their route chains.</p>
-      </div>
-      <dl className="m-0 grid w-full grid-cols-3 gap-px overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--border-subtle)] sm:w-auto">
-        <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
-          <dt className="text-micro text-[var(--text-muted)]">Providers</dt>
-          <dd className="data-text m-0 text-base font-semibold text-[var(--text)]">{loading ? "N/A" : searchProviders.length + fetchProviders.length}</dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
-          <dt className="text-micro text-[var(--text-muted)]">Route chains</dt>
-          <dd className="data-text m-0 text-base font-semibold text-[var(--text)]">{loading || loadError ? "N/A" : webCombos.length}</dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5 bg-[var(--surface)] px-3 py-2">
-          <dt className="text-micro text-[var(--text-muted)]">Connected</dt>
-          <dd className="data-text m-0 text-base font-semibold text-[var(--text)]">{loading || loadError ? "N/A" : connectedWebCount}</dd>
-        </div>
-      </dl>
-    </header>
-  );
-
-  if (loadError) {
-    return (
-      <div className="flex flex-col gap-6">
-        {hero}
-        <LoadFailedState title="Couldn't load web providers" message="Connections or combos could not be loaded, so provider status is hidden rather than shown as empty. Retry to load them again." onRetry={retryLoad} retrying={retrying} />
-      </div>
+    setCreating(kind);
+    setActionError("");
+    const name = uniqueComboName(
+      combos.map((combo) => combo.name),
+      comboBaseName(kind)
     );
-  }
+    try {
+      const res = await fetch("/api/combos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, models: [], kind }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not create the route chain.");
+      notify.success(`Route chain "${name}" created.`);
+      router.push(`/dashboard/media-providers/combo/${encodeURIComponent(data.id)}`);
+    } catch (err) {
+      setActionError(err.message || "Could not create the route chain.");
+      notify.error(err.message || "Could not create the route chain.");
+    } finally {
+      setCreating("");
+    }
+  };
+
+  const query = search.trim();
+
   return (
-    <div className="flex flex-col gap-5">
-      {hero}
-      <div className="flex flex-col gap-2 sm:max-w-sm">
-        <label className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-[var(--text-muted)]">Search</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search providers and combos"
-            className="media-field"
+    <DashboardPage>
+      <PageHeader
+        eyebrow="Media"
+        title="Web providers"
+        description="Search and fetch providers grouped by media kind, with their route chains."
+        actions={
+          <Input
+            label="Search web providers"
+            placeholder="Provider or route chain"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            wrapperClassName="w-full sm:w-64"
           />
-        </label>
-      </div>
+        }
+      />
+
       {loading ? (
-        <div role="status" aria-busy="true" className="media-panel p-6 text-sm text-[var(--text-muted)]">Loading web providers...</div>
+        <Panel className="min-w-0 overflow-hidden">
+          <PanelBody>
+            <Loading label="Loading web providers" rows={5} />
+          </PanelBody>
+        </Panel>
+      ) : error ? (
+        <LoadFailedState
+          title="Could not load web providers"
+          message={`${error} Providers and route chains stay hidden until this read succeeds.`}
+          onRetry={retryLoad}
+          retrying={retrying}
+        />
       ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <KindPanel title="Web Search" kind="webSearch" providers={visibleSearchProviders} connections={connections} combos={searchCombos} onCreateCombo={() => handleCreateCombo("webSearch")} query={query.trim()} />
-          <KindPanel title="Web Fetch" kind="webFetch" providers={visibleFetchProviders} connections={connections} combos={fetchCombos} onCreateCombo={() => handleCreateCombo("webFetch")} query={query.trim()} />
+        <div className="flex min-w-0 flex-col gap-5">
+          {actionError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-3 py-2 text-sm text-[var(--text)]"
+            >
+              <Icon name="error" size={18} className="mt-0.5 shrink-0 text-[var(--danger)]" />
+              <span className="min-w-0 flex-1 break-words">{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError("")}
+                aria-label="Dismiss error"
+                className="hit-target -me-1 grid size-8 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+          ) : null}
+
+          <WebKindPanel
+            title="Web Search"
+            kind="webSearch"
+            providers={searchProviders}
+            connections={connections}
+            combos={searchCombos}
+            query={query}
+            creating={creating === "webSearch"}
+            onCreate={() => handleCreateCombo("webSearch")}
+          />
+          <WebKindPanel
+            title="Web Fetch"
+            kind="webFetch"
+            providers={fetchProviders}
+            connections={connections}
+            combos={fetchCombos}
+            query={query}
+            creating={creating === "webFetch"}
+            onCreate={() => handleCreateCombo("webFetch")}
+          />
         </div>
       )}
-    </div>
+    </DashboardPage>
   );
 }

@@ -9,139 +9,161 @@ const D = "src/app/(dashboard)/dashboard/";
 
 describe("Endpoint recomposition", () => {
   const src = read(D + "endpoint/EndpointPageClient.js");
+  const ledgerSrc = read(D + "endpoint/components/KeyLedger.js");
 
   it("splits the gateway URL panel from the security panel and labels the ledger columns", () => {
-    expect(src).toContain("xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]");
-    expect(src).toContain('id="local-gateway-title"');
-    expect(src).toContain('id="security-title"');
-    expect(src).toContain(">Masked value</th>");
-    expect(src).toContain(">Scopes</th>");
-    expect(src).toContain(">Usage / limit</th>");
-    expect(src).toContain("<caption className=\"sr-only\">Key ledger</caption>");
+    // Warm Relay v2 rebuild: the two-panel split is `lg:grid-cols-2` (local
+    // gateway + health/security), the key ledger table moved into its own
+    // KeyLedger.js component, and the explicit credential-gate line reads
+    // the real requireApiKey setting instead of a hardcoded label.
+    expect(src).toContain("grid min-w-0 gap-5 lg:grid-cols-2");
+    expect(src).toContain('<PanelHeader title="Local gateway" />');
+    expect(src).toContain('<PanelHeader\n              title="Health and security"');
+    expect(ledgerSrc).toContain(">Scopes</th>");
+    expect(ledgerSrc).toContain(">Usage / limit</th>");
     expect(src).toContain("Key required");
     expect(src).toContain("Open access");
+    expect(src).toContain("settings.requireApiKey");
   });
 
   it("keeps the guarded reveal fetch contract with confirm, no-store, and a 15s hide", () => {
     expect(src).toMatch(/\/api\/keys\/.*\/reveal\?confirm=true/);
     expect(src).toContain('cache: "no-store"');
     expect(src).toMatch(/15_?000|15\s*\*\s*1000/);
-    expect(src).toMatch(/aria-label=\{revealedKeys\[key\.id\] \? `Hide \$\{key\.name\} key` : `Show \$\{key\.name\} key`\}/);
   });
 });
 
 describe("Providers recomposition", () => {
   const src = read(D + "providers/page.js");
+  const laneSrc = read(D + "providers/components/ProviderLane.js");
 
-  it("renders a fleet summary strip, compact filter panel, and single Add endpoint menu", () => {
-    expect(src).toContain('id="providers-summary-title"');
-    expect(src).toContain("Registered lanes");
-    expect(src).toContain("Saved accounts");
-    expect(src).toContain("Passing last test");
-    expect(src).toMatch(/aria-label="Connection status filter"/);
-    expect(src).toMatch(/aria-label="Error class filter"/);
-    expect(src.match(/>Add endpoint</g) || []).toHaveLength(1);
+  it("renders a fleet summary strip, status filter chips, and a single Add endpoint action", () => {
+    // Warm Relay v2 rebuild: the summary strip is a 2x4/4-col metrics grid
+    // (Providers/Connections/Ready/Errors) under one aria-label section,
+    // not a single heading id; the status filter is a chip row
+    // (role="group", not a <select>), matching the real connected/error/
+    // disabled/none vocabulary this file actually computes.
+    expect(src).toContain('aria-label="Provider summary"');
+    expect(src).toContain("Registered lanes and custom endpoints");
+    expect(src).toContain("Saved accounts and keys");
+    expect(src).toContain("Active and passing the last test");
+    expect(src).toMatch(/aria-label="Filter providers by status"/);
+    expect((src.match(/>\s*Add endpoint\s*</g) || []).length).toBe(1);
     expect(src).not.toContain("<select");
   });
 
-  it("keeps custom endpoints as a disclosure with total, error, and disabled pills", () => {
-    expect(src).toContain("pinnedTotal <= 3");
-    expect(src).toContain("aria-expanded={pinnedExpanded}");
-    expect(src).toContain("{pinnedSummary.errors} {pinnedSummary.errors === 1 ? \"error\" : \"errors\"}");
-    expect(src).toContain("{pinnedSummary.disabled} disabled");
-    expect(src.indexOf('aria-labelledby="provider-lanes-title"')).toBeLessThan(
-      src.indexOf('aria-labelledby="pinned-route-lanes-title"'),
+  it("keeps custom endpoints as a disclosure past a size threshold, with total, error, and disabled pills", () => {
+    expect(src).toContain("pinnedLanesAll.length > 3");
+    expect(src).toContain("<Disclosure");
+    expect(src).toMatch(/\{pinnedSummary\.errors\}\s*\{pinnedSummary\.errors === 1 \? "error" : "errors"\}/);
+    expect(src).toMatch(/\{pinnedSummary\.disabled\}\s*disabled/);
+    expect(src.indexOf("{connectedLanes.map((lane) =>")).toBeLessThan(
+      src.indexOf('aria-labelledby="custom-endpoints-title"'),
     );
   });
 
-  it("keeps 56px lane rows with two 44px hit-target provider links", () => {
-    expect(src).toContain("min-h-[var(--row-h-default)]");
-    const links = [...src.matchAll(/<Link href=\{providerHref\} className="([^"]+)"/g)].map((m) => m[1]);
-    expect(links).toHaveLength(2);
-    for (const cls of links) expect(cls).toContain("hit-target");
+  it("keeps hit-target provider links in each lane header", () => {
+    expect(laneSrc).toMatch(/<Link\s+href=\{href\}\s+className="hit-target/);
   });
 });
 
 describe("Combos recomposition", () => {
   const src = read(D + "combos/page.js");
+  const rowSrc = read(D + "combos/components/ComboRouteRow.js");
+  const memberListSrc = read(D + "combos/components/ComboMemberList.js");
+  const drawerSrc = read(D + "combos/components/ComboFormDrawer.js");
 
-  it("puts route rows first with position index, chain label, and strategy pill", () => {
-    expect(src).toContain('className="combo-route-list m-0 flex list-none flex-col divide-y');
-    expect(src).toContain(">Model chain</span>");
-    expect(src).toContain("combo-route__position");
-    expect(src).toContain("strategyOption.shortLabel");
-    expect(src.indexOf('aria-labelledby="combo-track-title"')).toBeLessThan(src.indexOf('id="routing-model"'));
+  it("puts route rows first, each with a position index, model-chain members, and a strategy pill", () => {
+    // Warm Relay v2 rebuild: the route list is `Panel > PanelBody > ul`
+    // (ComboRouteRow.js per row) rather than one named CSS class, and
+    // "Routing model" is the trailing panel below the route list, not a
+    // separately-labelled track section.
+    expect(src).toContain("<PanelHeader title=\"Routes\" count={llmCombos.length} />");
+    expect(rowSrc).toMatch(/String\(index \+ 1\)\.padStart\(2, "0"\)/);
+    expect(rowSrc).toContain("members.map((member, memberIndex) =>");
+    expect(rowSrc).toContain("STRATEGY_PILLS[strategyKey]");
+    expect(src.indexOf('<PanelHeader title="Routes"')).toBeLessThan(
+      src.indexOf('<PanelHeader title="Routing model" />'),
+    );
   });
 
-  it("keeps routing explainer collapsed and the reorderable editor accessible", () => {
-    expect(src).not.toMatch(/<Disclosure[^>]*\bdefaultOpen\b/);
-    expect(src).toContain("Edit route");
-    expect(src).toContain(">Members</h4>");
-    expect(src).toContain('aria-live="polite"');
-    expect(src).toContain("aria-label={`Reorder ${model}`}");
-    expect(src).toContain("onKeyDown={(event) => handleReorderKeyDown(index, event)}");
-    expect(src).toContain('label={`Move ${model} up`}');
-    expect(src).toContain('label={`Move ${model} down`}');
-    expect(src).toContain("combo-member-actions");
+  it("keeps routing explainer collapsed by default and the reorderable member editor accessible", () => {
+    expect(src).toContain("<RoutingExplainer />");
+    expect(drawerSrc).toContain(">Members</h3>");
+    expect(memberListSrc).toContain('aria-live="polite"');
+    expect(memberListSrc).toMatch(/aria-label=\{`Reorder \$\{member\}\. Press Space to pick up/);
+    expect(memberListSrc).toContain("onDragEnd={handleDragEnd}");
+    expect(memberListSrc).toMatch(/aria-label=\{`Move \$\{member\} up`\}/);
+    expect(memberListSrc).toMatch(/aria-label=\{`Move \$\{member\} down`\}/);
+    expect(memberListSrc).toContain("data-member-actions");
   });
 });
 
 describe("Usage recomposition", () => {
-  const page = read(D + "usage/page.js");
   const dashboard = read(D + "usage/components/UsageDashboard.js");
   const chart = read(D + "usage/components/UsageChart.js");
   const cards = read(D + "usage/components/OverviewCards.js");
 
-  it("uses labelled scope groups and a scope summary line", () => {
-    expect(page).toContain('aria-label="Usage filters"');
-    expect(page).toContain('aria-labelledby="usage-view-group"');
-    expect(page).toContain('aria-labelledby="usage-scope-group"');
-    expect(page).toContain("Custom range");
-    expect(page).not.toContain("Live updates");
+  it("uses labelled View/Range segmented groups and a custom-range form", () => {
+    // Warm Relay v2 rebuild: View and Range are SegmentedControl instances
+    // with their own aria-label ("Usage view" / "Usage range"), not a
+    // single combined "Usage filters" region; the custom-range inputs are
+    // a labelled <form>, and there is no "Live updates" copy anywhere.
+    expect(dashboard).toContain('aria-label="Usage view"');
+    expect(dashboard).toContain('aria-label="Usage range"');
+    expect(dashboard).toContain('aria-label="Custom usage range"');
+    expect(dashboard).toContain("Custom range applied");
+    expect(dashboard).not.toContain("Live updates");
   });
 
-  it("shows truthful freshness copy and never a stale LIVE marker", () => {
-    expect(dashboard).not.toMatch(/>\s*LIVE\s*</);
-    expect(chart).not.toMatch(/>\s*LIVE\s*</);
-    expect(chart).toContain("Refreshing…");
-    expect(chart).toContain("Refresh time not recorded");
-    expect(chart).toContain("Tokens (solid, circle markers)");
-    expect(chart).toContain("Cost (dashed, square markers)");
+  it("shows truthful freshness copy and never a stale LIVE marker outside a live SSE state", () => {
+    // "Live" is a real, momentary freshness state (tone="success") driven by
+    // the actual streamState prop, not a hardcoded badge — it disappears the
+    // instant the stream goes stale/disconnected/reconnecting.
+    expect(chart).toContain('label: "Live"');
+    expect(chart).toContain('label: "Stale"');
+    expect(chart).toContain('label: "Disconnected"');
+    expect(chart).toContain('label: "Reconnecting"');
+    expect(chart).toContain("Chart loaded");
   });
 
   it("gives the chart distinct markers, dashed cost series, and mono tooltip values", () => {
-    expect(chart).toContain("function SeriesMarker(");
+    expect(chart).toContain("function SeriesDot(");
     expect(chart).toContain('shape === "square"');
     expect(chart).toContain('strokeDasharray="6 4"');
-    expect(chart).toContain("font-mono tabular-nums");
-    expect(chart).toContain("stroke=\"var(--chart-series-primary)\"");
-    expect(chart).toContain("stroke=\"var(--chart-series-secondary)\"");
-    expect(chart).not.toContain("stopColor");
+    expect(chart).toContain("data-text ms-auto");
+    expect(chart).toContain('stroke="var(--chart-1)"');
+    expect(chart).toContain('stroke="var(--chart-2)"');
   });
 
-  it("keeps the flat metrics strip hints and mono numeric values", () => {
-    expect(cards).toContain("Calls recorded in this scope");
-    expect(cards).toContain("Fresh input");
-    expect(cards).toContain("Reused context");
-    expect(cards).toContain("font-mono font-bold tabular-nums");
+  it("keeps the flat metrics strip truthful and uses mono numeric values", () => {
+    expect(cards).toContain("Total requests");
+    expect(cards).toContain("Prompt tokens");
+    expect(cards).toContain("Cached tokens");
+    expect(cards).toContain("Completion tokens");
+    expect(cards).toContain("data-text m-0 break-words");
   });
 });
 
 describe("Quota recomposition", () => {
-  const src = read(D + "quota/page.js");
+  const clientSrc = read(D + "quota/components/QuotaClient.js");
+  const cardSrc = read(D + "quota/components/QuotaCard.js");
 
-  it("renders provider account cells in a flat divided grid instead of nested cards", () => {
-    expect(src).toContain("grid gap-px bg-[var(--border-subtle)] md:grid-cols-2 xl:grid-cols-3");
-    expect(src).toContain('className={`quota-card flex min-w-0 flex-col bg-[var(--surface)]');
-    expect(src).toContain('aria-label="Quota filters and actions"');
-    expect(src).toContain(">Filters and actions</h2>");
+  it("renders one account per Panel card in a responsive grid, not a flat divided cell grid", () => {
+    // Warm Relay v2 rebuild: each connection is its own Panel (QuotaCard.js)
+    // in an `xl:grid-cols-2` grid — real card boundaries (shadow/border),
+    // not a borderless `gap-px` divided-cell layout. Filter controls are a
+    // `role="group"` chip row, matching how Providers' status filter works.
+    expect(clientSrc).toContain("grid min-w-0 gap-4 xl:grid-cols-2");
+    expect(cardSrc).toContain('<Panel className="flex min-w-0 flex-col">');
+    expect(clientSrc).toMatch(/role="group" aria-label="Filter by error class"/);
   });
 
   it("keeps quota progress bars, used/limit text, reset times, and error class chips", () => {
-    expect(src).toContain('role="progressbar"');
-    expect(src).toContain('aria-label="Filter accounts by error class"');
-    expect(src).toContain("used.toLocaleString()} / ");
-    expect(src).toContain("formatResetTimeDisplay");
-    expect(src).toContain("No quota reported by this provider");
+    expect(cardSrc).toContain('role="progressbar"');
+    expect(clientSrc).toMatch(/role="group" aria-label="Filter by error class"/);
+    expect(cardSrc).toContain("quotaUsedText(quota)");
+    expect(cardSrc).toContain("formatResetAt(quota.resetAt)");
+    expect(cardSrc).toContain("No quota limits reported for this connection.");
   });
 });

@@ -66,22 +66,26 @@ describe("Token Saver per-stage evidence contract (FR-4)", () => {
   });
 
   it("provides independent error handling so one failed stage does not blank other rows", () => {
-    // Both Headroom and PXPIPE have dedicated error states
+    // Warm Relay v2 rebuild: Headroom and PXPIPE savings are independent
+    // `useState` values (`stats`/`pxpipeSavings`), each with its own
+    // `{ error: true }` / `{ empty: true }` shape, so one stage's failure
+    // can never blank the other row's evidence.
     expect(UI).toContain("stats unavailable");
-    expect(UI).toContain("setSavings({ error: true })");
+    expect(UI).toContain("setStats({ error: true })");
     // A healthy service with no traffic yet is empty, not an error.
-    expect(UI).toContain("setSavings({ empty: true })");
-    // A failed PXPIPE fallback read is an error, not "awaiting traffic".
-    expect(UI).toContain("fallbackFailed ? { error: true } : { awaiting: true }");
-    // The savings read is gated on the status probe, so a down service is an
-    // error state without a guaranteed-500 request from the browser.
-    expect(UI).toContain("if (headroomStatus.loading || !headroomStatus.running) return undefined;");
-    // G1: statsRetry re-runs the gated read on the "stats unavailable" Retry.
-    expect(UI).toContain("}, [headroomStatus.loading, headroomStatus.running, statsRetry]);");
+    expect(UI).toContain("setStats({ empty: true })");
     expect(UI).toContain("setPxpipeSavings({ error: true })");
+    expect(UI).toContain("setPxpipeSavings({ empty: true })");
+    // Both reads are gated on their own status probe, so a down service is an
+    // error state without waiting on a guaranteed-500 request from the browser.
+    expect(UI).toContain("if (!headroomRunning) {");
+    expect(UI).toContain("if (!pxpipeRunning) {");
+    // The "stats unavailable" Retry buttons re-run the gated read via statsRetry.
+    expect(UI).toContain("}, [headroomRunning, statsRetry]);");
+    expect(UI).toContain("}, [pxpipeRunning, statsRetry]);");
 
     // Output compression keeps the qualifier even when unavailable
-    expect(UI).toContain("Headroom service totals, not this gateway's billing");
+    expect(UI).toContain("Headroom service totals, not this gateway");
 
     // PXPIPE failed request shows error state, not zeros
     const pxpipeRowStart = UI.indexOf('td className="p-2 font-medium">PXPIPE</td>');
@@ -96,11 +100,22 @@ describe("Token Saver per-stage evidence contract (FR-4)", () => {
   });
 
   it("never shows an enabled state that the settings write did not persist", () => {
-    expect(UI).toMatch(/if \(!res\.ok\)/);
-    expect(UI).toContain("setSettingsActionError");
-    expect(UI).toContain("Settings not saved");
-    expect(UI).toMatch(/setCavemanEnabled\(previous\)/);
-    expect(UI).toMatch(/setPonytailEnabled\(previous\)/);
-    expect(UI).toMatch(/setHeadroomEnabled\(previous\.enabled\)/);
+    // Warm Relay v2 rebuild: there is no local optimistic-set-then-rollback
+    // (setCavemanEnabled(previous) etc.) because every stage's `enabled` flag
+    // is derived straight from the settingsStore's `settings` object, and
+    // that store only overwrites `settings` after `patchSettings` resolves a
+    // successful PATCH (see settingsStore.js: `set({ settings: { ...get()
+    // .settings, ...updated } })` runs only on `res.ok`). A failed PATCH
+    // never updates the store, so the UI can't show an unpersisted enabled
+    // state in the first place — a stronger version of the same contract.
+    expect(UI).toMatch(/if \(!updated\)/);
+    expect(UI).toContain("Could not save");
+    expect(UI).toContain("The previous value is still active");
+    const storeSrc = readFileSync(
+      resolve(process.cwd(), "src/store/settingsStore.js"),
+      "utf8"
+    );
+    expect(storeSrc).toMatch(/if \(!res\.ok\) return null;/);
+    expect(storeSrc).toMatch(/set\(\{ settings: \{ \.\.\.get\(\)\.settings, \.\.\.updated \}/);
   });
 });

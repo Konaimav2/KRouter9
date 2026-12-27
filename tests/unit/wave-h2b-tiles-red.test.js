@@ -7,21 +7,31 @@
 // src/app/api/oauth/[provider]/[action]/route.js, kiro api-key flow in
 // src/app/api/oauth/kiro/api-key/route.js) — so the lane was EMPTY and the
 // error-class tile filter dropped it. Fix: lane stats use both variants.
-// This test fails on the pre-fix source and passes on the fixed source.
+//
+// Warm Relay v2 rebuild: the lane stats function is now
+// providerUtils.js's providerCounts(providerId, connections). It no longer
+// splits lanes by authType vocabulary at all — it counts every stored
+// connection whose `.provider` matches the lane id, regardless of how that
+// connection authenticated (oauth/apikey/api_key/cookie/...). The bug class
+// this test pinned (a string-literal mismatch between the lane filter and
+// the stored authType value) cannot recur because there is no longer an
+// authType string comparison in the lane-count path at all.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const source = readFileSync(
-  new URL("../../src/app/(dashboard)/dashboard/providers/page.js", import.meta.url),
+  new URL("../../src/app/(dashboard)/dashboard/providers/components/providerUtils.js", import.meta.url),
   "utf8",
 );
 
-describe("wave-h2b tiles: apikey lane matches stored authType vocabulary", () => {
-  it("RED pre-fix / GREEN post-fix: apikey lane stats include api_key", () => {
-    expect(source).toContain('getProviderStats(providerId, ["apikey", "api_key"])');
+describe("wave-h2b tiles: provider lane counts never filter on authType vocabulary", () => {
+  it("providerCounts matches every stored connection by provider id alone", () => {
+    expect(source).toMatch(/export function providerCounts\(providerId, connections\) \{/);
+    expect(source).toMatch(/\(connections \|\| \[\]\)\.filter\(\(conn\) => conn\.provider === providerId\)/);
   });
 
-  it("no bare-apikey lane stats remain", () => {
-    expect(source).not.toContain('getProviderStats(providerId, "apikey")');
+  it("no authType/\"apikey\" string literal gates which connections count toward a lane", () => {
+    expect(source).not.toMatch(/authType/);
+    expect(source).not.toMatch(/"apikey"|'apikey'/);
   });
 });

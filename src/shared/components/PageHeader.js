@@ -1,17 +1,30 @@
+"use client";
+
+import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-// Page header inside the content surface (DESIGN.md 6.3): exactly one visible
-// h1 with the .page-title token, an optional one-line description, and primary
-// or secondary actions on the inline end. Contextual search fields belong in
-// this header band or the page filter bar, never in the shell top bar.
-export default function PageHeader({ title, description, actions, className, ...props }) {
+/** PageHeader — exactly one per route. See DESIGN.md 6.3 / 8 anatomy. */
+export default function PageHeader({ eyebrow, title, description, actions, className }) {
   return (
-    <header className={cn("page-header", className)} data-page-header="" {...props}>
-      <div className="page-header__text">
+    <header className={cn("mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between", className)}>
+      <div className="min-w-0">
+        {eyebrow ? (
+          <p className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">{eyebrow}</p>
+        ) : null}
         <h1 className="page-title">{title}</h1>
-        {description ? <p className="page-header__description">{description}</p> : null}
+        {description ? (
+          <p className="mt-1 max-w-prose text-sm leading-5 text-[var(--text-muted)]">{description}</p>
+        ) : null}
       </div>
-      {actions ? <div className="page-header__actions">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   );
 }
+
+PageHeader.propTypes = {
+  eyebrow: PropTypes.node,
+  title: PropTypes.node.isRequired,
+  description: PropTypes.node,
+  actions: PropTypes.node,
+  className: PropTypes.string,
+};

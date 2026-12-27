@@ -1,35 +1,25 @@
 import Link from "next/link";
 import Icon from "@/shared/components/Icon";
 
-export const metadata = {
-  title: "Page not found | KRouter9",
-};
-
+/** Centered warm panel, 404 message, Dashboard link. DESIGN.md 9.2. */
 export default function NotFound() {
   return (
-    <main className="warm-error-shell">
-      <section className="warm-error warm-error--not-found" aria-labelledby="not-found-title">
-        <div className="warm-error__top">
-          <span className="warm-error__mark" aria-hidden="true">
-            <Icon name="search_off" size={20} />
-          </span>
-          <p className="warm-error__code data-text">404</p>
+    <div className="flex min-h-dvh items-center justify-center bg-[var(--bg)] px-4">
+      <div className="panel w-full max-w-sm p-8 text-center">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--accent)]">
+          <Icon name="explore_off" size={28} />
         </div>
-        <div className="warm-error__body">
-          <h1 id="not-found-title" className="page-title text-title font-semibold tracking-[-0.02em]">Page not found</h1>
-          <p>
-            This address does not match a dashboard page. Check the URL or return to the dashboard.
-          </p>
-        </div>
-        <div className="warm-error__actions">
-          <Link href="/dashboard" className="btn-primary min-h-11">
-            Dashboard
-          </Link>
-          <Link href="/landing" className="btn-secondary min-h-11">
-            Public overview
-          </Link>
-        </div>
-      </section>
-    </main>
+        <h1 className="page-title">Not found</h1>
+        <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
+          This page does not exist or has moved.
+        </p>
+        <Link
+          href="/dashboard"
+          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+        >
+          Go to dashboard
+        </Link>
+      </div>
+    </div>
   );
 }
