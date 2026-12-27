@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { CLI_TOOL_BY_ID } from "../toolConfig";
+import { CLI_TOOLS } from "@/shared/constants/cliTools";
+import { getMachineId } from "@/shared/utils/machine";
 import ToolDetailClient from "./ToolDetailClient";
 
 export default async function ToolDetailPage({ params }) {
   const { toolId } = await params;
-  const tool = CLI_TOOL_BY_ID[toolId];
-  if (!tool) notFound();
-  return <ToolDetailClient toolId={toolId} />;
+  if (!CLI_TOOLS[toolId]) notFound();
+  const machineId = await getMachineId();
+  return <ToolDetailClient toolId={toolId} machineId={machineId} />;
 }

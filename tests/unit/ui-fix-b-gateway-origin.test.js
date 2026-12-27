@@ -7,22 +7,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const SRC = new URL("../../src/", import.meta.url);
 const UTIL = "shared/utils/gatewayOrigin.js";
 const DASH = "app/(dashboard)/dashboard/";
-// Warm Relay v2 rebuild: the media combo detail page moved to
-// media-providers/components/MediaComboClient.js, and ~20 bespoke per-tool
-// CLI cards (MitmServerCard, DefaultToolCard, GrokBuildToolCard, ...) were
-// replaced by MitmPageClient.js (its own standalone page) plus one generic
-// config-driven tool system (toolConfig.js + ToolSettingsForm.js +
-// ToolDetailClient.js). Same no-hardcoded-port rule, checked against the
-// files that actually own gateway URLs/placeholders now.
 const B_FILES = [
-  `${DASH}media-providers/components/MediaComboClient.js`,
+  `${DASH}media-providers/combo/[id]/page.js`,
   `${DASH}media-providers/[kind]/[id]/components/SttExampleCard.js`,
   `${DASH}media-providers/[kind]/[id]/components/EmbeddingExampleCard.js`,
   `${DASH}media-providers/[kind]/[id]/components/GenericExampleCard.js`,
   `${DASH}media-providers/[kind]/[id]/components/TtsExampleCard.js`,
-  `${DASH}mitm/MitmPageClient.js`,
-  `${DASH}cli-tools/toolConfig.js`,
-  `${DASH}cli-tools/components/ToolSettingsForm.js`,
+  `${DASH}cli-tools/components/MitmServerCard.js`,
+  `${DASH}cli-tools/components/DefaultToolCard.js`,
+  `${DASH}cli-tools/components/GrokBuildToolCard.js`,
+  `${DASH}cli-tools/components/DeepSeekTuiToolCard.js`,
+  `${DASH}cli-tools/components/HermesToolCard.js`,
+  `${DASH}cli-tools/components/JcodeToolCard.js`,
+  `${DASH}cli-tools/components/OpenClawToolCard.js`,
   `${DASH}cli-tools/[toolId]/ToolDetailClient.js`,
   "lib/maskedKeyClient.js",
 ];

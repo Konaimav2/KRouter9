@@ -1,454 +1,598 @@
 "use client";
 
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import PropTypes from "prop-types";
-import {
-  PageHeader,
-  DashboardPage,
-  Panel,
-  PanelHeader,
-  PanelBody,
-  Button,
-  Badge,
-  Input,
-  Select,
-  CopyButton,
-  Disclosure,
-  LoadFailedState,
-  Loading,
-  Icon,
-} from "@/shared/components";
-import { useOnDemandKey } from "@/shared/hooks/useOnDemandKey";
+import Icon from "@/shared/components/Icon";
 import { getGatewayOrigin } from "@/shared/utils/gatewayOrigin";
-import { CLI_TOOL_BY_ID } from "../toolConfig";
-import ToolSettingsForm from "../components/ToolSettingsForm";
+import { CLI_TOOLS } from "@/shared/constants/cliTools";
+import LoadFailedState from "@/shared/components/LoadFailedState";
+import { readKeyPresets } from "../components/cliEndpointPresets";
+import BaseUrlSelect from "../components/BaseUrlSelect";
+import ApiKeySelect from "../components/ApiKeySelect";
+import {
+  getModelsByProviderId,
+  PROVIDER_ID_TO_ALIAS,
+} from "@/shared/constants/models";
+import {
+  KRouter9ToolCard,
+  ClaudeToolCard,
+  CodexToolCard,
+  DroidToolCard,
+  OpenClawToolCard,
+  HermesToolCard,
+  DefaultToolCard,
+  OpenCodeToolCard,
+  CoworkToolCard,
+  ClineToolCard,
+  KiloToolCard,
+  DeepSeekTuiToolCard,
+  JcodeToolCard,
+  GrokBuildToolCard,
+  GenericCliToolCard,
+} from "../components";
 
-function configTextOf(data) {
-  if (!data || typeof data !== "object") return "";
-  if (data.config !== undefined) {
-    if (typeof data.config === "string") return data.config || "(empty)";
-    return JSON.stringify(data.config, null, 2);
-  }
-  if (data.settings !== undefined) return JSON.stringify(data.settings ?? null, null, 2);
-  return JSON.stringify(data, null, 2);
-}
+const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
 
-function buildSnippet(tool, base, apiBase, modelAlias, keyValue) {
-  const key = keyValue || "<YOUR_API_KEY>";
-  const model = modelAlias || "<MODEL_ALIAS>";
-  if (tool.snippetKind === "claude") {
-    return [
-      `export ANTHROPIC_BASE_URL="${base}"`,
-      `export ANTHROPIC_AUTH_TOKEN="${key}"`,
-      `export ANTHROPIC_MODEL="${model}"`,
-    ].join("\n");
-  }
-  if (tool.id === "copilot") {
-    return [`Server URL: ${apiBase}`, `API key: ${key}`].join("\n");
-  }
-  return [`export OPENAI_BASE_URL="${apiBase}"`, `export OPENAI_API_KEY="${key}"`].join("\n");
-}
+const TOOL_COMMANDS = {
+  claude: { install: "npm install -g @anthropic-ai/claude-code", verify: "claude --version" },
+  codex: { install: "npm install -g @openai/codex", verify: "codex --version" },
+  opencode: { install: "npm install -g opencode-ai", verify: "opencode --version" },
+  droid: { install: "curl -fsSL https://app.factory.ai/cli | sh", verify: "droid --version" },
+  openclaw: { install: "npm install -g openclaw", verify: "openclaw --version" },
+  hermes: { install: "pipx install hermes-agent", verify: "hermes --version" },
+  cline: { install: "code --install-extension saoudrizwan.claude-dev", verify: "code --list-extensions | grep saoudrizwan.claude-dev" },
+  kilo: { install: "code --install-extension kilocode.kilo-code", verify: "code --list-extensions | grep kilocode.kilo-code" },
+  "deepseek-tui": { install: "npm install -g deepseek-tui", verify: "deepseek-tui --version" },
+  jcode: { install: "npm install -g @jcode-ai/cli", verify: "jcode --version" },
+  "grok-build": { install: "npm install -g @xai-org/grok-cli", verify: "grok --version" },
+  cowork: { install: "# Install Claude Desktop from the official Anthropic download page", verify: "# Open Claude Desktop and confirm the chat window loads" },
+  copilot: { install: "code --install-extension GitHub.copilot-chat", verify: "code --list-extensions | grep GitHub.copilot-chat" },
+  antigravity: { install: "# Install Antigravity from its official release page", verify: "antigravity --version" },
+  mitm: { install: "python3 -m pip install --user mitmproxy", verify: "mitmproxy --version" },
+};
 
-export default function ToolDetailClient({ toolId }) {
-  const tool = CLI_TOOL_BY_ID[toolId];
-  const [origin, setOrigin] = useState("");
-  const [settings, setSettings] = useState({ loading: true, data: null, error: "" });
-  const [context, setContext] = useState({
-    loading: true,
-    providers: null,
-    appSettings: null,
-    tunnel: null,
-    keys: null,
-  });
-  const [keyId, setKeyId] = useState("");
-  const [customKey, setCustomKey] = useState("");
-  const [modelAlias, setModelAlias] = useState("");
-  const reveal = useOnDemandKey();
+function CopySetupValue({ label, value }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef(null);
 
   useEffect(() => {
-    // Resolve the page origin after mount so the visible URL matches between
-    // the server render and the first client render.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOrigin(getGatewayOrigin());
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
-  const loadSettings = useCallback(async () => {
-    if (!tool) return;
-    setSettings((prev) => ({ ...prev, loading: true, error: "" }));
+  const copy = async () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
     try {
-      const res = await fetch(tool.settingsEndpoint, { cache: "no-store" });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        const message = data?.error || `HTTP ${res.status}`;
-        setSettings({ loading: false, data: null, error: message });
-        return;
-      }
-      setSettings({ loading: false, data: data || {}, error: "" });
-    } catch (error) {
-      setSettings({ loading: false, data: null, error: error?.message || "network error" });
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // clipboard write failed
     }
-  }, [tool]);
-
-  const loadContext = useCallback(async () => {
-    setContext((prev) => ({ ...prev, loading: true }));
-    const endpoints = [
-      ["providers", "/api/providers?mode=full"],
-      ["appSettings", "/api/settings"],
-      ["tunnel", "/api/tunnel/status"],
-      ["keys", "/api/keys"],
-    ];
-    const results = await Promise.all(
-      endpoints.map(async ([key, url]) => {
-        try {
-          const res = await fetch(url, { cache: "no-store" });
-          const data = await res.json().catch(() => null);
-          if (!res.ok) return [key, { ok: false, error: `HTTP ${res.status}`, data: null }];
-          return [key, { ok: true, data, error: "" }];
-        } catch (error) {
-          return [key, { ok: false, error: error?.message || "network error", data: null }];
-        }
-      })
-    );
-    const next = { loading: false };
-    for (const [key, value] of results) next[key] = value;
-    setContext(next);
-  }, []);
-
-  useEffect(() => {
-    // Initial reads for the detail page.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadSettings();
-  }, [loadSettings]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadContext();
-  }, [loadContext]);
-
-  if (!tool) return null;
-
-  const keys = context.keys?.ok && Array.isArray(context.keys.data?.keys) ? context.keys.data.keys : [];
-  const selectedKey = keyId ? keys.find((key) => key.id === keyId) : null;
-  const revealedKey = keyId ? reveal.revealedFor(keyId) : "";
-
-  const providersOk = context.providers?.ok;
-  const connections = providersOk && Array.isArray(context.providers.data?.connections) ? context.providers.data.connections : [];
-  const activeConnections = connections.filter((conn) => conn.isActive !== false).length;
-
-  const tunnelInfo = context.tunnel?.ok ? context.tunnel.data : null;
-  const cfTunnel = tunnelInfo?.tunnel || {};
-  const tsInfo = tunnelInfo?.tailscale || {};
-  const cfEnabled = Boolean(cfTunnel.enabled || cfTunnel.settingsEnabled);
-  const cfUrl = cfTunnel.publicUrl || cfTunnel.tunnelUrl || "";
-  const tsEnabled = Boolean(tsInfo.enabled || tsInfo.settingsEnabled);
-  const tsUrl = tsInfo.tunnelUrl || tsInfo.publicUrl || "";
-
-  let base = origin || "";
-  let urlSource = "This dashboard origin";
-  if (cfEnabled && cfUrl) {
-    base = cfUrl;
-    urlSource = "Cloudflare tunnel";
-  } else if (tsEnabled && tsUrl) {
-    base = tsUrl;
-    urlSource = "Tailscale tunnel";
-  }
-  base = base.replace(/\/+$/, "");
-  const apiBase = base ? (tool.snippetKind === "claude" ? base : `${base}/v1`) : "";
-  const snippetKey = revealedKey || customKey.trim();
-  const snippet = origin
-    ? buildSnippet(tool, base, base ? `${base}/v1` : "", modelAlias, snippetKey)
-    : "";
-  const currentConfig = configTextOf(settings.data);
-  const configPath =
-    settings.data?.settingsPath ||
-    settings.data?.configPath ||
-    settings.data?.globalStatePath ||
-    settings.data?.authPath ||
-    "";
-
-  const snippetDisplay = snippet || "Loading gateway URL...";
+  };
 
   return (
-    <DashboardPage>
-      <PageHeader
-        eyebrow="CLI Tools"
-        title={tool.name}
-        description={tool.description}
-        actions={
-          <a
-            href={tool.guideUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hit-target inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
-          >
-            <Icon name="open_in_new" size={18} />
-            {tool.guideLabel}
-          </a>
-        }
-      />
-
-      <div className="flex min-w-0 flex-col gap-5">
-        <Panel>
-          <PanelHeader
-            title="Connection"
-            actions={
-              <Link href="/dashboard/cli-tools" className="hit-target inline-flex min-h-11 items-center gap-1 text-sm font-medium text-[var(--accent)]">
-                <Icon name="chevron_left" size={18} className="rtl:-scale-x-100" />
-                All CLI tools
-              </Link>
-            }
-          />
-          <PanelBody className="flex flex-col gap-4">
-            {context.loading ? <Loading label="Loading gateway details" rows={2} /> : null}
-
-            <dl className="m-0 grid gap-4 sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--text-muted)]">Gateway URL</dt>
-                <dd className="m-0 mt-1 flex flex-wrap items-center gap-2">
-                  <code className="data-text min-w-0 break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-2 py-1 text-[13px] text-[var(--text)]">
-                    {base || "N/A"}
-                  </code>
-                  <CopyButton value={base} label="Copy" ariaLabel="Copy gateway URL" />
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--text-muted)]">
-                  {tool.snippetKind === "claude" ? "Anthropic base URL" : "OpenAI compatible base URL"}
-                </dt>
-                <dd className="m-0 mt-1 flex flex-wrap items-center gap-2">
-                  <code className="data-text min-w-0 break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-2 py-1 text-[13px] text-[var(--text)]">
-                    {apiBase || "N/A"}
-                  </code>
-                  <CopyButton value={apiBase} label="Copy" ariaLabel="Copy client base URL" />
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--text-muted)]">URL source</dt>
-                <dd className="m-0 mt-1 text-sm text-[var(--text)]">{urlSource}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs font-medium text-[var(--text-muted)]">Active provider connections</dt>
-                <dd className="m-0 mt-1 text-sm text-[var(--text)]">
-                  {context.loading ? "Loading" : providersOk ? String(activeConnections) : "N/A"}
-                </dd>
-              </div>
-            </dl>
-
-            {context.tunnel && !context.tunnel.ok ? (
-              <p className="m-0 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-3 py-2 text-sm leading-5 text-[var(--text)]">
-                Tunnel status could not be loaded ({context.tunnel.error}). Showing the dashboard origin; it may not be reachable from other machines.
-              </p>
-            ) : null}
-            {context.providers && !context.providers.ok ? (
-              <p className="m-0 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-3 py-2 text-sm leading-5 text-[var(--text)]">
-                Provider connections could not be loaded ({context.providers.error}). The active connection count is N/A.
-              </p>
-            ) : null}
-            {providersOk && activeConnections === 0 ? (
-              <p className="m-0 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-wash)] px-3 py-2 text-sm leading-5 text-[var(--text)]">
-                No active provider connections yet. Add one on the Providers page before sending requests.
-              </p>
-            ) : null}
-
-            <div className="flex min-w-0 flex-col gap-3 border-t border-[var(--border-subtle)] pt-4">
-              <h3 className="m-0 text-sm font-semibold text-[var(--text)]">API key</h3>
-              {context.keys && !context.keys.ok ? (
-                <LoadFailedState
-                  title="API keys could not be loaded"
-                  message={`${context.keys.error}. You can still paste a key below.`}
-                  onRetry={loadContext}
-                  retrying={context.loading}
-                />
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Select
-                    label="Stored gateway key"
-                    value={keyId}
-                    onChange={(event) => {
-                      setKeyId(event.target.value);
-                      if (event.target.value) setCustomKey("");
-                    }}
-                    helper={
-                      context.loading
-                        ? "Loading keys..."
-                        : keys.length === 0
-                          ? "No gateway keys stored. Create one on Endpoint & keys."
-                          : "Stored keys are masked until you reveal one."
-                    }
-                    disabled={context.loading}
-                  >
-                    <option value="">None selected</option>
-                    {keys.map((key) => (
-                      <option key={key.id} value={key.id}>
-                        {key.name || key.id} ({key.maskedKey || "masked"})
-                      </option>
-                    ))}
-                  </Select>
-                  <Input
-                    label="Custom key"
-                    type="password"
-                    autoComplete="off"
-                    value={customKey}
-                    onChange={(event) => {
-                      setCustomKey(event.target.value);
-                      if (event.target.value) {
-                        setKeyId("");
-                        reveal.reset();
-                      }
-                    }}
-                    placeholder="Paste a gateway key to use in the snippet"
-                  />
-                </div>
-              )}
-
-              {selectedKey ? (
-                <div className="flex min-w-0 flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="data-text min-w-0 break-all rounded-[var(--radius-compact)] bg-[var(--surface-muted)] px-2 py-1 text-[13px] text-[var(--text)]">
-                      {selectedKey.maskedKey || "N/A"}
-                    </span>
-                    {revealedKey ? (
-                      <>
-                        <CopyButton value={revealedKey} label="Copy key" ariaLabel="Copy revealed API key" />
-                        <Button variant="ghost" size="sm" onClick={() => reveal.hide()}>
-                          Hide key
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon="visibility"
-                        onClick={() => reveal.reveal(keyId)}
-                        disabled={Boolean(reveal.pending)}
-                      >
-                        {reveal.pending === "reveal" ? "Revealing..." : "Reveal key"}
-                      </Button>
-                    )}
-                  </div>
-                  {revealedKey ? (
-                    <pre className="code-surface data-text m-0 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-[var(--border)] p-3 text-[13px]">
-                      {revealedKey}
-                    </pre>
-                  ) : null}
-                  {reveal.error ? (
-                    <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-                      {reveal.error}{" "}
-                      <button
-                        type="button"
-                        onClick={() => reveal.retry()}
-                        className="hit-target inline-flex min-h-11 items-center font-medium text-[var(--accent)] underline"
-                      >
-                        Retry
-                      </button>
-                    </p>
-                  ) : null}
-                  <p className="m-0 text-xs leading-5 text-[var(--text-muted)]">
-                    Reveal shows one key for 30 seconds and is recorded in the audit log.
-                  </p>
-                </div>
-              ) : null}
-              {!selectedKey && keys.length === 0 && !customKey ? (
-                <Link href="/dashboard" className="hit-target inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-[var(--accent)]">
-                  Open Endpoint &amp; keys
-                  <Icon name="arrow_forward" size={16} className="rtl:-scale-x-100" />
-                </Link>
-              ) : null}
-            </div>
-          </PanelBody>
-        </Panel>
-
-        <Panel>
-          <PanelHeader title="Setup snippet" />
-          <PanelBody className="flex flex-col gap-3">
-            <div className="flex min-w-0 flex-wrap items-end gap-2">
-              <Input
-                label="Model alias for the snippet (optional)"
-                placeholder="cc/claude-sonnet-5"
-                value={modelAlias}
-                onChange={(event) => setModelAlias(event.target.value)}
-                wrapperClassName="w-full sm:w-56"
-                className="h-11"
-              />
-              <CopyButton value={snippet} label="Copy snippet" ariaLabel="Copy setup snippet" />
-            </div>
-            <pre className="code-surface data-text m-0 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-[var(--border)] p-4 text-[13px] leading-[18px]">
-              {snippetDisplay}
-            </pre>
-            <p className="m-0 text-xs leading-5 text-[var(--text-muted)]">
-              {snippetKey
-                ? "The snippet includes the selected key. Treat copied commands as secret."
-                : "The snippet uses a placeholder key. Select or paste a key above to include it."}
-            </p>
-          </PanelBody>
-        </Panel>
-
-        <Panel>
-          <PanelHeader
-            title="Settings"
-            actions={
-              settings.data ? (
-                <Badge tone={settings.data.installed === false ? "neutral" : "success"} dot>
-                  {settings.data.installed === false ? "Not detected" : "Detected"}
-                </Badge>
-              ) : null
-            }
-          />
-          <PanelBody className="flex flex-col gap-4">
-            {settings.loading ? <Loading label="Loading tool settings" rows={3} /> : null}
-            {!settings.loading && settings.error ? (
-              <LoadFailedState
-                title="Could not load tool settings"
-                message={`${settings.error}. Retry before editing so existing values are not overwritten.`}
-                onRetry={loadSettings}
-                retrying={settings.loading}
-              />
-            ) : null}
-            {!settings.loading && !settings.error && settings.data ? (
-              <>
-                <dl className="m-0 grid gap-3 sm:grid-cols-2">
-                  <div className="min-w-0">
-                    <dt className="text-xs font-medium text-[var(--text-muted)]">KRouter9 configuration</dt>
-                    <dd className="m-0 mt-1">
-                      <Badge tone={settings.data.hasKRouter9 ? "success" : "neutral"} dot>
-                        {settings.data.hasKRouter9 ? "Configured" : "Not configured"}
-                      </Badge>
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-xs font-medium text-[var(--text-muted)]">Config path</dt>
-                    <dd className="data-text m-0 mt-1 break-all text-[13px] text-[var(--text)]">{configPath || "N/A"}</dd>
-                  </div>
-                </dl>
-
-                <ToolSettingsForm
-                  tool={tool}
-                  statusData={settings.data}
-                  apiKeys={keys}
-                  onSaved={loadSettings}
-                />
-
-                <Disclosure summary="View current configuration (masked)">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-[var(--text-muted)]">Secrets are masked by the gateway.</span>
-                      <CopyButton value={currentConfig} label="Copy config" ariaLabel="Copy current configuration" />
-                    </div>
-                    <pre className="code-surface data-text m-0 max-h-80 max-w-full overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-[var(--border)] p-3 text-[13px] leading-[18px]">
-                      {currentConfig || "No configuration file found."}
-                    </pre>
-                  </div>
-                </Disclosure>
-              </>
-            ) : null}
-          </PanelBody>
-        </Panel>
-      </div>
-    </DashboardPage>
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        onClick={copy}
+        className="cli-copy-button inline-flex min-h-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+        aria-label={`${label}: ${copied ? "copied" : "copy"}`}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
+    </span>
   );
 }
 
-ToolDetailClient.propTypes = {
-  toolId: PropTypes.string.isRequired,
-};
+export default function ToolDetailClient({ toolId, machineId }) {
+  const tool = CLI_TOOLS[toolId];
+  const [connections, setConnections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [modelMappings, setModelMappings] = useState({});
+  const [cloudEnabled, setCloudEnabled] = useState(false);
+  const [tunnelEnabled, setTunnelEnabled] = useState(false);
+  const [tunnelPublicUrl, setTunnelPublicUrl] = useState("");
+  const [tailscaleEnabled, setTailscaleEnabled] = useState(false);
+  const [tailscaleUrl, setTailscaleUrl] = useState("");
+  const [apiKeys, setApiKeys] = useState([]);
+  const [keysLoadError, setKeysLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [setupKeyId, setSetupKeyId] = useState("");
+  const [setupCustomKey, setSetupCustomKey] = useState("");
+  const [setupBaseUrl, setSetupBaseUrl] = useState("");
+  // Resolved after mount so the visible base URL matches between SSR and the
+  // first client render, then shows the port the dashboard is served on.
+  const [gatewayOrigin, setGatewayOrigin] = useState("");
+
+  useEffect(() => { readKeyPresets(); }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGatewayOrigin(getGatewayOrigin());
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [provRes, settingsRes, tunnelRes, keysRes] = await Promise.all([
+          fetch("/api/providers?mode=full"),
+          fetch("/api/settings"),
+          fetch("/api/tunnel/status"),
+          fetch("/api/keys"),
+        ]);
+        if (!mounted) return;
+        if (provRes.ok) {
+          const data = await provRes.json();
+          setConnections(data.connections || []);
+        } else {
+          setKeysLoadError(`Providers could not be loaded (HTTP ${provRes.status}).`);
+        }
+        if (settingsRes.ok) {
+          const data = await settingsRes.json();
+          setCloudEnabled(data.cloudEnabled || false);
+        }
+        if (tunnelRes.ok) {
+          const data = await tunnelRes.json();
+          setTunnelEnabled(
+            !!(data.tunnel?.enabled || data.tunnel?.settingsEnabled),
+          );
+          setTunnelPublicUrl(data.tunnel?.publicUrl || "");
+          setTailscaleEnabled(
+            !!(data.tailscale?.enabled || data.tailscale?.settingsEnabled),
+          );
+          setTailscaleUrl(data.tailscale?.tunnelUrl || "");
+        }
+        if (keysRes.ok) {
+          const data = await keysRes.json();
+          setApiKeys(data.keys || []);
+        } else {
+          setKeysLoadError((prev) => prev || `API keys could not be loaded (HTTP ${keysRes.status}).`);
+        }
+      } catch (error) {
+        console.log("Error loading tool data:", error);
+        if (mounted) setKeysLoadError("Tool data could not be loaded. Check the gateway and try again.");
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [reloadKey]);
+
+  const getActiveProviders = () =>
+    connections.filter((c) => c.isActive !== false);
+
+  const getAllAvailableModels = () => {
+    const activeProviders = getActiveProviders();
+    const models = [];
+    const seenModels = new Set();
+    activeProviders.forEach((conn) => {
+      const alias = PROVIDER_ID_TO_ALIAS[conn.provider] || conn.provider;
+      const providerModels = getModelsByProviderId(conn.provider);
+      providerModels.forEach((m) => {
+        const modelValue = `${alias}/${m.id}`;
+        if (!seenModels.has(modelValue)) {
+          seenModels.add(modelValue);
+          models.push({
+            value: modelValue,
+            label: `${alias}/${m.id}`,
+            provider: conn.provider,
+            alias,
+            connectionName: conn.name,
+            modelId: m.id,
+          });
+        }
+      });
+
+      // openai/anthropic-compatible providers are registered with a random UUID (e.g.
+      // "openai-compatible-chat-<uuid>") that has no entry in the static PROVIDER_MODELS
+      // catalog, so `getModelsByProviderId` returns []. Routing still works because the
+      // request path uses the connection's own model config, but `hasActiveProviders`
+      // below would flip to false and disable the Apply button. Fall back to the
+      // connection's own models so these providers are usable from CLI tool pages.
+      if (providerModels.length === 0) {
+        const prefix = conn.providerSpecificData?.prefix || alias;
+        const fallbackModels = [];
+        if (conn.defaultModel)
+          fallbackModels.push({
+            id: conn.defaultModel,
+            name: conn.defaultModel,
+          });
+        (conn.providerSpecificData?.customModels || []).forEach((m) => {
+          if (m?.id && !fallbackModels.some((f) => f.id === m.id))
+            fallbackModels.push({ id: m.id, name: m.name || m.id });
+        });
+        if (fallbackModels.length === 0 && conn.testStatus === "active") {
+          // Provider is confirmed reachable but exposes no model info anywhere;
+          // still let the user apply so they aren't stuck on a permanently disabled button.
+          fallbackModels.push({ id: "model-id", name: `${prefix}/model-id` });
+        }
+        fallbackModels.forEach((m) => {
+          const modelValue = `${prefix}/${m.id}`;
+          if (!seenModels.has(modelValue)) {
+            seenModels.add(modelValue);
+            models.push({
+              value: modelValue,
+              label: `${prefix}/${m.id}`,
+              provider: conn.provider,
+              alias: prefix,
+              connectionName: conn.name,
+              modelId: m.id,
+            });
+          }
+        });
+      }
+    });
+    return models;
+  };
+
+  const handleModelMappingChange = useCallback((tId, alias, target) => {
+    setModelMappings((prev) => {
+      if (prev[tId]?.[alias] === target) return prev;
+      return { ...prev, [tId]: { ...prev[tId], [alias]: target } };
+    });
+  }, []);
+
+  const getBaseUrl = () => {
+    if (tunnelEnabled && tunnelPublicUrl) return tunnelPublicUrl;
+    if (cloudEnabled && CLOUD_URL) return CLOUD_URL;
+    return gatewayOrigin || getGatewayOrigin();
+  };
+
+  const renderSetupLedger = () => {
+    const command = TOOL_COMMANDS[toolId] || {
+      install: `# Install ${tool.name} from its official distribution`,
+      verify: `${toolId} --version`,
+    };
+    const defaultBaseUrl = getBaseUrl();
+    const baseUrl = setupBaseUrl || defaultBaseUrl;
+    const availableModels = getAllAvailableModels();
+    const selectedModel = availableModels[0]?.value || "provider/model-id";
+    const selectedKey = apiKeys.find((key) => String(key.id) === setupKeyId);
+    const steps = [
+      {
+        title: "Install the client",
+        detail: "Run this command yourself in a terminal. KRouter9 never downloads or executes it.",
+        value: command.install,
+      },
+      {
+        title: "Set the base URL",
+        detail: "Use this gateway origin in the client provider or environment settings.",
+        control: (
+          <BaseUrlSelect
+            value={baseUrl}
+            onChange={setSetupBaseUrl}
+            requiresExternalUrl={tool.requiresExternalUrl}
+            tunnelEnabled={tunnelEnabled}
+            tunnelPublicUrl={tunnelPublicUrl}
+            tailscaleEnabled={tailscaleEnabled}
+            tailscaleUrl={tailscaleUrl}
+            cloudEnabled={cloudEnabled}
+            cloudUrl={CLOUD_URL}
+            withV1={false}
+            currentUrl={defaultBaseUrl}
+            ariaLabel="Base URL for this client"
+          />
+        ),
+        value: baseUrl,
+      },
+      {
+        title: "Choose an API key",
+        detail: "Select an existing KRouter9 key. The secret remains masked; paste the key from its secure source when the client asks for it.",
+        control: (
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <ApiKeySelect
+              value={setupCustomKey}
+              onChange={setSetupCustomKey}
+              keyId={setupKeyId}
+              onKeyIdChange={setSetupKeyId}
+              apiKeys={apiKeys}
+              cloudEnabled={cloudEnabled}
+              ariaLabel="API key for this client"
+            />
+            <span className="text-xs text-[var(--text-muted)]">
+              {apiKeys.length} keys available on this gateway.
+            </span>
+          </div>
+        ),
+        value: selectedKey
+          ? selectedKey.name || selectedKey.label || "Selected API key"
+          : setupCustomKey || "sk-your-krouter9-key",
+      },
+      {
+        title: "Map a model",
+        detail: "Use a slash-qualified route so KRouter9 can send the request to the intended provider.",
+        value: selectedModel,
+      },
+      {
+        title: "Verify the setup",
+        detail: "Run the version or launch check yourself. Expected output: a version number or a successful client launch without an authentication error.",
+        value: command.verify,
+      },
+    ];
+
+    return (
+      <section className="surface-panel min-w-0" aria-labelledby="tool-manual-setup-heading">
+        <header className="surface-panel__header">
+          <div className="min-w-0">
+            <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Manual sequence</p>
+            <h2 id="tool-manual-setup-heading" className="text-lg font-semibold text-[var(--text)]">Manual setup ledger</h2>
+          </div>
+          <span className="data-text ms-auto text-xs text-[var(--text-muted)]">{steps.length} steps</span>
+        </header>
+        <ol className="cli-setup-ledger m-0 flex list-none flex-col gap-0 divide-y divide-[var(--border-subtle)] p-0">
+          {steps.map((step, index) => (
+            <li key={step.title} className="cli-setup-step grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
+              <span className="data-text inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--accent)]" aria-hidden="true">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <h3 className="m-0 text-sm font-semibold text-[var(--text)]">{step.title}</h3>
+                  <p className="m-0 text-sm leading-6 text-[var(--text-muted)]">{step.detail}</p>
+                </div>
+                {step.control}
+                <div className="cli-code-panel code-surface min-w-0">
+                  <code tabIndex={0} aria-label={`${step.title} value`}>{step.value}</code>
+                  <CopySetupValue label={step.title} value={step.value} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    );
+  };
+
+  const renderToolCard = () => {
+    const availableModels = getAllAvailableModels();
+    const hasActiveProviders = availableModels.length > 0;
+    const commonProps = {
+      tool,
+      isExpanded: true,
+      onToggle: () => {},
+      baseUrl: getBaseUrl(),
+      apiKeys,
+      tunnelEnabled,
+      tunnelPublicUrl,
+      tailscaleEnabled,
+      tailscaleUrl,
+    };
+
+    switch (toolId) {
+      case "krouter9":
+        return <KRouter9ToolCard />;
+      case "claude":
+        return (
+          <ClaudeToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            modelMappings={modelMappings[toolId] || {}}
+            onModelMappingChange={(a, t) =>
+              handleModelMappingChange(toolId, a, t)
+            }
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "codex":
+        return (
+          <CodexToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "opencode":
+        return (
+          <OpenCodeToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "cowork":
+        return (
+          <CoworkToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+            cloudUrl={CLOUD_URL}
+            tunnelEnabled={tunnelEnabled}
+            tunnelPublicUrl={tunnelPublicUrl}
+            tailscaleEnabled={tailscaleEnabled}
+            tailscaleUrl={tailscaleUrl}
+          />
+        );
+      case "droid":
+        return (
+          <DroidToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "openclaw":
+        return (
+          <OpenClawToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "hermes":
+        return (
+          <HermesToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "cline":
+        return (
+          <ClineToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "kilo":
+        return (
+          <KiloToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "deepseek-tui":
+        return (
+          <DeepSeekTuiToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "jcode":
+        return (
+          <JcodeToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "grok-build":
+        return (
+          <GrokBuildToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            hasActiveProviders={hasActiveProviders}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      case "pi":
+      case "omp":
+      case "crush":
+      case "forge":
+      case "smelt":
+      case "codewhale":
+        return (
+          <GenericCliToolCard
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            cloudEnabled={cloudEnabled}
+          />
+        );
+      default:
+        return (
+          <DefaultToolCard
+            toolId={toolId}
+            {...commonProps}
+            activeProviders={getActiveProviders()}
+            cloudEnabled={cloudEnabled}
+            tunnelEnabled={tunnelEnabled}
+          />
+        );
+    }
+  };
+
+  // Guard removed/unknown tools (e.g. disabled Cowork) to avoid crash on direct URL.
+  if (!tool) {
+    return (
+      <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-4 px-1 sm:px-0">
+        <Link
+          href="/dashboard/cli-tools"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]"
+        >
+          <Icon name="arrow_back" size={18} />
+          Back to CLI Tools
+        </Link>
+        <p className="text-sm text-[var(--text-muted)]">Tool not found or disabled.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cli-tools-page mx-auto flex w-full max-w-[var(--layout-content-max)] flex-col gap-4 px-1 sm:px-0">
+      <nav aria-label="Breadcrumb" className="min-w-0">
+        <Link
+          href="/dashboard/cli-tools"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--accent)]"
+        >
+          <Icon name="arrow_back" size={18} />
+          Client setup
+        </Link>
+      </nav>
+      <header className="cli-tools-hero flex min-w-0 flex-col gap-2 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Client setup</p>
+          <h1 className="page-title text-title font-semibold text-[var(--text)]">
+            {tool.name}
+          </h1>
+          <p className="mt-1 max-w-[var(--layout-reading-max)] text-sm leading-6 text-[var(--text-muted)]">{tool.description}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <p className="data-text m-0 text-xs text-[var(--text-muted)]">
+            {getActiveProviders().length} active connections
+          </p>
+          {tool.docsUrl ? (
+            <a
+              href={tool.docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary min-h-11 px-3 text-sm"
+            >
+              Setup guide
+              <Icon name="open_in_new" size={15} />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          ) : null}
+        </div>
+      </header>
+      {keysLoadError && !loading ? (
+        <LoadFailedState
+          title="Tool data unavailable"
+          message={keysLoadError}
+          onRetry={() => { setLoading(true); setKeysLoadError(""); setReloadKey((k) => k + 1); }}
+          className="mb-4"
+        />
+      ) : null}
+      {loading ? (
+        <section className="surface-panel" aria-busy="true" role="status">
+          <span className="sr-only">Loading configuration</span>
+          <header className="surface-panel__header">
+            <span className="h-5 w-40 rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+          </header>
+          <div className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_6rem] sm:items-center">
+            <span className="h-8 w-full max-w-md rounded-[var(--radius-compact)] bg-[var(--surface-muted)]" />
+            <span className="h-10 w-24 rounded-[var(--radius-control)] bg-[var(--surface-muted)]" />
+          </div>
+        </section>
+      ) : (
+        <>
+          {renderSetupLedger()}
+          <section className="surface-panel min-w-0" aria-labelledby="tool-client-config-heading">
+            <header className="surface-panel__header">
+              <div className="min-w-0">
+                <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Client configuration</p>
+                <h2 id="tool-client-config-heading" className="text-lg font-semibold text-[var(--text)]">Client-specific configuration</h2>
+              </div>
+            </header>
+            <div className="min-w-0 p-4 sm:p-5">{renderToolCard()}</div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

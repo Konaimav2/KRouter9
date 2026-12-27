@@ -2,55 +2,39 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// FR-2 — a raw secret is fetched only after the user explicitly clicks
-// Reveal. Selecting a key must never auto-reveal it.
-//
-// Warm Relay v2 rebuild: the dedicated ApiKeySelect.js component is gone;
-// the real consumer is ToolDetailClient.js's key picker, built on the
-// shared useOnDemandKey hook (src/shared/hooks/useOnDemandKey.js, unchanged
-// by the UI rebuild — it documents "Nothing is revealed on mount or on
-// selection" and is the one reveal implementation every consumer shares).
-const HOOK_SRC = readFileSync(
-  resolve(process.cwd(), "src/shared/hooks/useOnDemandKey.js"),
-  "utf8"
-);
+// FR-2 — a raw secret is fetched only after the user explicitly picks a key.
+// The selector must never auto-reveal on mount, and deleting a preset must not
+// reveal another one.
 const SRC = readFileSync(
   resolve(
     process.cwd(),
-    "src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.js"
+    "src/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect.js"
   ),
   "utf8"
 );
 
 describe("API key selector reveal contract", () => {
-  it("the shared reveal hook documents no mount/selection-time reveal", () => {
-    expect(HOOK_SRC).toContain("Nothing is revealed on mount or on selection");
+  it("has no mount-time auto reveal", () => {
+    expect(SRC).not.toContain("autoPickedRef");
+    expect(SRC).not.toContain("Default to the first list key");
+    const effects = SRC.match(/useEffect\(\(\) => \{[\s\S]*?\}, \[.*?\]\);/g) || [];
+    expect(effects.every((effect) => !effect.includes("selectKeyId"))).toBe(true);
   });
 
-  it("selecting a stored key never calls reveal()", () => {
-    const selectHandler = SRC.slice(
-      SRC.indexOf("onChange={(event) => {\n                      setKeyId(event.target.value);"),
-      SRC.indexOf("}}", SRC.indexOf("setKeyId(event.target.value);"))
-    );
-    expect(selectHandler).not.toContain("reveal.reveal(");
+  it("reveals only from the explicit selection handler", () => {
+    const calls = SRC.match(/selectKeyId\(/g) || [];
+    // exactly one call site: the user's selection handler
+    expect(calls.length).toBe(1);
   });
 
-  it("reveal() is called only from the explicit Reveal key button", () => {
-    const calls = [...SRC.matchAll(/reveal\.reveal\(/g)];
-    expect(calls).toHaveLength(1);
-    const callIndex = calls[0].index;
-    const before = SRC.slice(Math.max(0, callIndex - 120), callIndex);
-    const after = SRC.slice(callIndex, callIndex + 300);
-    expect(before).toContain("onClick=");
-    expect(after).toContain("Reveal key");
+  it("starts with a placeholder and no implicit value", () => {
+    expect(SRC).toContain('value=""');
+    expect(SRC).toContain("Select a key…");
+    expect(SRC).toContain("const mode = active ? active.value : (customMode || value ? CUSTOM_VALUE : \"\")");
   });
 
-  it("changing the custom key field resets the reveal state instead of leaking the prior key", () => {
-    expect(SRC).toContain("reveal.reset()");
-  });
-
-  it("starts with no key selected (placeholder option, not an implicit first id)", () => {
-    expect(SRC).toContain('const [keyId, setKeyId] = useState("")');
-    expect(SRC).toContain("None selected");
+  it("does not reveal a fallback key when a saved preset is deleted", () => {
+    expect(SRC).toContain("Deleting a preset never reveals another secret");
+    expect(SRC).not.toContain("fallback?.keyId");
   });
 });

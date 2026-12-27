@@ -1,70 +1,128 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import Icon from "@/shared/components/Icon";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Icon from "./Icon";
-import { cn } from "@/shared/utils/cn";
+import PropTypes from "prop-types";
 
-/** Account menu: logout only (no user profile data model in this app). DESIGN.md 6.1. */
-export default function HeaderMenu({ className }) {
-  const [open, setOpen] = useState(false);
-  const [menuPosition, setMenuPosition] = useState({ top: 56, right: 16 });
-  const router = useRouter();
+const MENU_WIDTH = 192;
+const VIEWPORT_GAP = 8;
+
+function computePosition(trigger) {
+  const rect = trigger.getBoundingClientRect();
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const rtl =
+    typeof document !== "undefined" &&
+    getComputedStyle(document.documentElement).direction === "rtl";
+  const top = Math.min(rect.bottom + VIEWPORT_GAP, Math.max(VIEWPORT_GAP, viewportHeight - 56));
+  const maxInline = Math.max(VIEWPORT_GAP, viewportWidth - MENU_WIDTH - VIEWPORT_GAP);
+  if (rtl) {
+    return { top, left: Math.min(Math.max(VIEWPORT_GAP, rect.left), maxInline) };
+  }
+  return {
+    top,
+    right: Math.min(Math.max(VIEWPORT_GAP, viewportWidth - rect.right), maxInline),
+  };
+}
+
+export default function HeaderMenu({ onLogout }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [position, setPosition] = useState(null);
+  const menuRef = useRef(null);
   const triggerRef = useRef(null);
+  const menuId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setMenuPosition({ top: rect.bottom + 8, left: Math.max(8, rect.right - 176) });
-  }, [open]);
+  const close = useCallback((restoreFocus = false) => {
+    setIsOpen(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
 
-  const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      router.push("/login");
+  const toggle = () => {
+    if (isOpen) {
+      close();
+      return;
     }
+    if (triggerRef.current) setPosition(computePosition(triggerRef.current));
+    setIsOpen(true);
   };
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (menuRef.current?.contains(event.target)) return;
+      if (triggerRef.current?.contains(event.target)) return;
+      setIsOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    };
+    const updatePosition = () => {
+      if (triggerRef.current) setPosition(computePosition(triggerRef.current));
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [isOpen]);
+
+  const menu =
+    isOpen && position && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={menuRef}
+            id={menuId}
+            role="menu"
+            aria-label="Account menu"
+            style={{
+              position: "fixed",
+              top: position.top,
+              ...(position.left !== undefined ? { left: position.left } : { right: position.right }),
+            }}
+            className="wr-menu z-[var(--z-popover)] w-48 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] py-1 shadow-[var(--shadow-menu)]"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsOpen(false);
+                onLogout();
+              }}
+              className="flex min-h-11 w-full items-center gap-2 px-3 text-start text-sm text-[var(--danger)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--danger-wash)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring-color)]"
+            >
+              <Icon name="logout" className="text-[18px]" />
+              <span>Log out</span>
+            </button>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
-    <div className={cn("relative", className)}>
+    <div className="relative">
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={open}
+        onClick={toggle}
+        className="ribbon-icon-action wr-icon-btn"
         aria-label="Account menu"
-        title="Account"
-        className="hit-target grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
       >
-        <Icon name="account_circle" size={22} />
+        <Icon name="account_circle" size={20} />
       </button>
-      {open && typeof document !== "undefined"
-        ? createPortal(
-            <>
-              <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-[var(--z-popover)]" onClick={() => setOpen(false)} />
-              <div
-                role="menu"
-                className="fixed z-[var(--z-popover)] w-44 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-menu)]"
-                style={menuPosition}
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleLogout}
-                  className="flex min-h-11 w-full items-center gap-2 px-3 text-start text-sm text-[var(--danger)] hover:bg-[var(--danger-wash)]"
-                >
-                  <Icon name="logout" size={18} />
-                  Log out
-                </button>
-              </div>
-            </>,
-            document.body
-          )
-        : null}
+      {menu}
     </div>
   );
 }
+
+HeaderMenu.propTypes = { onLogout: PropTypes.func.isRequired };

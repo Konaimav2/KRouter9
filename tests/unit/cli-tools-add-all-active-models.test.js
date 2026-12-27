@@ -121,16 +121,28 @@ describe("buildModelGroups / collectModelValues for Add All Active Models", () =
   });
 });
 
-// NOTE (Warm Relay v2 rebuild, obsolete-test audit): the "pi" CLI tool and
-// its GenericCliToolCard.js "Add All Active Models" bulk-add button were
-// dropped when the rebuild replaced ~20 bespoke per-tool cards with one
-// generic, config-driven ToolCard (see toolConfig.js — 9 tools, no "pi").
-// The regression this block pinned (bulk-add must resolve no-auth/custom/
-// aliased models via buildModelGroups/collectModelValues, not the static
-// registry alone) is still true of those shared utilities themselves — see
-// the describe block above, which still exercises selectableModels.js
-// directly and passes unchanged. The per-tool "Add All" UI feature itself
-// is a real gap versus the old UI, not a shared-logic regression: it needs
-// the "pi" tool and a model multi-select re-added to the generic settings
-// form, which is new feature work, not a broken-function fix. Flagged in
-// the QA report rather than silently dropped.
+describe("Add All Active Models uses the shared resolver", () => {
+  const cardSrc = fs.readFileSync(
+    new URL("../../src/app/(dashboard)/dashboard/cli-tools/components/GenericCliToolCard.js", import.meta.url),
+    "utf-8"
+  );
+
+  it("pi card resolves targets through buildModelGroups/collectModelValues", () => {
+    expect(cardSrc).toContain("buildModelGroups");
+    expect(cardSrc).toContain("collectModelValues");
+    expect(cardSrc).toContain("/api/models/custom");
+  });
+
+  it("pi card no longer derives targets from the static registry alone", () => {
+    expect(cardSrc).not.toMatch(/getModelsByProviderId\(conn\.provider\)/);
+  });
+
+  it("Add All is not gated on having a connection (no-auth providers need none)", () => {
+    expect(cardSrc).not.toMatch(/\{activeProviders\?\.length > 0 && \(\s*<Button[\s\S]{0,200}handleAddAllActiveModels/);
+  });
+
+  it("is not registered as a source-only no-op: the button resolves at click time", () => {
+    expect(cardSrc).toMatch(/const handleAddAllActiveModels = async \(\)/);
+    expect(cardSrc).toContain("/api/models/disabled");
+  });
+});

@@ -10,13 +10,10 @@ const ROUTE_SRC = readFileSync(
   "utf8"
 );
 
-// Warm Relay v2 rebuild: the setup wizard is implemented directly inside
-// CLIToolsPageClient.js (no separate SetupWizardCard.js file); the real
-// scan/detect/select/status flow is unchanged in substance.
 const WIZARD_SRC = readFileSync(
   resolve(
     process.cwd(),
-    "src/app/(dashboard)/dashboard/cli-tools/CLIToolsPageClient.js"
+    "src/app/(dashboard)/dashboard/cli-tools/components/SetupWizardCard.js"
   ),
   "utf8"
 );
@@ -94,14 +91,20 @@ describe("CLI scan route contract", () => {
   });
 });
 
-describe("Setup wizard auto-detect integration (CLIToolsPageClient)", () => {
-  it("has a scan-this-machine control with a scanning loading state", () => {
+describe("SetupWizardCard auto-detect integration", () => {
+  it("has the Auto-detect all applications button with loading state", () => {
+    expect(WIZARD_SRC).toContain("Auto-detect all applications");
     expect(WIZARD_SRC).toContain("/api/cli-tools/scan");
-    expect(WIZARD_SRC).toMatch(/scanning\s*\?\s*["']Scanning\.\.\.["']\s*:\s*["']Scan this machine["']/);
+    expect(WIZARD_SRC).toMatch(/scanning\s*\?\s*["']Scanning\.\.\.["']\s*:\s*["']Auto-detect all applications["']/);
   });
 
-  it("renders Detected and Not found badge states for scanned results", () => {
-    expect(WIZARD_SRC).toMatch(/result\.detected\s*\?\s*["']Detected["']\s*:\s*["']Not found["']/);
+  it("renders the three result states (Detected, Not found, Check failed)", () => {
+    expect(WIZARD_SRC).toContain('data-scan-state="detected"');
+    expect(WIZARD_SRC).toContain('data-scan-state="not-found"');
+    expect(WIZARD_SRC).toContain('data-scan-state="check-failed"');
+    expect(WIZARD_SRC).toContain("<span>Detected</span>");
+    expect(WIZARD_SRC).toContain("<span>Not found</span>");
+    expect(WIZARD_SRC).toContain("<span>Check failed</span>");
   });
 
   it("reports a failed scan instead of claiming zero applications", () => {
@@ -109,15 +112,18 @@ describe("Setup wizard auto-detect integration (CLIToolsPageClient)", () => {
     expect(WIZARD_SRC).toContain("Scan failed (HTTP");
     expect(WIZARD_SRC).toContain("Scan failed: ");
     expect(WIZARD_SRC).toContain("setScanResults(null)");
+    expect(WIZARD_SRC).toContain("!scanError && scanResults !== null");
   });
 
-  it("selecting a detected, configurable scan result updates the active client", () => {
-    expect(WIZARD_SRC).toContain("setSelectedToolId(result.id)");
-    expect(WIZARD_SRC).toMatch(/selectable\s*=\s*result\.detected\s*&&\s*configurable/);
+  it("displays the 'Not scanned: no local detector' fallback for unscanned tools", () => {
+    expect(WIZARD_SRC).toContain("Not scanned: no local detector");
   });
 
-  it("auto-selects the first detected client right after a successful scan", () => {
-    expect(WIZARD_SRC).toMatch(/results\.find\(\(result\) => result\.detected && CLI_TOOL_BY_ID\[result\.id\]\)/);
-    expect(WIZARD_SRC).toContain("setSelectedToolId(firstDetected.id)");
+  it("clicking a scan result selects the tool and advances to Step 2", () => {
+    expect(WIZARD_SRC).toContain("handleSelectScanResult");
+    expect(WIZARD_SRC).toMatch(/onClick=\{.*handleSelectScanResult\(result\.id/);
+    expect(WIZARD_SRC).toMatch(/setSelectedId\(toolId\)/);
+    // Advances to step 2 via element targeting or status update
+    expect(WIZARD_SRC).toContain("setup-step-2");
   });
 });

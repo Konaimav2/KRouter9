@@ -1,396 +1,481 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Button, Input, Toggle, ConfirmModal } from "@/shared/components";
+import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import LoadFailedState from "@/shared/components/LoadFailedState";
+import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
 import {
-  Badge,
-  Button,
-  ConfirmModal,
-  DashboardPage,
-  Disclosure,
-  Icon,
-  Input,
-  LoadFailedState,
-  Loading,
-  PageHeader,
-  Panel,
-  PanelBody,
-  PanelHeader,
-  Select,
-  Toggle,
-  cn,
-} from "@/shared/components";
-import useSettingsStore from "@/store/settingsStore";
-import { useNotificationStore } from "@/store/notificationStore";
-import { HEADROOM_IMAGE, buildHeadroomRunCommand, headroomSampleMessages } from "@/shared/constants/headroom";
+  WENYAN_LOCALES,
+  CAVEMAN_LEVELS,
+  PONYTAIL_LEVELS,
+} from "../endpoint/endpointConstants";
+import {
+  HEADROOM_VERSION,
+  HEADROOM_IMAGE,
+  buildHeadroomRunCommand,
+  headroomSampleMessages,
+} from "@/shared/constants/headroom";
 
-const CAVEMAN_LEVEL_OPTIONS = [
-  { value: "lite", label: "Lite" },
-  { value: "full", label: "Full" },
-  { value: "ultra", label: "Ultra" },
-  { value: "wenyan-lite", label: "Wenyan lite" },
-  { value: "wenyan", label: "Wenyan" },
-  { value: "wenyan-ultra", label: "Wenyan ultra" },
-];
-
-const PONYTAIL_LEVEL_OPTIONS = [
-  { value: "lite", label: "Lite" },
-  { value: "full", label: "Full" },
-  { value: "ultra", label: "Ultra" },
-];
-
-const WENYAN_LEVELS = new Set(["wenyan-lite", "wenyan", "wenyan-ultra"]);
-
-const EXTRA_INFO = {
-  code: "Syntax-aware compression for source code via tree-sitter.",
-  ml: "Model-based Kompress compression. Downloads about 1 GB.",
-};
-
-const STAGE_EXPLANATIONS = [
-  { name: "RTK", detail: "Compacts git, grep, tree, and log tool output before routing." },
-  { name: "PXPIPE", detail: "Multimodal prompt encoding for prompts above the configured threshold." },
-  { name: "Headroom", detail: "Compresses prompt and context payloads through the local Headroom service." },
-  { name: "Caveman", detail: "Terse response posture that trims filler and padding in model replies." },
-  { name: "Ponytail", detail: "Coding posture that favors minimal, reuse-first changes in replies." },
-];
-
-function Feedback({ status }) {
-  if (!status?.message) return null;
-  const isError = status.tone === "error";
-  return (
-    <div
-      role={isError ? "alert" : "status"}
-      className={cn(
-        "flex items-start gap-2 text-sm leading-5",
-        isError ? "text-[var(--danger)]" : "text-[var(--success)]"
-      )}
-    >
-      <Icon
-        name={isError ? "error" : "check_circle"}
-        size={18}
-        className="mt-0.5 shrink-0"
-      />
-      <span className="min-w-0 break-words">{status.message}</span>
-    </div>
-  );
-}
-
-function formatTokens(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? num.toLocaleString("en-US") : "N/A";
-}
-
-function InstallLog() {
-  const [log, setLog] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    const tick = async () => {
-      try {
-        const res = await fetch("/api/headroom/extras?log=1", { cache: "no-store" });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        if (alive) {
-          setLog(typeof data.log === "string" ? data.log : "");
-          setError("");
-        }
-      } catch (err) {
-        if (alive) setError(err?.message || "network error");
-      }
-    };
-    tick();
-    const timer = setInterval(tick, 1500);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, []);
-
-  if (error) {
-    return (
-      <p role="alert" className="m-0 text-xs text-[var(--danger)]">
-        Install log could not be loaded ({error}). It retries every 1.5 seconds.
-      </p>
-    );
-  }
-
-  return (
-    <pre
-      tabIndex={0}
-      role="group"
-      aria-label="Headroom install log"
-      className="code-surface data-text m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border border-[var(--border-strong)] p-2 text-[11px] leading-4"
-    >
-      {log || "No install log recorded yet."}
-    </pre>
-  );
-}
+const formatTokens = (value) => new Intl.NumberFormat("en-US").format(Math.round(Number(value) || 0));
 
 export default function TokenSaverClient() {
-  const settings = useSettingsStore((s) => s.settings);
-  const loading = useSettingsStore((s) => s.loading);
-  const settingsError = useSettingsStore((s) => s.error);
-  const fetchSettings = useSettingsStore((s) => s.fetchSettings);
-  const patchSettings = useSettingsStore((s) => s.patchSettings);
-  const successToast = useNotificationStore((s) => s.success);
-
-  const [retryingSettings, setRetryingSettings] = useState(false);
-  const [savingStage, setSavingStage] = useState("");
-  const [stageStatus, setStageStatus] = useState(null);
-
-  const [status, setStatus] = useState(null);
-  const [statusLoading, setStatusLoading] = useState(true);
-  const [statusError, setStatusError] = useState("");
-  const [statusRetrying, setStatusRetrying] = useState(false);
-  const [actionBusy, setActionBusy] = useState("");
-  const [actionError, setActionError] = useState("");
-
-  const [extras, setExtras] = useState(null);
-  const [extrasError, setExtrasError] = useState("");
-  const [extrasBusy, setExtrasBusy] = useState("");
+  const [rtkEnabled, setRtkEnabledState] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState(false);
+  const [settingsRetry, setSettingsRetry] = useState(0);
+  const [headroomEnabled, setHeadroomEnabled] = useState(false);
+  const [headroomUrl, setHeadroomUrl] = useState("http://localhost:8787");
+  const [headroomTimeoutMs, setHeadroomTimeoutMs] = useState(3000);
+  const [headroomStatus, setHeadroomStatus] = useState({
+    installed: false,
+    running: false,
+    python: null,
+    loading: true,
+  });
+  const [headroomActionLoading, setHeadroomActionLoading] = useState(false);
+  const [headroomActionError, setHeadroomActionError] = useState("");
+  const [verifyResult, setVerifyResult] = useState(null);
+  const [savings, setSavings] = useState(null);
+  const [pxpipeSavings, setPxpipeSavings] = useState(null);
+  const [headroomExtras, setHeadroomExtras] = useState({
+    version: null,
+    extras: { code: false, ml: false },
+    available: ["code", "ml"],
+    loading: false,
+  });
+  const [pendingExtras, setPendingExtras] = useState([]);
+  const [extrasActionLoading, setExtrasActionLoading] = useState(false);
   const [extrasActionError, setExtrasActionError] = useState("");
-  const [extrasActionStatus, setExtrasActionStatus] = useState(null);
-  const [confirmExtra, setConfirmExtra] = useState(null);
+  const [removingExtra, setRemovingExtra] = useState(null);
+  const [installLog, setInstallLog] = useState("");
+  const [extrasConfirm, setExtrasConfirm] = useState(null);
+  const [codeAware, setCodeAware] = useState(false);
+  const [kompress, setKompress] = useState(true);
+  const [restartingProxy, setRestartingProxy] = useState(false);
+  const logPollRef = useRef(null);
+  const [cavemanEnabled, setCavemanEnabled] = useState(false);
+  const [cavemanLevel, setCavemanLevel] = useState("full");
+  const [ponytailEnabled, setPonytailEnabled] = useState(false);
+  const [ponytailLevel, setPonytailLevel] = useState("full");
+  const [pxpipeEnabled, setPxpipeEnabled] = useState(false);
+  const [pxpipeMinChars, setPxpipeMinChars] = useState(25000);
+  const [pxpipeStatus, setPxpipeStatus] = useState({
+    installed: false,
+    installing: false,
+    running: false,
+    version: null,
+    loading: true,
+  });
+  const [pxpipeHealth, setPxpipeHealth] = useState(null);
+  const [pxpipeActionLoading, setPxpipeActionLoading] = useState(false);
+  const [pxpipeActionError, setPxpipeActionError] = useState("");
+  const [locale, setLocale] = useState("en");
 
-  const [stats, setStats] = useState(null);
-  const [statsLoading, setStatsLoading] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
+  const [settingsActionError, setSettingsActionError] = useState("");
+  // Bumped by the "stats unavailable" Retry to re-run both stats reads (kept last: hook order).
   const [statsRetry, setStatsRetry] = useState(0);
 
-  const [verifyResult, setVerifyResult] = useState(null);
-  const [copiedRunCommand, setCopiedRunCommand] = useState(false);
+  const patchSetting = async (patch) => {
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `Settings update failed (HTTP ${res.status})`);
+    }
+    return true;
+  };
 
-  const [pxpipeStatus, setPxpipeStatus] = useState(null);
-  const [pxpipeStatusError, setPxpipeStatusError] = useState("");
-  const [pxpipeActionBusy, setPxpipeActionBusy] = useState("");
-  const [pxpipeActionError, setPxpipeActionError] = useState("");
-  const [pxpipeSavings, setPxpipeSavings] = useState(null);
-
-  const loadSettings = useCallback(
-    async ({ showRetry = false } = {}) => {
-      if (showRetry) setRetryingSettings(true);
-      try {
-        await fetchSettings({ force: true });
-      } finally {
-        if (showRetry) setRetryingSettings(false);
-      }
-    },
-    [fetchSettings]
-  );
-
+  // Locale synchronization intentionally updates local presentation state.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadSettings();
-  }, [loadSettings]);
-
-  const refreshHeadroom = useCallback(async () => {
-    setStatusError("");
-    setExtrasError("");
-    try {
-      const res = await fetch("/api/headroom/status", { cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setStatus(data);
-      if (data.installed) {
-        try {
-          const er = await fetch("/api/headroom/extras", { cache: "no-store" });
-          const ed = await er.json().catch(() => ({}));
-          if (!er.ok) throw new Error(ed.error || `HTTP ${er.status}`);
-          setExtras({
-            available: Array.isArray(ed.available) ? ed.available : ["code", "ml"],
-            installed: ed.installed === true,
-            version: ed.version ?? null,
-            extras: ed.extras || { code: false, ml: false },
-          });
-        } catch (err) {
-          setExtras(null);
-          setExtrasError(err?.message || "network error");
-        }
-      } else {
-        setExtras(null);
-      }
-    } catch (err) {
-      setStatus(null);
-      setExtras(null);
-      setStatusError(err?.message || "network error");
-    } finally {
-      setStatusLoading(false);
-      setStatusRetrying(false);
-    }
+    setLocale(getCurrentLocale());
+    return onLocaleChange(() => setLocale(getCurrentLocale()));
   }, []);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refreshHeadroom();
-  }, [refreshHeadroom]);
+  const isWenyanLocale = WENYAN_LOCALES.includes(locale);
+  const visibleCavemanLevels = isWenyanLocale
+    ? CAVEMAN_LEVELS
+    : CAVEMAN_LEVELS.filter((lvl) => !lvl.wenyan);
 
-  const headroomRunning = status?.running === true;
-  // `localUrl` is only `false` when the configured Headroom URL points off
-  // loopback; absent/undefined still counts as local (matches /lib/headroom/detect.js).
-  const headroomLocalUrl = status?.localUrl !== false;
-
+  // Leaving a Wenyan locale restores the supported non-Wenyan level.
   useEffect(() => {
-    if (!headroomRunning) {
+    const current = CAVEMAN_LEVELS.find((lvl) => lvl.id === cavemanLevel);
+    if (!settingsLoading && !settingsError && current?.wenyan && !isWenyanLocale) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setStats(null);
-      return undefined;
+      setCavemanLevel("ultra");
+      patchSetting({ cavemanLevel: "ultra" }).catch((error) => setSettingsActionError(error.message));
     }
-    let alive = true;
-     
-    setStatsLoading(true);
-    setStats(null);
-    fetch("/api/headroom/proxy/stats", { cache: "no-store" })
-      .then((res) => {
-        if (!res.ok) throw new Error("stats");
-        return res.json();
-      })
-      .then((data) => {
-        if (!alive) return;
-        const compression = data?.summary?.compression;
-        const before = Number(compression?.total_tokens_before);
-        if (!Number.isFinite(before)) {
-          setStats({ error: true });
-          return;
-        }
-        if (before <= 0) {
-          setStats({ empty: true });
-          return;
-        }
-        const saved = Number(
-          compression?.total_tokens_removed ?? compression?.total_tokens_saved_all_layers ?? 0
-        );
-        const pctRaw = Number(compression?.avg_compression_pct);
-        setStats({
-          before,
-          saved: Number.isFinite(saved) ? saved : 0,
-          pct: Number.isFinite(pctRaw) ? pctRaw : null,
-        });
-      })
-      .catch(() => {
-        if (alive) setStats({ error: true });
-      })
-      .finally(() => {
-        if (alive) setStatsLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [headroomRunning, statsRetry]);
+  }, [isWenyanLocale, cavemanLevel, settingsLoading, settingsError]);
 
-  const refreshPxpipe = useCallback(async () => {
-    setPxpipeStatusError("");
+  const handleRtkEnabled = async (value) => {
     try {
-      const res = await fetch("/api/pxpipe/status", { cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setPxpipeStatus(data);
-    } catch (err) {
-      setPxpipeStatus(null);
-      setPxpipeStatusError(err?.message || "network error");
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refreshPxpipe();
-  }, [refreshPxpipe]);
-
-  const pxpipeRunning = pxpipeStatus?.running === true;
-
-  useEffect(() => {
-    if (!pxpipeRunning) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPxpipeSavings(null);
-      return undefined;
-    }
-    let alive = true;
-    fetch("/api/pxpipe/stats", { cache: "no-store" })
-      .then((res) => {
-        if (!res.ok) throw new Error("stats");
-        return res.json();
-      })
-      .then((data) => {
-        if (!alive) return;
-        const w = data?.windows?.all;
-        const before = Number(w?.tokensBeforeEst);
-        if (!Number.isFinite(before)) {
-          setPxpipeSavings({ error: true });
-          return;
-        }
-        if (before <= 0) {
-          setPxpipeSavings({ empty: true });
-          return;
-        }
-        const after = Number(w.tokensAfterEst);
-        const saved = Number(w.tokensSavedEst);
-        setPxpipeSavings({
-          before,
-          after: Number.isFinite(after) ? after : Math.max(0, before - saved),
-          saved: Number.isFinite(saved) ? saved : 0,
-          pct: w.savedPct != null ? Number(w.savedPct) : null,
-        });
-      })
-      .catch(() => {
-        if (alive) setPxpipeSavings({ error: true });
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rtkEnabled: value }),
       });
-    return () => {
-      alive = false;
-    };
-  }, [pxpipeRunning, statsRetry]);
-
-  const runPxpipeAction = async (kind, url, successMessage) => {
-    if (pxpipeActionBusy) return;
-    setPxpipeActionBusy(kind);
-    setPxpipeActionError("");
-    try {
-      const res = await fetch(url, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status}).`);
-      await refreshPxpipe();
-      successToast(successMessage, "PXPIPE");
-    } catch (err) {
-      setPxpipeActionError(err?.message || "Action failed.");
-    } finally {
-      setPxpipeActionBusy("");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setRtkEnabledState(value);
+      setSettingsActionError("");
+    } catch (error) {
+      setSettingsActionError(`Could not save the RTK setting: ${error.message}. The previous value is still active.`);
     }
   };
 
-  const saveStage = async (stageId, patch, successMessage, errorSubject) => {
-    if (savingStage) return;
-    setSavingStage(stageId);
-    setStageStatus(null);
-    const updated = await patchSettings(patch);
-    setSavingStage("");
-    if (!updated) {
-      setStageStatus({
-        tone: "error",
-        message: `Could not save ${errorSubject}. The previous value is still active.`,
+  const handleCavemanEnabled = async (value) => {
+    const previous = cavemanEnabled;
+    setCavemanEnabled(value);
+    try {
+      await patchSetting({ cavemanEnabled: value });
+      setSettingsActionError("");
+    } catch (error) {
+      setCavemanEnabled(previous);
+      setSettingsActionError(error.message);
+    }
+  };
+
+  const handleHeadroomEnabled = async (value) => {
+    const nextUrl = headroomUrl.trim() || "http://localhost:8787";
+    const previous = { enabled: headroomEnabled, url: headroomUrl };
+    setHeadroomUrl(nextUrl);
+    setHeadroomEnabled(value);
+    try {
+      await patchSetting({ headroomEnabled: value, headroomUrl: nextUrl });
+      setSettingsActionError("");
+    } catch (error) {
+      setHeadroomEnabled(previous.enabled);
+      setHeadroomUrl(previous.url);
+      setSettingsActionError(error.message);
+    }
+  };
+
+  const handleHeadroomUrlBlur = async () => {
+    const next = headroomUrl.trim() || "http://localhost:8787";
+    const previous = headroomUrl;
+    setHeadroomUrl(next);
+    try {
+      await patchSetting({ headroomUrl: next });
+      setSettingsActionError("");
+      refreshHeadroomStatus();
+    } catch (error) {
+      setHeadroomUrl(previous);
+      setSettingsActionError(error.message);
+    }
+  };
+
+  const refreshHeadroomStatus = useCallback(async () => {
+    setHeadroomStatus((s) => ({ ...s, loading: true }));
+    try {
+      const res = await fetch("/api/headroom/status", {
+        headers: { "Cache-Control": "no-store" },
+      });
+      const data = await res.json();
+      setHeadroomStatus({ ...data, loading: false });
+      if (!data?.installed) {
+        setHeadroomExtras({
+          version: null,
+          extras: { code: false, ml: false },
+          available: ["code", "ml"],
+          loading: false,
+        });
+        setPendingExtras([]);
+        return;
+      }
+      try {
+        const er = await fetch("/api/headroom/extras", {
+          headers: { "Cache-Control": "no-store" },
+        });
+        if (!er.ok) throw new Error("extras status failed");
+        const ed = await er.json();
+        setHeadroomExtras((s) => ({
+          ...s,
+          version: ed.version ?? null,
+          extras: ed.extras || { code: false, ml: false },
+          available: ed.available || ["code", "ml"],
+          loading: false,
+        }));
+        setPendingExtras([]);
+      } catch {
+        setHeadroomExtras({
+          version: null,
+          extras: { code: false, ml: false },
+          available: ["code", "ml"],
+          loading: false,
+        });
+        setPendingExtras([]);
+      }
+    } catch {
+      setHeadroomStatus({
+        installed: false,
+        running: false,
+        python: null,
+        loading: false,
+      });
+      setHeadroomExtras({
+        version: null,
+        extras: { code: false, ml: false },
+        available: ["code", "ml"],
+        loading: false,
+      });
+      setPendingExtras([]);
+    }
+  }, []);
+
+  const handleHeadroomStart = useCallback(async () => {
+    setHeadroomActionError("");
+    setHeadroomActionLoading(true);
+    try {
+      const res = await fetch("/api/headroom/start", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to start proxy");
+      await refreshHeadroomStatus();
+    } catch (e) {
+      setHeadroomActionError(e.message);
+    } finally {
+      setHeadroomActionLoading(false);
+    }
+  }, [refreshHeadroomStatus]);
+
+  const handleHeadroomStop = useCallback(async () => {
+    setHeadroomActionLoading(true);
+    try {
+      await fetch("/api/headroom/stop", { method: "POST" });
+      await refreshHeadroomStatus();
+    } finally {
+      setHeadroomActionLoading(false);
+    }
+  }, [refreshHeadroomStatus]);
+
+  const togglePendingExtra = (extra) => {
+    setPendingExtras((cur) =>
+      cur.includes(extra) ? cur.filter((e) => e !== extra) : [...cur, extra]
+    );
+  };
+
+  // Poll the install log tail while a pip install/uninstall is running.
+  const startLogPolling = useCallback(() => {
+    setInstallLog("");
+    if (logPollRef.current) clearInterval(logPollRef.current);
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/headroom/extras?log=1", {
+          headers: { "Cache-Control": "no-store" },
+        });
+        const d = await r.json().catch(() => ({}));
+        if (typeof d.log === "string") setInstallLog(d.log);
+      } catch { /* ignore transient poll errors */ }
+    };
+    tick();
+    logPollRef.current = setInterval(tick, 1500);
+  }, []);
+
+  const stopLogPolling = useCallback(() => {
+    if (logPollRef.current) {
+      clearInterval(logPollRef.current);
+      logPollRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => stopLogPolling(), [stopLogPolling]);
+
+  const installExtrasConfirmed = useCallback(async () => {
+    if (pendingExtras.length === 0) return;
+    setExtrasActionLoading(true);
+    setExtrasActionError("");
+    startLogPolling();
+    try {
+      const res = await fetch("/api/headroom/extras", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extras: pendingExtras }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Install failed");
+      setHeadroomExtras((s) => ({
+        ...s,
+        version: data.version ?? s.version,
+        extras: data.extras || s.extras,
+      }));
+      setPendingExtras([]);
+    } catch (e) {
+      setExtrasActionError(e.message);
+    } finally {
+      stopLogPolling();
+      setExtrasActionLoading(false);
+    }
+  }, [pendingExtras, startLogPolling, stopLogPolling]);
+
+  const removeExtraConfirmed = useCallback(async (extra) => {
+    setRemovingExtra(extra);
+    setExtrasActionError("");
+    startLogPolling();
+    try {
+      const res = await fetch("/api/headroom/extras", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extras: [extra] }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Remove failed");
+      setHeadroomExtras((s) => ({
+        ...s,
+        version: data.version ?? s.version,
+        extras: data.extras || s.extras,
+      }));
+    } catch (e) {
+      setExtrasActionError(e.message);
+    } finally {
+      stopLogPolling();
+      setRemovingExtra(null);
+    }
+  }, [startLogPolling, stopLogPolling]);
+
+  const handleInstallExtras = useCallback(() => {
+    if (pendingExtras.length === 0) return;
+    // Warn about the heavy ~1GB torch download before installing [ml].
+    if (pendingExtras.includes("ml")) {
+      setExtrasConfirm({
+        title: "Install [ml]",
+        message: "[ml] downloads ~1 GB (torch + huggingface-hub). Continue?",
+        confirmText: "Install",
+        variant: "primary",
+        onConfirm: installExtrasConfirmed,
       });
       return;
     }
-    setStageStatus({ tone: "success", message: successMessage });
+    installExtrasConfirmed();
+  }, [pendingExtras, installExtrasConfirmed]);
+
+  const handleRemoveExtra = useCallback((extra) => {
+    setExtrasConfirm({
+      title: `Remove [${extra}]`,
+      message: `Remove [${extra}] and its packages?`,
+      confirmText: "Remove",
+      variant: "danger",
+      onConfirm: () => removeExtraConfirmed(extra),
+    });
+  }, [removeExtraConfirmed]);
+
+  // Toggle an extra's active state (persist setting), then restart the proxy so
+  // the new --code-aware / --disable-kompress flags take effect.
+  const toggleExtraActive = useCallback(async (extra, value) => {
+    setExtrasActionError("");
+    if (extra === "code") setCodeAware(value);
+    if (extra === "ml") setKompress(value);
+    const key = extra === "code" ? "headroomCodeAware" : "headroomKompress";
+    try {
+      await patchSetting({ [key]: value });
+    } catch (error) {
+      setExtrasActionError(error.message);
+      return;
+    }
+    if (!headroomStatus.running) return;
+    setRestartingProxy(true);
+    try {
+      const res = await fetch("/api/headroom/restart", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Restart failed");
+      await refreshHeadroomStatus();
+    } catch (e) {
+      setExtrasActionError(e.message);
+    } finally {
+      setRestartingProxy(false);
+    }
+  }, [headroomStatus.running, refreshHeadroomStatus]);
+
+  const handleCavemanLevel = (level) => {
+    setCavemanLevel(level);
+    // Picking a wenyan level is the explicit opt-in (server falls back to
+    // "ultra" without it); leaving wenyan clears the opt-in.
+    const picked = CAVEMAN_LEVELS.find((lvl) => lvl.id === level);
+    patchSetting({ cavemanLevel: level, cavemanWenyanOptIn: !!picked?.wenyan }).catch((error) => setSettingsActionError(error.message));
   };
 
-  const runHeadroomAction = async (kind, url, successMessage) => {
-    if (actionBusy) return;
-    setActionBusy(kind);
-    setActionError("");
+  const handlePonytailEnabled = async (value) => {
+    const previous = ponytailEnabled;
+    setPonytailEnabled(value);
     try {
-      const res = await fetch(url, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status}).`);
-      await refreshHeadroom();
-      successToast(successMessage, "Headroom");
-    } catch (err) {
-      setActionError(err?.message || "Action failed.");
-    } finally {
-      setActionBusy("");
+      await patchSetting({ ponytailEnabled: value });
+      setSettingsActionError("");
+    } catch (error) {
+      setPonytailEnabled(previous);
+      setSettingsActionError(error.message);
     }
   };
 
-  // Proves the proxy end to end: /health (the status probe above) can be green
-  // while /v1/compress is actually broken. Goes through the SSRF-guarded
-  // dashboard proxy route, never straight from the browser, so the configured
-  // URL keeps its private-address restriction.
+  const handlePonytailLevel = (level) => {
+    setPonytailLevel(level);
+    patchSetting({ ponytailLevel: level }).catch((error) => setSettingsActionError(error.message));
+  };
+
+  const refreshPxpipeStatus = useCallback(async () => {
+    setPxpipeStatus((s) => ({ ...s, loading: true }));
+    try {
+      const res = await fetch("/api/pxpipe/status", {
+        headers: { "Cache-Control": "no-store" },
+      });
+      const data = await res.json();
+      setPxpipeStatus({ ...data, loading: false });
+      if (typeof data.minChars === "number") setPxpipeMinChars(data.minChars);
+    } catch {
+      setPxpipeStatus({ installed: false, installing: false, running: false, version: null, loading: false });
+    }
+  }, []);
+
+  const runPxpipeHealth = useCallback(async () => {
+    try {
+      const res = await fetch("/api/pxpipe/health", { method: "POST" });
+      setPxpipeHealth(await res.json());
+    } catch (e) {
+      setPxpipeHealth({ healthy: false, checks: [], error: e.message });
+    }
+  }, []);
+
+  const pxpipeAction = useCallback(
+    async (endpoint) => {
+      setPxpipeActionError("");
+      setPxpipeActionLoading(true);
+      try {
+        const res = await fetch(`/api/pxpipe/${endpoint}`, { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `PXPIPE ${endpoint} failed`);
+        await refreshPxpipeStatus();
+        await runPxpipeHealth();
+      } catch (e) {
+        setPxpipeActionError(e.message);
+      } finally {
+        setPxpipeActionLoading(false);
+      }
+    },
+    [refreshPxpipeStatus, runPxpipeHealth]
+  );
+
+  const handlePxpipeEnabled = (value) => {
+    setPxpipeEnabled(value);
+    patchSetting({ pxpipeEnabled: value }).catch((error) => setSettingsActionError(error.message));
+  };
+
+  const handlePxpipeMinCharsBlur = () => {
+    const next = Math.max(0, Number(pxpipeMinChars) || 25000);
+    setPxpipeMinChars(next);
+    patchSetting({ pxpipeMinChars: next }).catch((error) => setSettingsActionError(error.message));
+  };
+
+  const handleHeadroomTimeoutBlur = () => {
+    const raw = Math.round(Number(headroomTimeoutMs));
+    const next = Number.isFinite(raw) && raw > 0 ? raw : 3000;
+    setHeadroomTimeoutMs(next);
+    patchSetting({ headroomTimeoutMs: next }).catch((error) => setSettingsActionError(error.message));
+  };
+
+  // Proves the proxy end to end: /health can be green while /v1/compress is broken.
+  // The request goes through the SSRF-guarded dashboard proxy route, never straight
+  // from the browser, so the configured URL keeps its private-address restriction.
   const handleVerifyService = useCallback(async () => {
     setVerifyResult({ loading: true });
     const started = performance.now();
@@ -405,947 +490,568 @@ export default function TokenSaverClient() {
         setVerifyResult({ ok: false, error: `Service returned HTTP ${res.status}` });
         return;
       }
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json();
       setVerifyResult({
         ok: true,
         before: data.tokens_before ?? 0,
         after: data.tokens_after ?? 0,
+        saved: data.tokens_saved ?? 0,
         ms: Math.round(performance.now() - started),
       });
-    } catch (err) {
-      setVerifyResult({ ok: false, error: err?.message || "Request failed" });
+    } catch (e) {
+      setVerifyResult({ ok: false, error: e?.message || "Request failed" });
     }
   }, []);
 
-  const runExtrasAction = async (action, extra) => {
-    if (extrasBusy) return;
-    setExtrasBusy(extra);
-    setExtrasActionError("");
-    setExtrasActionStatus(null);
-    try {
-      const res = await fetch("/api/headroom/extras", {
-        method: action === "install" ? "POST" : "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ extras: [extra] }),
+  useEffect(() => {
+    // Do not call the stats route while the service is known to be unreachable:
+    // the status probe already answered, and a 500 here only adds console noise.
+    if (headroomStatus.loading || !headroomStatus.running) return undefined;
+    let alive = true;
+    fetch("/api/headroom/proxy/stats")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("stats"))))
+      .then((data) => {
+        if (!alive) return;
+        const compression = data?.summary?.compression;
+        const before = Number(compression?.total_tokens_before);
+        if (!Number.isFinite(before)) {
+          setSavings({ error: true });
+          return;
+        }
+        if (before <= 0) {
+          // The service answered; there is simply no traffic yet. That is not
+          // an error, and it must not be reported as one.
+          setSavings({ empty: true });
+          return;
+        }
+        setSavings({
+          before,
+          saved: Number(compression.total_tokens_removed ?? compression.total_tokens_saved_all_layers ?? 0),
+          pct: Number.isFinite(compression.avg_compression_pct) ? compression.avg_compression_pct : null,
+        });
+      })
+      .catch(() => { if (alive) setSavings({ error: true }); });
+    return () => { alive = false; };
+  }, [headroomStatus.loading, headroomStatus.running, statsRetry]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/pxpipe/status", { headers: { "Cache-Control": "no-store" } })
+      .then((res) => {
+        if (!res.ok) throw new Error("PXPIPE status failed");
+        return res.json();
+      })
+      .then(async (data) => {
+        if (!alive) return;
+        let before = Number(data?.tokensBeforeEst ?? data?.windows?.all?.tokensBeforeEst);
+        let after = Number(data?.tokensAfterEst ?? data?.windows?.all?.tokensAfterEst);
+        let saved = Number(data?.tokensSavedEst ?? data?.windows?.all?.tokensSavedEst);
+        let pct = data?.savedPct ?? data?.windows?.all?.savedPct;
+
+        let fallbackFailed = false;
+        if (!Number.isFinite(before)) {
+          try {
+            const statsRes = await fetch("/api/pxpipe/stats");
+            if (!statsRes.ok) {
+              fallbackFailed = true;
+            } else {
+              const statsData = await statsRes.json();
+              const w = statsData?.windows?.all;
+              if (w && Number.isFinite(Number(w.tokensBeforeEst))) {
+                before = Number(w.tokensBeforeEst);
+                after = Number(w.tokensAfterEst);
+                saved = Number(w.tokensSavedEst);
+                pct = w.savedPct;
+              }
+            }
+          } catch {
+            fallbackFailed = true;
+          }
+        }
+
+        if (!Number.isFinite(before)) {
+          // A failed fallback read is an error, never "no traffic yet".
+          setPxpipeSavings(fallbackFailed ? { error: true } : { awaiting: true });
+        } else if (before > 0) {
+          setPxpipeSavings({
+            before,
+            after: Number.isFinite(after) ? after : Math.max(0, before - saved),
+            saved: Number.isFinite(saved) ? saved : Math.max(0, before - after),
+            pct: pct != null ? Number(pct) : null,
+          });
+        } else {
+          setPxpipeSavings({ awaiting: true });
+        }
+      })
+      .catch(() => {
+        if (alive) setPxpipeSavings({ error: true });
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status}).`);
-      const message =
-        action === "install"
-          ? `Installed the [${extra}] extra.`
-          : `Removed the [${extra}] extra.`;
-      setExtrasActionStatus({
-        tone: "success",
-        message: `${message} Re-check the service to see the updated state.`,
-      });
-      successToast(message, "Headroom extras");
-      await refreshHeadroom();
-    } catch (err) {
-      setExtrasActionError(err?.message || `Could not ${action} the [${extra}] extra.`);
-    } finally {
-      setExtrasBusy("");
-    }
-  };
+    return () => {
+      alive = false;
+    };
+  }, [statsRetry]);
 
-  const handleExtraAction = (action, extra) => {
-    if (extrasBusy) return;
-    if (action === "install" && extra === "ml") {
-      setConfirmExtra({
-        action,
-        extra,
-        title: "Install [ml]?",
-        message: "[ml] downloads about 1 GB (torch and huggingface-hub). Continue?",
-        confirmLabel: "Install [ml]",
-        danger: false,
-      });
-      return;
-    }
-    if (action === "remove") {
-      setConfirmExtra({
-        action,
-        extra,
-        title: `Remove [${extra}]?`,
-        message: `Remove the [${extra}] extra and its packages?`,
-        confirmLabel: "Remove",
-        danger: true,
-      });
-      return;
-    }
-    runExtrasAction(action, extra);
-  };
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const res = await fetch("/api/settings");
+        if (!res.ok) throw new Error("Settings unavailable");
+        if (res.ok) {
+          const data = await res.json();
+          setRtkEnabledState(data.rtkEnabled !== false);
+          setHeadroomEnabled(!!data.headroomEnabled);
+          setHeadroomUrl(data.headroomUrl || "http://localhost:8787");
+          if (typeof data.headroomTimeoutMs === "number") setHeadroomTimeoutMs(data.headroomTimeoutMs);
+          setCodeAware(data.headroomCodeAware === true);
+          setKompress(data.headroomKompress !== false);
+          setCavemanEnabled(!!data.cavemanEnabled);
+          setCavemanLevel(data.cavemanLevel || "full");
+          setPonytailEnabled(!!data.ponytailEnabled);
+          setPonytailLevel(data.ponytailLevel || "full");
+          setPxpipeEnabled(!!data.pxpipeEnabled);
+          if (typeof data.pxpipeMinChars === "number") setPxpipeMinChars(data.pxpipeMinChars);
+          setSettingsError(false);
+          setSettingsLoading(false);
+          refreshHeadroomStatus();
+          // PRD: run the PXPIPE health check automatically when the page opens
+          refreshPxpipeStatus().then(runPxpipeHealth);
+        }
+      } catch {
+        setSettingsError(true);
+        setSettingsLoading(false);
+      }
+    };
+    loadSettings();
+  }, [refreshHeadroomStatus, refreshPxpipeStatus, runPxpipeHealth, settingsRetry]);
 
-  const rtkEnabled = settings?.rtkEnabled !== false;
-  const pxpipeEnabled = settings?.pxpipeEnabled === true;
-  const pxpipeMinChars = Number.isFinite(Number(settings?.pxpipeMinChars))
-    ? Number(settings.pxpipeMinChars)
-    : 25000;
-  const headroomEnabled = settings?.headroomEnabled === true;
-  const cavemanEnabled = settings?.cavemanEnabled === true;
-  const cavemanLevel = settings?.cavemanLevel || "full";
-  const ponytailEnabled = settings?.ponytailEnabled === true;
-  const ponytailLevel = settings?.ponytailLevel || "full";
+  const headroomRunning = !!headroomStatus.running;
+  const headroomLocalUrl = headroomStatus.localUrl !== false;
+  const headroomCanStart = !!headroomStatus.canStart;
+  const headroomManaged =
+    headroomLocalUrl && !!headroomStatus.managedPid;
 
-  const headroomToggleDisabled =
-    !status || statusError || !headroomRunning || savingStage === "headroom";
+  const pxpipeHealthy = pxpipeHealth?.healthy === true;
+  const pxpipeStatusLabel = pxpipeStatus.loading
+    ? "Checking…"
+    : pxpipeStatus.installing
+      ? "Installing…"
+      : !pxpipeStatus.installed
+        ? "Not installed"
+        : pxpipeHealthy
+          ? "Healthy"
+          : pxpipeStatus.running
+            ? "Running"
+            : "Stopped";
+  const pxpipeChipClass = pxpipeStatus.loading || !pxpipeStatus.installed
+    ? "bg-[var(--surface-muted)] text-[var(--text-muted)]"
+    : pxpipeHealthy || pxpipeStatus.running
+      ? "bg-[var(--success-pill-bg)] text-[var(--success)]"
+      : "bg-[var(--warning-pill-bg)] text-[var(--warning)]";
 
-  const handlePxpipeMinCharsBlur = (event) => {
-    const next = Math.max(0, Math.round(Number(event.target.value)) || 25000);
-    saveStage("pxpipeMinChars", { pxpipeMinChars: next }, `Minimum prompt size set to ${next} chars.`, "the PXPIPE minimum prompt size");
-  };
-
-  const stages = [
+  const headroomSteps = [
     {
-      id: "rtk",
-      index: "01",
-      title: "RTK",
-      description: "Compacts git, grep, tree, and log tool output before routing.",
-      enabled: rtkEnabled,
-      disabled: savingStage === "rtk",
-      onToggle: (value) =>
-        saveStage("rtk", { rtkEnabled: value }, `RTK ${value ? "enabled" : "disabled"}.`, "RTK"),
-      level: null,
+      id: "environment",
+      label: "Environment check",
+      state: headroomStatus.loading ? "Checking" : headroomStatus.python ? "Ready" : "Needs attention",
+      body: headroomStatus.python ? `Python ${headroomStatus.python} detected.` : "Python ≥ 3.10 and pip are required for local managed mode.",
+      recovery: !headroomStatus.loading && !headroomStatus.python ? "Install Python and pip for this platform, then re-check." : null,
     },
     {
-      id: "pxpipe",
-      index: "02",
-      title: "PXPIPE",
-      description: "Multimodal prompt encoding for prompts above the configured threshold.",
-      enabled: pxpipeEnabled,
-      disabled: savingStage === "pxpipe",
-      onToggle: (value) =>
-        saveStage(
-          "pxpipe",
-          { pxpipeEnabled: value },
-          `PXPIPE ${value ? "enabled" : "disabled"}.`,
-          "PXPIPE"
-        ),
-      level: null,
-      extra: (
-        <div className="mt-2 flex flex-col gap-2">
-          <label className="grid max-w-56 gap-1 text-xs font-medium text-[var(--text-muted)]">
-            Minimum prompt size (chars)
-            <Input
-              type="number"
-              min={0}
-              defaultValue={String(pxpipeMinChars)}
-              onBlur={handlePxpipeMinCharsBlur}
-              aria-label="PXPIPE minimum prompt size in characters"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={pxpipeRunning ? "success" : pxpipeStatus?.installed ? "neutral" : "neutral"} dot>
-              {!pxpipeStatus
-                ? "Checking..."
-                : pxpipeStatus.installing
-                  ? "Installing..."
-                  : !pxpipeStatus.installed
-                    ? "Not installed"
-                    : pxpipeRunning
-                      ? "Running"
-                      : "Stopped"}
-            </Badge>
-            {!pxpipeStatus?.installed ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => runPxpipeAction("install", "/api/pxpipe/install", "PXPIPE installed.")}
-                disabled={Boolean(pxpipeActionBusy) || pxpipeStatus?.installing}
-              >
-                {pxpipeActionBusy === "install" ? "Installing..." : "Install"}
-              </Button>
-            ) : pxpipeRunning ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => runPxpipeAction("restart", "/api/pxpipe/restart", "PXPIPE restarted.")}
-                  disabled={Boolean(pxpipeActionBusy)}
-                >
-                  {pxpipeActionBusy === "restart" ? "Restarting..." : "Restart"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger-ghost"
-                  onClick={() => runPxpipeAction("stop", "/api/pxpipe/stop", "PXPIPE stopped.")}
-                  disabled={Boolean(pxpipeActionBusy)}
-                >
-                  {pxpipeActionBusy === "stop" ? "Stopping..." : "Stop"}
-                </Button>
-              </>
-            ) : (
-              <Button
-                size="sm"
-                onClick={() => runPxpipeAction("start", "/api/pxpipe/start", "PXPIPE started.")}
-                disabled={Boolean(pxpipeActionBusy)}
-              >
-                {pxpipeActionBusy === "start" ? "Starting..." : "Start"}
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" onClick={refreshPxpipe}>
-              Re-check
-            </Button>
-          </div>
-          {pxpipeStatusError ? (
-            <p role="alert" className="m-0 text-xs text-[var(--danger)]">
-              {pxpipeStatusError}
-            </p>
-          ) : null}
-          {pxpipeActionError ? (
-            <p role="alert" className="m-0 text-xs text-[var(--danger)]">
-              {pxpipeActionError}
-            </p>
-          ) : null}
-        </div>
-      ),
+      id: "install",
+      label: "Install",
+      state: headroomRunning ? "Complete" : !headroomLocalUrl ? "Container setup" : headroomStatus.installed ? "Complete" : "Approval required",
+      body: !headroomLocalUrl
+        ? "Run the published image as a sidecar on the Docker host: publish the port on loopback only, then test the service below. No server files to edit."
+        : 'Package source: PyPI package headroom-ai with the proxy extra. Installation never runs on page load.',
+      command: headroomLocalUrl && !headroomRunning ? 'pip install "headroom-ai[proxy]"' : null,
+      recovery: !headroomRunning && headroomLocalUrl && !headroomStatus.installed ? "Run the reviewed command externally, then re-check." : null,
     },
     {
-      id: "headroom",
-      index: "03",
-      title: "Headroom",
-      description:
-        "Prompt and context compression through the local Headroom service. Start the service before enabling.",
-      enabled: headroomEnabled,
-      disabled: headroomToggleDisabled,
-      onToggle: (value) =>
-        saveStage(
-          "headroom",
-          { headroomEnabled: value },
-          `Headroom ${value ? "enabled" : "disabled"}.`,
-          "Headroom"
-        ),
-      level: null,
-      helper: !headroomRunning ? (
-        <a
-          href="#headroom-service"
-          className="hit-target inline-flex min-h-11 items-center text-sm font-medium text-[var(--accent)] underline underline-offset-4 hover:text-[var(--accent-hover)]"
-        >
-          Open Headroom service
-        </a>
-      ) : null,
+      id: "verify",
+      label: "Verify service",
+      state: headroomRunning ? "Reachable" : "Not reachable",
+      body: headroomRunning ? `Service responds at ${headroomUrl}.` : `Start the service at ${headroomUrl}, then verify again.`,
+      recovery: !headroomRunning ? "Check the process and port; external URLs must be started separately." : null,
     },
     {
-      id: "caveman",
-      index: "04",
-      title: "Caveman",
-      description: "Terse response posture to shorten model replies.",
-      enabled: cavemanEnabled,
-      disabled: savingStage === "caveman",
-      onToggle: (value) =>
-        saveStage(
-          "caveman",
-          { cavemanEnabled: value },
-          `Caveman ${value ? "enabled" : "disabled"}.`,
-          "Caveman"
-        ),
-      level: {
-        label: "Caveman level",
-        value: cavemanLevel,
-        options: CAVEMAN_LEVEL_OPTIONS,
-        onChange: (level) =>
-          saveStage(
-            "cavemanLevel",
-            { cavemanLevel: level, cavemanWenyanOptIn: WENYAN_LEVELS.has(level) },
-            `Caveman level set to ${level}.`,
-            "the Caveman level"
-          ),
-      },
-    },
-    {
-      id: "ponytail",
-      index: "05",
-      title: "Ponytail",
-      description: "Coding posture that favors minimal, reuse-first changes in replies.",
-      enabled: ponytailEnabled,
-      disabled: savingStage === "ponytail",
-      onToggle: (value) =>
-        saveStage(
-          "ponytail",
-          { ponytailEnabled: value },
-          `Ponytail ${value ? "enabled" : "disabled"}.`,
-          "Ponytail"
-        ),
-      level: {
-        label: "Ponytail level",
-        value: ponytailLevel,
-        options: PONYTAIL_LEVEL_OPTIONS,
-        onChange: (level) =>
-          saveStage(
-            "ponytailLevel",
-            { ponytailLevel: level },
-            `Ponytail level set to ${level}.`,
-            "the Ponytail level"
-          ),
-      },
+      id: "enable",
+      label: "Enable",
+      state: headroomEnabled ? "Enabled" : headroomRunning ? "Ready" : "Blocked",
+      body: headroomRunning ? "Route prompts through /v1/compress before provider routing." : "Enable becomes available after the service is reachable.",
     },
   ];
 
-  const enabledCount = [rtkEnabled, pxpipeEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(
-    Boolean
-  ).length;
+  // Stats Retry: re-probe Headroom (a stopped service is one cause) and re-read both stats routes.
+  const retryStats = () => { setSavings(null); setPxpipeSavings(null); setStatsRetry((value) => value + 1); refreshHeadroomStatus(); };
+  const retrySettings = () => { setSettingsActionError(""); setSettingsLoading(true); setSettingsError(false); setSettingsRetry((value) => value + 1); };
 
-  const extrasInstalled = extras?.extras || status?.extras || { code: false, ml: false };
-  const availableExtras = extras?.available || ["code", "ml"];
+  if (settingsLoading || settingsError) {
+    return (
+      <div className="token-saver mx-auto w-full max-w-[var(--layout-content-max)] space-y-5" aria-busy={settingsLoading}>
+        <header className="token-saver__header">
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
+        </header>
+        {settingsError ? (
+          <LoadFailedState title="Token saver settings unavailable" message="Unable to load token saver settings. Retry before changing stages." onRetry={retrySettings} />
+        ) : (
+          <>
+            <p role="status" className="text-sm text-[var(--text-muted)]">Loading token saver settings</p>
+            <div aria-hidden="true" className="token-saver__skeleton h-48 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-muted)]" />
+          </>
+        )}
+      </div>
+    );
+  }
 
-  const showSettingsLoading = loading && !settings && !settingsError;
-  const showSettingsError = !settings && Boolean(settingsError);
+  const stageStatus = [
+    { id: "rtk", label: "RTK", enabled: rtkEnabled },
+    { id: "headroom", label: "Headroom", enabled: headroomEnabled },
+    { id: "caveman", label: "Caveman", enabled: cavemanEnabled },
+    { id: "ponytail", label: "Ponytail", enabled: ponytailEnabled },
+  ];
 
   return (
-    <DashboardPage>
-      <PageHeader
-        eyebrow="Observe"
-        title="Token Saver"
-        description="Compress prompts, tool output, and model replies before requests reach providers."
-      />
+    <div className="token-saver mx-auto w-full max-w-[var(--layout-content-max)] space-y-5">
+      <header className="token-saver__header flex flex-col gap-3 border-b border-[var(--border)] pb-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Request compression</p>
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em]">Token Saver</h1>
+          <p className="mt-1 max-w-[60ch] text-sm text-[var(--text-muted)]">Compress tool output, prompts, and responses before requests reach providers.</p>
+        </div>
+        <ul className="token-saver__status-strip m-0 flex list-none flex-wrap items-center gap-2 p-0" aria-label="Stage status">
+          {stageStatus.map((stage) => (
+            <li key={stage.id}>
+              <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 font-mono text-xs tabular-nums ${stage.enabled ? "border-[var(--success)] bg-[var(--success-pill-bg)] text-[var(--success)]" : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"}`}>
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                <span className="font-sans">{stage.label}</span>
+                <span className="sr-only">{stage.enabled ? "enabled" : "disabled"}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </header>
 
-      <div className="flex min-w-0 flex-col gap-5">
-        {showSettingsLoading ? (
-          <Loading label="Loading token saver settings" rows={4} />
-        ) : null}
+      {settingsActionError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-sm text-[var(--danger)]">
+          <span role="alert" className="min-w-0 break-words">Settings not saved: {settingsActionError} Retry reloads the saved values.</span>
+          <button type="button" onClick={retrySettings} className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-control)] border border-[var(--text-muted)] bg-[var(--surface)] px-3 font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]">Retry</button>
+        </div>
+      )}
 
-        {showSettingsError ? (
-          <LoadFailedState
-            title="Token saver settings could not be loaded"
-            message="Unable to read /api/settings, so stage controls stay hidden. Retry to load the saved values."
-            onRetry={() => loadSettings({ showRetry: true })}
-            retrying={retryingSettings}
-          />
-        ) : null}
+      <section aria-labelledby="pipeline-title" className="token-saver__panel min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <div className="min-w-0">
+            <h2 id="pipeline-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Stage toggles</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Each enabled stage runs before routing. Toggle a stage and the saved value persists.</p>
+          </div>
+          <p className="inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
+            {[rtkEnabled, headroomEnabled, cavemanEnabled, ponytailEnabled].filter(Boolean).length} / 4 enabled
+          </p>
+        </header>
+          {[
+            { index: "01", title: "Tool output · RTK", detail: "Compacts git, grep, trees, and logs output before routing.", enabled: rtkEnabled, toggle: handleRtkEnabled },
+            { index: "02", title: "Context · Headroom", detail: "Prompt compression through the verified Headroom service", enabled: headroomEnabled, href: "#headroom-install", disabled: !headroomRunning },
+            { index: "03", title: "LLM output · Caveman", detail: "Terse response posture to shorten model replies", enabled: cavemanEnabled, toggle: handleCavemanEnabled },
+            { index: "04", title: "Coding posture · Ponytail", detail: "YAGNI, reuse, and deletion-over-addition guidance", enabled: ponytailEnabled, toggle: handlePonytailEnabled },
+          ].map((stage) => (
+            <div id={stage.index === "01" ? "rtk-stage" : undefined} key={stage.index} className="token-saver__anchor grid gap-3 border-b border-[var(--border-subtle)] px-5 py-4 last:border-b-0 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center">
+              <span className="inline-flex size-9 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] font-mono text-xs tabular-nums text-[var(--accent)]">{stage.index}</span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-[var(--text)]">{stage.title}</h3>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">{stage.detail}</p>
+                <p className={`mt-1 text-xs font-medium ${stage.enabled ? "text-[var(--success)]" : "text-[var(--text-muted)]"}`}>{stage.enabled ? "Enabled" : stage.disabled ? "Waiting for verification" : "Disabled"}</p>
+              </div>
+              {stage.href ? (
+                <a href={stage.href} className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]">Set up Headroom</a>
+              ) : (
+                <Toggle checked={stage.enabled} disabled={stage.disabled} ariaLabel={`${stage.title} enabled`} onChange={() => stage.toggle(!stage.enabled)} />
+              )}
+            </div>
+          ))}
+      </section>
 
-        {settings ? (
-          <>
-            {settingsError ? (
-              <LoadFailedState
-                title="Settings refresh failed"
-                message="Showing the last settings loaded in this tab. Retry to confirm current values."
-                onRetry={() => loadSettings({ showRetry: true })}
-                retrying={retryingSettings}
-              />
-            ) : null}
-
-            <Panel className="min-w-0">
-              <PanelHeader
-                title="Stages"
-                actions={
-                  <span className="data-text inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--text-muted)]">
-                    {enabledCount} / 5 enabled
-                  </span>
-                }
-              />
-              <PanelBody className="p-0">
-                {stageStatus ? (
-                  <div className="px-5 py-3">
-                    <Feedback status={stageStatus} />
-                  </div>
-                ) : null}
-                <ul className="m-0 flex list-none flex-col divide-y divide-[var(--border-subtle)] p-0">
-                  {stages.map((stage) => {
-                    const toggleId = `stage-toggle-${stage.id}`;
-                    const headroomUnavailable =
-                      stage.id === "headroom" && (!status || Boolean(statusError) || !headroomRunning);
-                    return (
-                      <li
-                        key={stage.id}
-                        className="flex min-w-0 flex-wrap items-start gap-3 px-5 py-4"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="data-text inline-flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-xs text-[var(--accent)]"
-                        >
-                          {stage.index}
-                        </span>
-                        <div className="min-w-0 flex-1 basis-52">
-                          <p className="m-0 text-sm font-semibold text-[var(--text)]">
-                            {stage.title}
-                          </p>
-                          <p className="mt-1 text-sm leading-5 text-[var(--text-muted)]">
-                            {stage.description}
-                          </p>
-                          <p
-                            className={cn(
-                              "mt-1 text-xs font-medium",
-                              stage.enabled ? "text-[var(--success)]" : "text-[var(--text-muted)]"
-                            )}
-                          >
-                            {headroomUnavailable
-                              ? stage.enabled
-                                ? "Enabled, service not running."
-                                : "Headroom service is not running."
-                              : stage.enabled
-                                ? "Enabled"
-                                : "Disabled"}
-                          </p>
-                          {stage.helper}
-                          {stage.extra}
-                          {stage.level && stage.enabled ? (
-                            <div className="mt-2 w-full max-w-56">
-                              <Select
-                                label={stage.level.label}
-                                value={stage.level.value}
-                                onChange={(event) => stage.level.onChange(event.target.value)}
-                                disabled={Boolean(savingStage)}
-                              >
-                                {stage.level.options.map((option) => (
-                                  <option key={option.value} value={option.value}>
-                                    {option.label}
-                                  </option>
-                                ))}
-                              </Select>
-                            </div>
-                          ) : null}
-                        </div>
-                        <div className="ms-auto flex shrink-0 items-center gap-2">
-                          {savingStage === stage.id ||
-                          savingStage === `${stage.id}Level` ? (
-                            <span className="text-xs text-[var(--text-muted)]">Saving...</span>
-                          ) : null}
-                          <label htmlFor={toggleId} className="sr-only">
-                            {stage.title} enabled
-                          </label>
-                          <Toggle
-                            id={toggleId}
-                            checked={stage.enabled}
-                            disabled={stage.disabled}
-                            onChange={stage.onToggle}
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </PanelBody>
-            </Panel>
-
-            <Panel id="headroom-service" tabIndex={-1} className="min-w-0 scroll-mt-4">
-              <PanelHeader
-                title="Headroom service"
-                actions={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="refresh"
-                    onClick={() => {
-                      setStatusRetrying(true);
-                      refreshHeadroom();
-                    }}
-                    disabled={statusLoading || Boolean(actionBusy) || Boolean(extrasBusy)}
-                  >
-                    {statusRetrying || statusLoading ? "Checking..." : "Re-check"}
-                  </Button>
-                }
-              />
-              <PanelBody className="flex flex-col gap-4">
-                {statusLoading && !status && !statusError ? (
-                  <Loading label="Checking Headroom service" rows={2} />
-                ) : null}
-
-                {statusError ? (
-                  <LoadFailedState
-                    title="Headroom status could not be loaded"
-                    message={`${statusError} Service controls stay hidden until this read succeeds.`}
-                    onRetry={() => {
-                      setStatusRetrying(true);
-                      refreshHeadroom();
-                    }}
-                    retrying={statusRetrying}
-                  />
-                ) : null}
-
-                {status ? (
-                  <>
-                    <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--border-subtle)] lg:grid-cols-4">
-                      <div className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] p-3">
-                        <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                          Service
-                        </dt>
-                        <dd className="m-0">
-                          <Badge tone={headroomRunning ? "success" : "neutral"} dot>
-                            {headroomRunning ? "Running" : "Stopped"}
-                          </Badge>
-                        </dd>
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] p-3">
-                        <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                          Installed
-                        </dt>
-                        <dd className="m-0 text-sm font-semibold text-[var(--text)]">
-                          {status.installed ? "Installed" : "Not installed"}
-                        </dd>
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] p-3">
-                        <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                          Version
-                        </dt>
-                        <dd className="data-text m-0 text-sm font-semibold text-[var(--text)]">
-                          {status.version || "N/A"}
-                        </dd>
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-1 bg-[var(--surface)] p-3">
-                        <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                          Managed PID
-                        </dt>
-                        <dd className="data-text m-0 text-sm font-semibold text-[var(--text)]">
-                          {status.managedPid ?? "N/A"}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-[var(--text-muted)]">
-                        Service URL
+      <section aria-labelledby="savings-title" className="token-saver__panel flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <div className="min-w-0">
+            <h2 id="savings-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Measured savings</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Per-stage measured evidence and persisted status.</p>
+          </div>
+          <span className="data-text text-xs text-[var(--text-muted)]">4 stages tracked</span>
+        </header>
+          <div tabIndex={0} role="region" aria-label="Current savings evidence table" className="token-saver__evidence mt-3 overflow-x-auto px-2">
+            <table className="w-full border-collapse text-start text-[13px] leading-[18px]">
+              <thead>
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                  <th scope="col" className="px-3 py-2 text-start font-medium">Stage</th>
+                  <th scope="col" className="px-3 py-2 text-start font-medium">State</th>
+                  <th scope="col" className="px-3 py-2 text-start font-medium">Evidence</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                <tr className="hover:bg-[var(--surface-hover)]">
+                  <td className="p-2 font-medium">PXPIPE</td>
+                  <td className="p-2">
+                    <span className={pxpipeEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
+                      {pxpipeEnabled ? "Enabled" : "Disabled"}
+                    </span>
+                  </td>
+                  <td className="p-2">
+                    {pxpipeSavings?.error ? (
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span role="alert" className="font-mono text-[var(--danger)]">stats unavailable</span>
+                        <button type="button" onClick={retryStats} className="inline-flex min-h-11 items-center px-2 font-sans font-semibold text-[var(--danger)] underline underline-offset-4">Retry</button>
                       </span>
-                      <code className="data-text break-all text-xs text-[var(--text)]">
-                        {status.url || settings.headroomUrl || "N/A"}
-                      </code>
+                    ) : pxpipeSavings?.before != null ? (
+                      <span className="font-mono tabular-nums text-[var(--text)]">
+                        {formatTokens(pxpipeSavings.before)} → {formatTokens(pxpipeSavings.after)} ({formatTokens(pxpipeSavings.saved)} saved{pxpipeSavings.pct != null ? ` · ${pxpipeSavings.pct}%` : ""})
+                      </span>
+                    ) : (
+                      <span className="text-[var(--text-muted)]">Awaiting measured traffic</span>
+                    )}
+                  </td>
+                </tr>
+                <tr className="hover:bg-[var(--surface-hover)]">
+                  <td className="p-2 font-medium">
+                    <div>
+                      <span>Output compression</span>
+                      <span className="block text-[11px] leading-4 text-[var(--text-muted)]">Headroom</span>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!headroomRunning && status.canStart ? (
-                        <Button
-                          icon="play_circle"
-                          onClick={() =>
-                            runHeadroomAction(
-                              "start",
-                              "/api/headroom/start",
-                              "Headroom service started."
-                            )
-                          }
-                          disabled={Boolean(actionBusy)}
-                        >
-                          {actionBusy === "start" ? "Starting..." : "Start service"}
-                        </Button>
-                      ) : null}
-                      {headroomRunning && status.managedPid ? (
-                        <Button
-                          variant="secondary"
-                          icon="restart_alt"
-                          onClick={() =>
-                            runHeadroomAction(
-                              "restart",
-                              "/api/headroom/restart",
-                              "Headroom service restarted."
-                            )
-                          }
-                          disabled={Boolean(actionBusy)}
-                        >
-                          {actionBusy === "restart" ? "Restarting..." : "Restart service"}
-                        </Button>
-                      ) : null}
-                      {headroomRunning && status.managedPid ? (
-                        <Button
-                          variant="danger-ghost"
-                          icon="stop_circle"
-                          onClick={() =>
-                            runHeadroomAction(
-                              "stop",
-                              "/api/headroom/stop",
-                              "Headroom service stopped."
-                            )
-                          }
-                          disabled={Boolean(actionBusy)}
-                        >
-                          {actionBusy === "stop" ? "Stopping..." : "Stop service"}
-                        </Button>
-                      ) : null}
+                  </td>
+                  <td className="p-2">
+                    <span className={headroomEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
+                      {headroomEnabled ? "Enabled" : "Disabled"}
+                    </span>
+                  </td>
+                  <td className="p-2">
+                    <div className="space-y-0.5">
+                      {savings?.error || (!headroomStatus.loading && !headroomStatus.running) ? (
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          <span role="alert" className="font-mono text-[var(--danger)]">stats unavailable</span>
+                          <button type="button" onClick={retryStats} className="inline-flex min-h-11 items-center px-2 font-sans font-semibold text-[var(--danger)] underline underline-offset-4">Retry</button>
+                        </span>
+                      ) : savings?.before != null ? (
+                        <span className="font-mono tabular-nums text-[var(--text)]">
+                          {formatTokens(savings.before)} → {formatTokens(Math.max(0, savings.before - savings.saved))} ({formatTokens(savings.saved)} saved{savings.pct != null ? ` · ${savings.pct}% avg` : ""})
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">Awaiting measured traffic</span>
+                      )}
+                      <span className="block text-[11px] leading-4 text-[var(--text-muted)]">
+                        {"Headroom service totals, not this gateway's billing"}
+                      </span>
                     </div>
+                  </td>
+                </tr>
+                <tr className="hover:bg-[var(--surface-hover)]">
+                  <td className="p-2 font-medium">Caveman</td>
+                  <td className="p-2">
+                    <span className={cavemanEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
+                      {cavemanEnabled ? "Enabled" : "Disabled"}
+                    </span>
+                  </td>
+                  <td className="p-2">
+                    <span className="italic text-[var(--text-muted)]">not measured per request</span>
+                  </td>
+                </tr>
+                <tr className="hover:bg-[var(--surface-hover)]">
+                  <td className="p-2 font-medium">Ponytail</td>
+                  <td className="p-2">
+                    <span className={ponytailEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
+                      {ponytailEnabled ? "Enabled" : "Disabled"}
+                    </span>
+                  </td>
+                  <td className="p-2">
+                    <span className="italic text-[var(--text-muted)]">not measured per request</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        <p className="mt-3 px-5 pb-4 text-xs text-[var(--text-muted)]">{savings?.before != null ? "Totals reported by the Headroom service, not this gateway's billing. Estimates are never presented as cost." : "Evidence appears after a request passes through an enabled saver; estimates are never presented as billing."}</p>
+      </section>
 
-                    {!status.installed ? (
-                      <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                        Headroom CLI is not installed on this host. Install headroom-ai[proxy] with
-                        Python 3.10 or newer, then re-check.
-                      </p>
-                    ) : null}
-                    {status.installed && !headroomRunning && status.localUrl === false ? (
-                      <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                        This Headroom URL points outside loopback, so the service must be started
-                        outside KRouter9.
-                      </p>
-                    ) : null}
-                    {headroomRunning && !status.managedPid ? (
-                      <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                        This service was started outside KRouter9. Stop or restart it from its own
-                        process.
-                      </p>
-                    ) : null}
-
-                    {/* Container setup is the alternative to the pip install path above: a
-                        pinned, published image published on loopback only, with the explicit
-                        in-container-bind acknowledgement. Once the service is reachable there is
-                        nothing left to configure by hand, so the run command is hidden. */}
-                    {!headroomLocalUrl && !headroomRunning ? (
-                      <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4">
-                        <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                          Or run the published container image ({HEADROOM_IMAGE}), pinned, publishing
-                          the port on loopback only. The acknowledgement variable is what lets the
-                          proxy bind inside the container.
-                        </p>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                          <pre
-                            tabIndex={0}
-                            role="group"
-                            aria-label="Headroom run command"
-                            className="code-surface min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3 font-mono text-[13px] leading-[18px]"
-                          >
-                            {buildHeadroomRunCommand()}
-                          </pre>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(buildHeadroomRunCommand());
-                                setCopiedRunCommand(true);
-                                setTimeout(() => setCopiedRunCommand(false), 1600);
-                              } catch {
-                                // Clipboard access can be denied; the command stays visible to copy by hand.
-                              }
-                            }}
-                          >
-                            {copiedRunCommand ? "Copied" : "Copy run command"}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null}
-                    {!headroomLocalUrl && headroomRunning ? (
-                      <p className="m-0 text-sm leading-5 text-[var(--success)]">
-                        Service running from {HEADROOM_IMAGE}. Nothing to configure by hand.
-                      </p>
-                    ) : null}
-
-                    {/* Proves the proxy end to end even before Headroom is enabled for traffic:
-                        /health (the status probe above) can read green while /v1/compress is
-                        actually broken. */}
-                    <div className="flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] pt-4">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={handleVerifyService}
-                        disabled={Boolean(verifyResult?.loading)}
-                      >
-                        {verifyResult?.loading ? "Testing..." : "Test service"}
-                      </Button>
-                      {verifyResult && !verifyResult.loading ? (
-                        verifyResult.ok ? (
-                          <p role="status" className="m-0 text-xs text-[var(--success)]">
-                            Reachable · {verifyResult.before} → {verifyResult.after} tokens ·{" "}
-                            {verifyResult.ms} ms
-                          </p>
-                        ) : (
-                          <p role="alert" className="m-0 text-xs text-[var(--danger)]">
-                            Test failed: {verifyResult.error}
-                          </p>
-                        )
-                      ) : null}
-                    </div>
-
-                    {actionError ? (
-                      <p
-                        role="alert"
-                        className="m-0 flex items-start gap-2 text-sm leading-5 text-[var(--danger)]"
-                      >
-                        <Icon name="error" size={18} className="mt-0.5 shrink-0" />
-                        <span className="min-w-0 break-words">{actionError}</span>
-                      </p>
-                    ) : null}
-
-                    {status.installed ? (
-                      <div className="flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-4">
-                        <h3 className="m-0 text-sm font-semibold text-[var(--text)]">
-                          Compression extras
-                        </h3>
-                        <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                          Optional packages that extend compression. Installing runs pip on the
-                          gateway host.
-                        </p>
-
-                        {extrasError ? (
-                          <LoadFailedState
-                            title="Extras status could not be loaded"
-                            message={`${extrasError} Extras controls stay hidden until this read succeeds.`}
-                            onRetry={() => {
-                              setStatusRetrying(true);
-                              refreshHeadroom();
-                            }}
-                            retrying={statusRetrying}
-                          />
-                        ) : (
-                          <ul className="m-0 flex list-none flex-col divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] p-0">
-                            {availableExtras.map((extra) => {
-                              const installed = extrasInstalled[extra] === true;
-                              const busy = extrasBusy === extra;
-                              return (
-                                <li
-                                  key={extra}
-                                  className="flex flex-wrap items-center justify-between gap-3 py-2"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="data-text text-sm text-[var(--text)]">
-                                        [{extra}]
-                                      </span>
-                                      <Badge tone={installed ? "success" : "neutral"} dot>
-                                        {installed ? "Installed" : "Not installed"}
-                                      </Badge>
-                                    </div>
-                                    <p className="m-0 mt-1 text-sm leading-5 text-[var(--text-muted)]">
-                                      {EXTRA_INFO[extra] || "Optional compression package."}
-                                    </p>
-                                  </div>
-                                  {installed ? (
-                                    <Button
-                                      variant="danger-ghost"
-                                      size="sm"
-                                      onClick={() => handleExtraAction("remove", extra)}
-                                      disabled={Boolean(extrasBusy)}
-                                    >
-                                      {busy ? "Removing..." : `Remove [${extra}]`}
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      icon="download"
-                                      onClick={() => handleExtraAction("install", extra)}
-                                      disabled={Boolean(extrasBusy)}
-                                    >
-                                      {busy ? "Installing..." : `Install [${extra}]`}
-                                    </Button>
-                                  )}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-
-                        {extrasActionError ? (
-                          <p
-                            role="alert"
-                            className="m-0 flex items-start gap-2 text-sm leading-5 text-[var(--danger)]"
-                          >
-                            <Icon name="error" size={18} className="mt-0.5 shrink-0" />
-                            <span className="min-w-0 break-words">{extrasActionError}</span>
-                          </p>
-                        ) : null}
-                        <Feedback status={extrasActionStatus} />
-
-                        <Disclosure summary="Install log">
-                          <InstallLog />
-                        </Disclosure>
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
-              </PanelBody>
-            </Panel>
-
-            <Panel className="min-w-0">
-              <PanelHeader title="Measured savings" />
-              <PanelBody className="flex flex-col gap-3">
-                {!headroomRunning ? (
-                  <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                    Headroom service is not running, so no measured savings are available.
-                  </p>
-                ) : statsLoading && !stats ? (
-                  <Loading label="Loading Headroom savings" rows={1} />
-                ) : stats?.error ? (
-                  <div
-                    role="alert"
-                    className="flex flex-wrap items-center gap-2 text-sm text-[var(--danger)]"
-                  >
-                    <Icon name="error" size={18} className="shrink-0" />
-                    <span>Headroom stats could not be loaded.</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon="refresh"
-                      onClick={() => setStatsRetry((n) => n + 1)}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                ) : stats?.empty ? (
-                  <p className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                    No measured traffic yet. Totals appear after a request passes through Headroom.
-                  </p>
-                ) : stats ? (
-                  <dl className="m-0 grid grid-cols-1 divide-y divide-[var(--border-subtle)] rounded-[var(--radius-control)] border border-[var(--border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                    <div className="flex min-w-0 flex-col gap-1 p-4">
-                      <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                        Tokens before
-                      </dt>
-                      <dd className="data-text m-0 text-xl font-semibold text-[var(--text)]">
-                        {formatTokens(stats.before)}
-                      </dd>
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-1 p-4">
-                      <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                        Tokens removed
-                      </dt>
-                      <dd className="data-text m-0 text-xl font-semibold text-[var(--text)]">
-                        {formatTokens(stats.saved)}
-                      </dd>
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-1 p-4">
-                      <dt className="m-0 text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                        Average compression
-                      </dt>
-                      <dd className="data-text m-0 text-xl font-semibold text-[var(--text)]">
-                        {stats.pct != null ? `${stats.pct}%` : "N/A"}
-                      </dd>
-                    </div>
-                  </dl>
-                ) : null}
-
-                <p className="m-0 text-xs leading-5 text-[var(--text-muted)]">
-                  Totals reported by the Headroom service, not this gateway&apos;s billing. RTK,
-                  Caveman, and Ponytail are not measured per request.
-                </p>
-              </PanelBody>
-            </Panel>
-
-            <Panel className="min-w-0">
-              <PanelHeader title="Per-stage evidence" />
-              <PanelBody className="p-0">
-                <div tabIndex={0} role="region" aria-label="Current savings evidence table" className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] border-collapse text-[13px] leading-[18px]">
-                    <thead>
-                      <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
-                        <th scope="col" className="p-2 text-start font-medium">Stage</th>
-                        <th scope="col" className="p-2 text-start font-medium">State</th>
-                        <th scope="col" className="p-2 text-start font-medium">Evidence</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
-                      <tr className="hover:bg-[var(--surface-hover)]">
-                        <td className="p-2 font-medium">PXPIPE</td>
-                        <td className="p-2">
-                          <span className={pxpipeEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
-                            {pxpipeEnabled ? "Enabled" : "Disabled"}
-                          </span>
-                        </td>
-                        <td className="p-2">
-                          {pxpipeSavings?.error ? (
-                            <span className="inline-flex flex-wrap items-center gap-2">
-                              <span role="alert" className="font-mono text-[var(--danger)]">stats unavailable</span>
-                              <button
-                                type="button"
-                                onClick={() => setStatsRetry((n) => n + 1)}
-                                className="inline-flex min-h-11 items-center px-2 font-sans font-semibold text-[var(--danger)] underline underline-offset-4"
-                              >
-                                Retry
-                              </button>
-                            </span>
-                          ) : pxpipeSavings?.before != null ? (
-                            <span className="font-mono tabular-nums text-[var(--text)]">
-                              {formatTokens(pxpipeSavings.before)} → {formatTokens(pxpipeSavings.after)}{" "}
-                              ({formatTokens(pxpipeSavings.saved)} saved{pxpipeSavings.pct != null ? ` · ${pxpipeSavings.pct}%` : ""})
-                            </span>
-                          ) : (
-                            <span className="text-[var(--text-muted)]">Awaiting measured traffic</span>
-                          )}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-[var(--surface-hover)]">
-                        <td className="p-2 font-medium">
-                          <span>Output compression</span>
-                          <span className="block text-[11px] leading-4 text-[var(--text-muted)]">Headroom</span>
-                        </td>
-                        <td className="p-2">
-                          <span className={headroomEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
-                            {headroomEnabled ? "Enabled" : "Disabled"}
-                          </span>
-                        </td>
-                        <td className="p-2">
-                          <div className="space-y-0.5">
-                            {stats?.error || (!headroomRunning) ? (
-                              <span className="inline-flex flex-wrap items-center gap-2">
-                                <span role="alert" className="font-mono text-[var(--danger)]">stats unavailable</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setStatsRetry((n) => n + 1)}
-                                  className="inline-flex min-h-11 items-center px-2 font-sans font-semibold text-[var(--danger)] underline underline-offset-4"
-                                >
-                                  Retry
-                                </button>
-                              </span>
-                            ) : stats?.before != null ? (
-                              <span className="font-mono tabular-nums text-[var(--text)]">
-                                {formatTokens(stats.before)} → {formatTokens(Math.max(0, stats.before - stats.saved))}{" "}
-                                ({formatTokens(stats.saved)} saved{stats.pct != null ? ` · ${stats.pct}% avg` : ""})
-                              </span>
-                            ) : (
-                              <span className="text-[var(--text-muted)]">Awaiting measured traffic</span>
-                            )}
-                            <span className="block text-[11px] leading-4 text-[var(--text-muted)]">
-                              Headroom service totals, not this gateway&apos;s billing
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-[var(--surface-hover)]">
-                        <td className="p-2 font-medium">Caveman</td>
-                        <td className="p-2">
-                          <span className={cavemanEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
-                            {cavemanEnabled ? "Enabled" : "Disabled"}
-                          </span>
-                        </td>
-                        <td className="p-2">
-                          <span className="italic text-[var(--text-muted)]">not measured per request</span>
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-[var(--surface-hover)]">
-                        <td className="p-2 font-medium">Ponytail</td>
-                        <td className="p-2">
-                          <span className={ponytailEnabled ? "font-semibold text-[var(--success)]" : "text-[var(--text-muted)]"}>
-                            {ponytailEnabled ? "Enabled" : "Disabled"}
-                          </span>
-                        </td>
-                        <td className="p-2">
-                          <span className="italic text-[var(--text-muted)]">not measured per request</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+      <section aria-labelledby="headroom-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <div className="min-w-0">
+            <h2 id="headroom-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Headroom setup rail</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Environment check, install, verify service, then enable.</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={refreshHeadroomStatus} disabled={headroomStatus.loading}>{headroomStatus.loading ? "Checking…" : "Re-check"}</Button>
+        </header>
+        <ol className="divide-y divide-[var(--border-subtle)]">
+          {headroomSteps.map((step, index) => (
+            <li id={`headroom-${step.id}`} key={step.id} className="token-saver__anchor grid gap-3 px-5 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
+              <span className="inline-flex size-9 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] font-mono text-xs tabular-nums text-[var(--accent)]">{index + 1}</span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">{step.label}</h3>
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">{step.state}</span>
                 </div>
-              </PanelBody>
-            </Panel>
-
-            <Panel className="min-w-0">
-              <PanelHeader title="How these stages work" />
-              <PanelBody>
-                <dl className="m-0 grid gap-4 sm:grid-cols-2">
-                  {STAGE_EXPLANATIONS.map((item) => (
-                    <div key={item.name} className="flex min-w-0 flex-col gap-1">
-                      <dt className="m-0 text-sm font-semibold text-[var(--text)]">{item.name}</dt>
-                      <dd className="m-0 text-sm leading-5 text-[var(--text-muted)]">
-                        {item.detail}
-                      </dd>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">{step.body}</p>
+                {step.command && (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+                    <pre tabIndex={0} role="group" aria-label="Command" className="code-surface min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3 font-mono text-[13px] leading-[18px]">{step.command}</pre>
+                    <Button size="sm" variant="secondary" onClick={() => copy(step.command)}>{copied ? "Copied" : "Copy command"}</Button>
+                  </div>
+                )}
+                {step.id === "install" && !headroomLocalUrl && !headroomRunning && (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-[var(--text-muted)]">Published image, pinned to headroom {HEADROOM_VERSION}. Publish the port on loopback only; the acknowledgement variable is what lets the proxy bind inside the container. No Dockerfile to write.</p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                      <pre tabIndex={0} role="group" aria-label="Headroom run command" className="code-surface min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3 font-mono text-[13px] leading-[18px]">{buildHeadroomRunCommand()}</pre>
+                      <Button size="sm" variant="secondary" onClick={() => copy(buildHeadroomRunCommand())}>{copied ? "Copied" : "Copy run command"}</Button>
                     </div>
-                  ))}
-                </dl>
-              </PanelBody>
-            </Panel>
-          </>
-        ) : null}
+                  </div>
+                )}
+                {step.id === "install" && !headroomLocalUrl && headroomRunning && (
+                  <p className="mt-2 text-xs text-[var(--success)]">Service running from {HEADROOM_IMAGE}. Nothing to configure by hand.</p>
+                )}
+                {step.id === "verify" && (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
+                    <label className="grid gap-1 text-xs font-medium text-[var(--text-muted)]">Proxy URL<Input value={headroomUrl} onChange={(event) => setHeadroomUrl(event.target.value)} onBlur={handleHeadroomUrlBlur} aria-label="Headroom proxy URL" /></label>
+                    <label className="grid gap-1 text-xs font-medium text-[var(--text-muted)]">Timeout (ms)<Input value={String(headroomTimeoutMs)} onChange={(event) => setHeadroomTimeoutMs(event.target.value)} onBlur={handleHeadroomTimeoutBlur} aria-label="Headroom timeout in milliseconds" /></label>
+                  </div>
+                )}
+                {step.id === "verify" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Button size="sm" variant="secondary" onClick={handleVerifyService} disabled={!!verifyResult?.loading}>{verifyResult?.loading ? "Testing…" : "Test service"}</Button>
+                    {verifyResult && !verifyResult.loading && (verifyResult.ok ? (
+                      <p role="status" className="text-xs text-[var(--success)]">Reachable · {verifyResult.before} → {verifyResult.after} tokens · {verifyResult.ms} ms</p>
+                    ) : (
+                      <p role="alert" className="text-xs text-[var(--danger)]">Test failed: {verifyResult.error}</p>
+                    ))}
+                  </div>
+                )}
+                {step.id === "verify" && headroomCanStart && !headroomRunning && <Button className="mt-3" size="sm" onClick={handleHeadroomStart} disabled={headroomActionLoading}>{headroomActionLoading ? "Starting…" : "Start service"}</Button>}
+                {step.id === "verify" && headroomManaged && headroomRunning && <Button className="mt-3" size="sm" variant="secondary" onClick={handleHeadroomStop} disabled={headroomActionLoading}>Stop service</Button>}
+                {step.id === "enable" && <div className="mt-3 flex items-center gap-3"><Toggle checked={headroomEnabled} disabled={!headroomRunning} ariaLabel="Use Headroom for context compression" onChange={() => handleHeadroomEnabled(!headroomEnabled)} /><span className="text-sm text-[var(--text)]">Use Headroom for context compression</span></div>}
+                {step.recovery && <p className="mt-2 rounded-[var(--radius-compact)] bg-[var(--warning-wash)] px-3 py-2 text-xs text-[var(--warning)]">Recovery: {step.recovery}</p>}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {headroomStatus.installed && (
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] px-5 py-4">
+            <p className="mb-2 text-xs font-medium text-[var(--text-muted)]">Compression extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ""}</p>
+            {headroomExtras.available.map((extra) => {
+              const installed = !!headroomExtras.extras[extra];
+              const pending = pendingExtras.includes(extra);
+              const active = extra === "code" ? codeAware : kompress;
+              return (
+                <div key={extra} className="flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] py-2 text-xs first:border-t-0">
+                  <code className="rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-medium text-[var(--text)]">[{extra}]</code>
+                  <span className={installed ? "text-[var(--success)]" : "text-[var(--text-muted)]"}>{installed ? "Installed" : "Not installed"}</span>
+                  {installed ? (
+                    <>
+                      <span className="text-[var(--text)]">{active ? "Active" : "Inactive"}</span>
+                      <Toggle size="sm" checked={active} disabled={restartingProxy} ariaLabel={`${extra.name || extra.id || "Extra proxy"} active`} onChange={() => toggleExtraActive(extra, !active)} />
+                      <button type="button" onClick={() => handleRemoveExtra(extra)} disabled={removingExtra === extra} className="inline-flex min-h-11 items-center text-[var(--danger)] underline underline-offset-4">{removingExtra === extra ? "Uninstalling…" : "Uninstall"}</button>
+                    </>
+                  ) : (
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={pending} onChange={() => togglePendingExtra(extra)} className="size-4 accent-[var(--accent)]" /> Select to install</label>
+                  )}
+                </div>
+              );
+            })}
+            {pendingExtras.length > 0 && <Button size="sm" onClick={handleInstallExtras} disabled={extrasActionLoading}>{extrasActionLoading ? "Installing…" : `Install [proxy,${pendingExtras.join(",")}]`}</Button>}
+            {extrasActionError && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{extrasActionError}</p>}
+            {restartingProxy && <p className="mt-2 text-xs text-[var(--text-muted)]">Restarting proxy…</p>}
+            {(extrasActionLoading || removingExtra) && installLog && <pre tabIndex={0} role="group" aria-label="Install log" className="code-surface mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-2 text-[11px] leading-4">{installLog}</pre>}
+            <p className="mt-2 text-xs text-[var(--text-muted)]">Installing adds the package; activate an installed extra with its toggle. The code extra enables AST compression. The ml extra enables Kompress-v2 and adds about 1 GB.</p>
+          </div>
+        )}
+        {headroomActionError && <p role="alert" className="border-t border-[var(--danger)] bg-[var(--danger-wash)] px-5 py-3 text-sm text-[var(--danger)]">{headroomActionError}</p>}
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section aria-labelledby="pxpipe-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="pxpipe-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">PXPIPE</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Multimodal prompt encoding for prompts above the configured threshold.</p>
+            </div>
+            <span className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2.5 py-1 text-xs font-medium ${pxpipeChipClass}`}>
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {pxpipeStatusLabel}{pxpipeStatus.version ? ` · v${pxpipeStatus.version}` : ""}
+            </span>
+          </header>
+          <div className="space-y-4 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-[var(--text)]">Use PXPIPE</span>
+              <Toggle checked={pxpipeEnabled} ariaLabel="Use PXPIPE" onChange={() => handlePxpipeEnabled(!pxpipeEnabled)} />
+            </div>
+            <label className="grid gap-1 text-sm font-medium text-[var(--text)]">Minimum prompt size (chars)<Input value={String(pxpipeMinChars)} onChange={(event) => setPxpipeMinChars(event.target.value)} onBlur={handlePxpipeMinCharsBlur} aria-label="PXPIPE minimum prompt size in characters" /></label>
+            <div className="flex flex-wrap gap-2">
+              {!pxpipeStatus.installed ? <Button size="sm" onClick={() => pxpipeAction("install")} disabled={pxpipeActionLoading || pxpipeStatus.installing}>{pxpipeActionLoading || pxpipeStatus.installing ? "Installing…" : "Install"}</Button> : pxpipeStatus.running ? <><Button size="sm" variant="secondary" onClick={() => pxpipeAction("restart")} disabled={pxpipeActionLoading}>Restart</Button><Button size="sm" variant="secondary" onClick={() => pxpipeAction("stop")} disabled={pxpipeActionLoading}>Stop</Button></> : <Button size="sm" onClick={() => pxpipeAction("start")} disabled={pxpipeActionLoading}>{pxpipeActionLoading ? "Starting…" : "Start"}</Button>}
+              {pxpipeStatus.installed && <Button size="sm" variant="secondary" onClick={() => pxpipeAction("install")} disabled={pxpipeActionLoading}>Repair</Button>}
+              <Button size="sm" variant="secondary" onClick={() => refreshPxpipeStatus().then(runPxpipeHealth)}>Re-check</Button>
+              <a href="/dashboard/pxpipe#logs" className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]">Open logs</a>
+            </div>
+            {pxpipeActionError && <p role="alert" className="text-sm text-[var(--danger)]">{pxpipeActionError}</p>}
+            <div className="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+              <p className="mb-2 text-sm font-medium text-[var(--text)]">Health check</p>
+              {pxpipeHealth?.checks?.length > 0 ? pxpipeHealth.checks.map((check) => <div key={check.id} className="flex items-center justify-between gap-3 py-1 text-xs"><span className={check.ok ? "text-[var(--success)]" : "text-[var(--warning)]"}>{check.ok ? "Ready" : "Needs attention"} · {check.label}</span>{check.detail && <span className="max-w-[50%] truncate font-mono text-[var(--text-muted)]">{check.detail}</span>}</div>) : <p className="text-xs text-[var(--text-muted)]">No health result yet.</p>}
+              {pxpipeHealth?.error && <p className="mt-2 text-xs text-[var(--danger)]">{pxpipeHealth.error}</p>}
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="output-title" className="token-saver__panel overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="output-title" className="text-lg font-semibold leading-[26px] text-[var(--text)]">Output compression</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Response terseness and coding posture.</p>
+            </div>
+          </header>
+          <div className="space-y-5 p-5">
+            <div className="min-w-0 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">Caveman</h3>
+                  <p className="mt-0.5 text-sm text-[var(--text-muted)]">Choose response terseness.</p>
+                </div>
+                <Toggle checked={cavemanEnabled} ariaLabel="Enable Caveman" onChange={() => handleCavemanEnabled(!cavemanEnabled)} />
+              </div>
+              {cavemanEnabled && <div className="flex flex-wrap gap-2" role="group" aria-label="Caveman level">{visibleCavemanLevels.map((level) => <button key={level.id} type="button" aria-pressed={cavemanLevel === level.id} onClick={() => handleCavemanLevel(level.id)} className={`inline-flex min-h-11 items-center rounded-[var(--radius-control)] border px-3 text-xs font-medium ${cavemanLevel === level.id ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}>{level.label}</button>)}</div>}
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[var(--text)]">Ponytail</h3>
+                  <p className="mt-0.5 text-sm text-[var(--text-muted)]">Choose coding restraint.</p>
+                </div>
+                <Toggle checked={ponytailEnabled} ariaLabel="Enable Ponytail" onChange={() => handlePonytailEnabled(!ponytailEnabled)} />
+              </div>
+              {ponytailEnabled && <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Ponytail level">{PONYTAIL_LEVELS.map((level) => <button key={level.id} type="button" aria-pressed={ponytailLevel === level.id} onClick={() => handlePonytailLevel(level.id)} className={`inline-flex min-h-11 items-center rounded-[var(--radius-control)] border px-3 text-xs font-medium ${ponytailLevel === level.id ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]" : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"}`}>{level.label}</button>)}</div>}
+            </div>
+          </div>
+        </section>
       </div>
 
+      <details className="token-saver__disclosure overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-5 py-3 text-sm font-semibold text-[var(--text)]">
+          <span>How Token Saver stages work</span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="token-saver__chevron size-4 shrink-0 text-[var(--text-muted)]"><path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </summary>
+        <div className="space-y-3 border-t border-[var(--border-subtle)] px-5 py-4 text-sm text-[var(--text-muted)]">
+          <p>Stages run in order on gateway requests. RTK compacts tool output, Headroom compresses prompts through the configured service, Caveman sets response terseness, and Ponytail adds coding posture guidance. PXPIPE encodes prompts above its configured size threshold.</p>
+          <p>Headroom must be reachable before it can be enabled, and external services must be started separately. PXPIPE and Headroom report measured totals from their own services; Caveman and Ponytail are not measured per request. Estimates are never presented as billing.</p>
+        </div>
+      </details>
+
       <ConfirmModal
-        open={Boolean(confirmExtra)}
-        onClose={() => {
-          if (!extrasBusy) setConfirmExtra(null);
-        }}
+        isOpen={!!extrasConfirm}
+        onClose={() => setExtrasConfirm(null)}
         onConfirm={() => {
-          if (!confirmExtra) return;
-          const request = confirmExtra;
-          setConfirmExtra(null);
-          runExtrasAction(request.action, request.extra);
+          const fn = extrasConfirm?.onConfirm;
+          setExtrasConfirm(null);
+          fn?.();
         }}
-        title={confirmExtra?.title || "Confirm"}
-        message={confirmExtra?.message || ""}
-        confirmLabel={confirmExtra?.confirmLabel || "Confirm"}
-        cancelLabel="Cancel"
-        danger={confirmExtra?.danger === true}
-        confirming={Boolean(extrasBusy)}
+        title={extrasConfirm?.title}
+        message={extrasConfirm?.message}
+        confirmText={extrasConfirm?.confirmText}
+        variant={extrasConfirm?.variant}
       />
-    </DashboardPage>
+    </div>
   );
 }

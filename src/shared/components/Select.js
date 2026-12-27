@@ -1,52 +1,88 @@
 "use client";
 
-import PropTypes from "prop-types";
-import { forwardRef, useId } from "react";
-import { cn } from "@/shared/utils/cn";
+import { useId } from "react";
 import Icon from "./Icon";
+import { cn } from "@/shared/utils/cn";
 
-/** Native select, Warm Relay field tokens. DESIGN.md 7.2. */
-const Select = forwardRef(function Select({ label, helper, error, id, className, wrapperClassName, children, ...rest }, ref) {
-  const autoId = useId();
-  const fieldId = id || autoId;
+// Warm Relay select (DESIGN.md section 7): same field geometry as Input, with
+// the chevron anchored on the logical end. Native options follow color-scheme
+// and the raised surface token.
+export default function Select({
+  label,
+  options = [],
+  value,
+  onChange,
+  placeholder = "Select an option",
+  error,
+  hint,
+  disabled = false,
+  required = false,
+  className,
+  selectClassName,
+  id,
+  "aria-describedby": ariaDescribedBy,
+  ...props
+}) {
+  const generatedId = useId();
+  const selectId = id || generatedId;
+  const errorId = error ? `${selectId}-error` : undefined;
+  const hintId = hint && !error ? `${selectId}-hint` : undefined;
+  const describedBy = [ariaDescribedBy, errorId, hintId].filter(Boolean).join(" ") || undefined;
+
   return (
-    <div className={cn("flex flex-col gap-1.5", wrapperClassName)}>
-      {label ? (
-        <label htmlFor={fieldId} className="text-xs font-medium text-[var(--text-muted)]">
+    <div className={cn("flex flex-col gap-2", className)}>
+      {label && (
+        <label htmlFor={selectId} className="text-sm font-medium text-[var(--text)]">
           {label}
+          {required && <span aria-hidden="true" className="ms-1 text-[var(--danger)]">*</span>}
         </label>
-      ) : null}
+      )}
       <div className="relative">
         <select
-          ref={ref}
-          id={fieldId}
+          id={selectId}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          aria-describedby={describedBy}
+          aria-errormessage={error ? errorId : undefined}
+          aria-invalid={error ? "true" : undefined}
+          aria-required={required || undefined}
           className={cn(
-            "h-11 w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 pe-9 text-sm text-[var(--text)] outline-none transition-colors duration-[var(--duration-fast)] focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50",
-            className
+            "wr-field w-full min-h-11 appearance-none rounded-[var(--radius-control)] bg-[var(--surface)] ps-3 pe-10 py-2.5 text-sm text-[var(--text)]",
+            "border transition-colors duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50",
+            "text-[16px] sm:text-sm",
+            "focus:border-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
+            error ? "wr-field--invalid border-[var(--danger)]" : "border-[var(--border-strong)]",
+            selectClassName
           )}
-          {...rest}
+          {...props}
         >
-          {children}
+          <option value="" disabled>
+            {placeholder}
+          </option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value} disabled={option.disabled}>
+              {option.label}
+            </option>
+          ))}
         </select>
-        <Icon name="expand_more" size={18} className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+        <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--text-muted)]" aria-hidden="true">
+          <Icon name="expand_more" className="text-[20px]" />
+        </div>
       </div>
-      {error ? (
-        <p className="text-xs text-[var(--danger)]">{error}</p>
-      ) : helper ? (
-        <p className="text-xs text-[var(--text-muted)]">{helper}</p>
-      ) : null}
+      {error && (
+        <p
+          id={errorId}
+          role="alert"
+          className="flex items-center gap-1 text-xs text-[var(--danger)]"
+        >
+          <Icon name="error" className="text-[14px]" aria-hidden="true" />
+          {error}
+        </p>
+      )}
+      {hint && !error && (
+        <p id={hintId} className="text-xs text-[var(--text-muted)]">{hint}</p>
+      )}
     </div>
   );
-});
-
-Select.propTypes = {
-  label: PropTypes.node,
-  helper: PropTypes.node,
-  error: PropTypes.node,
-  id: PropTypes.string,
-  className: PropTypes.string,
-  wrapperClassName: PropTypes.string,
-  children: PropTypes.node,
-};
-
-export default Select;
+}

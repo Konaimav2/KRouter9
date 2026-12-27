@@ -1,47 +1,43 @@
 "use client";
 
-import PropTypes from "prop-types";
-import { useState } from "react";
-import { cn } from "@/shared/utils/cn";
 import Icon from "./Icon";
+import { cn } from "@/shared/utils/cn";
+import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
-/** 44px hit target, aria-label names what is copied, "Copied" for 1600ms. DESIGN.md 7.4. */
-export default function CopyButton({ value, label = "Copy", copiedLabel = "Copied", ariaLabel, className, iconOnly = false }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(String(value ?? ""));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // Clipboard API unavailable; nothing else to fall back to safely.
-    }
-  };
+// Copy action (DESIGN.md section 7): 44px hit target, Geist sm medium label,
+// aria-label names what is copied, label switches to "Copied" for 1600ms and an
+// aria-live="polite" region announces "Copied to clipboard". A two-layer grid
+// keeps the button width stable across the label swap (no layout shift).
+export default function CopyButton({ text, label = "Copy", description, className, ...props }) {
+  const { copied, copy } = useCopyToClipboard();
+  const isCopied = copied === "copy-button";
+  const visibleLabel = isCopied ? "Copied" : label;
+  const target = description ? `${label} ${description}` : label;
 
   return (
     <button
+      {...props}
       type="button"
-      onClick={handleCopy}
-      aria-label={ariaLabel || (iconOnly ? label : undefined)}
       className={cn(
-        "hit-target inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] text-sm font-medium text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]",
-        iconOnly ? "size-11 justify-center" : "px-3",
+        "copy-button wr-btn wr-btn--secondary hit-target inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 font-sans text-sm font-medium text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]",
         className
       )}
+      aria-label={isCopied ? `${target}, copied` : target}
+      onClick={() => copy(text, "copy-button")}
     >
-      <Icon name={copied ? "check" : "content_copy"} size={16} className={copied ? "text-[var(--success)]" : undefined} />
-      {!iconOnly ? <span aria-live="polite">{copied ? copiedLabel : label}</span> : null}
-      {iconOnly && copied ? <span className="sr-only" aria-live="polite">Copied to clipboard</span> : null}
+      <Icon name={isCopied ? "check" : "copy"} className="shrink-0 text-[18px]" aria-hidden="true" />
+      <span className="copy-button__label inline-grid">
+        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+          {label}
+        </span>
+        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+          Copied
+        </span>
+        <span className="col-start-1 row-start-1 whitespace-nowrap">{visibleLabel}</span>
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {isCopied ? "Copied to clipboard" : ""}
+      </span>
     </button>
   );
 }
-
-CopyButton.propTypes = {
-  value: PropTypes.any,
-  label: PropTypes.string,
-  copiedLabel: PropTypes.string,
-  ariaLabel: PropTypes.string,
-  className: PropTypes.string,
-  iconOnly: PropTypes.bool,
-};

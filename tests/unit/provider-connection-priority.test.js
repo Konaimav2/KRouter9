@@ -87,22 +87,12 @@ describe("provider connection priority convention", () => {
   });
 
   it("renders the stored priority without adding one", () => {
-    // Warm Relay v2 rebuild: priority display moved from the archived
-    // ConnectionRow.js into ProviderDetailClient.js and ProviderLane.js,
-    // both of which render `conn.priority` directly (no +1 off-by-one).
-    const detail = fs.readFileSync(
-      new URL("../../src/app/(dashboard)/dashboard/providers/components/ProviderDetailClient.js", import.meta.url),
+    const source = fs.readFileSync(
+      new URL("../../src/app/(dashboard)/dashboard/providers/[id]/ConnectionRow.js", import.meta.url),
       "utf8",
     );
-    const lane = fs.readFileSync(
-      new URL("../../src/app/(dashboard)/dashboard/providers/components/ProviderLane.js", import.meta.url),
-      "utf8",
-    );
-    for (const source of [detail, lane]) {
-      // Guards against re-introducing the off-by-one that made priority 1 display as "02".
-      expect(source).not.toMatch(/priority\s*\?\?\s*0\)\s*\+\s*1/);
-      expect(source).not.toMatch(/\(conn\.priority\s*\|\|\s*0\)\s*\+\s*1/);
-      expect(source).toMatch(/\$\{conn\.priority\s*\?\?\s*"N\/A"\}/);
-    }
+    // Guards against re-introducing the off-by-one that made priority 1 display as "02".
+    expect(source).not.toMatch(/priority\s*\?\?\s*0\)\s*\+\s*1/);
+    expect(source).toMatch(/connection\.priority > 0 \? connection\.priority : index \+ 1/);
   });
 });

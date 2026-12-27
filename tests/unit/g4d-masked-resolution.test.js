@@ -85,65 +85,82 @@ describe("g4d masked-key resolution (behavioral)", () => {
 
 const read = (p) => fs.readFileSync(p, "utf8");
 
-// Warm Relay v2 rebuild: the four media example cards (Embedding/Generic/
-// Stt/Tts) no longer each duplicate key-loading, reveal, and blocked-gating
-// logic — they all share one hook, useExampleEnv() in exampleShared.js,
-// which wraps pickDefaultKeyId/useOnDemandKey/isRunBlocked and exposes
-// keysError/revealError (surfaced via the shared KeyEndpointControls /
-// RevealErrorNotice components, both real role="alert" regions). The exact
-// security contract this test pinned (pick by id, never reveal on mount or
-// via revealKeyById directly, block Run until resolved, never read a raw
-// .key off the masked list) is intact — centralized, not duplicated.
 const MEDIA_CARDS = [
   "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/EmbeddingExampleCard.js",
   "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/GenericExampleCard.js",
   "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/SttExampleCard.js",
   "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/TtsExampleCard.js",
 ];
-const SHARED_HOOK = "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/exampleShared.js";
 
-describe("g4f consumer-level masked resolution (shared hook + each consumer)", () => {
-  it("useExampleEnv centralizes pick-by-id + on-demand reveal, never revealKeyById directly", () => {
-    const s = read(SHARED_HOOK);
+describe("g4f consumer-level masked resolution (each consumer)", () => {
+  // Superseded by ui-fix Wave B (owner decision 2026-11-10): consumers pick
+  // the default id but never reveal on mount; the raw key resolves at click
+  // time through useOnDemandKey (-> revealKeyById, guarded endpoint).
+  it.each(MEDIA_CARDS)("%s picks via pickDefaultKeyId and resolves only on demand", (file) => {
+    const s = read(file);
     expect(s).toMatch(/pickDefaultKeyId/);
     expect(s).toMatch(/useOnDemandKey/);
     expect(s).not.toMatch(/revealKeyById/);
-    expect(s).toMatch(/isRunBlocked/);
   });
 
-  it("useExampleEnv surfaces key-load and reveal errors as role=alert, never an empty swallow", () => {
-    const s = read(SHARED_HOOK);
-    // The fetchKeys() catch sets real error state; only the secondary,
-    // non-blocking tunnel-status probe is allowed to fail open silently.
-    const fetchKeysFn = s.slice(s.indexOf("const fetchKeys ="), s.indexOf("const retryKeys ="));
-    expect(fetchKeysFn).toMatch(/setKeysError/);
-    expect(fetchKeysFn).not.toMatch(/\.catch\(\(\)\s*=>\s*\{\}\)/);
-    expect(s).toContain('role="alert"');
-  });
-
-  it.each(MEDIA_CARDS)("%s uses the shared env (keyBlocked gating) and never reads raw .key from a list", (file) => {
+  it.each(MEDIA_CARDS)("%s catch sets key error state, never empty swallow", (file) => {
     const s = read(file);
-    expect(s).toMatch(/useExampleEnv/);
-    expect(s).toMatch(/hasCredential\s*=\s*!env\.keyBlocked/);
+    expect(s).toMatch(/setKeyError/);
+    expect(s).not.toMatch(/\.catch\(\(\)\s*=>\s*\{\}\)/);
+  });
+
+  it.each(MEDIA_CARDS)("%s gates Run via isRunBlocked (never reveal state)", (file) => {
+    const s = read(file);
+    expect(s).toMatch(/isRunBlocked/);
+    expect(s).not.toMatch(/isKeyActionBlocked/);
+  });
+
+  it.each(MEDIA_CARDS)("%s never reads raw .key from the masked list payload", (file) => {
+    const s = read(file);
     // Raw list-key grabs: find(...)?.key and apiKeys[0].key patterns.
     expect(s).not.toMatch(/\.find\([^)]*\)\?\.key/);
     expect(s).not.toMatch(/apiKeys\[0\]\.key/);
     expect(s).not.toMatch(/keys\[0\]\.key/);
   });
 
-  it.each(MEDIA_CARDS)("%s surfaces its own request error with role=alert and env's errors via the shared notices", (file) => {
+  it.each(MEDIA_CARDS)("%s surfaces key errors with role=alert", (file) => {
     const s = read(file);
-    expect(s).toContain("<KeyEndpointControls env={env} />");
-    expect(s).toContain("<RevealErrorNotice env={env} />");
     expect(s).toMatch(/role="alert"/);
+    expect(s).toMatch(/keyError/);
   });
 
   it("media combo [id] page resolves via pickDefaultKeyId + on-demand reveal + blocked gating", () => {
-    const s = read("src/app/(dashboard)/dashboard/media-providers/components/MediaComboClient.js");
+    const s = read("src/app/(dashboard)/dashboard/media-providers/combo/[id]/page.js");
     expect(s).toMatch(/pickDefaultKeyId/);
     expect(s).toMatch(/useOnDemandKey/);
     expect(s).not.toMatch(/revealKeyById/);
     expect(s).toMatch(/isRunBlocked/);
+    expect(s).toMatch(/setKeyError/);
     expect(s).not.toMatch(/\.find\([^)]*\)\?\.key/);
+  });
+
+  it("MitmServerCard offers id-options, resolves on demand, gates Start, no silent sk_krouter9 fallback", () => {
+    const s = read("src/app/(dashboard)/dashboard/cli-tools/components/MitmServerCard.js");
+    expect(s).toMatch(/pickDefaultKeyId/);
+    expect(s).toMatch(/useOnDemandKey/);
+    expect(s).not.toMatch(/revealKeyById/);
+    expect(s).toMatch(/isRunBlocked/);
+    expect(s).toMatch(/role="alert"/);
+    // Id-based option values carry ids, raw secrets never land in option values.
+    expect(s).toMatch(/value=\{[^}]*\.id[^}]*\}/);
+    expect(s).not.toMatch(/value=\{[^}]*\.key[^}]*\}/);
+    // No silent dummy fallback: sk_krouter9 must not appear as an implicit key value.
+    expect(s).not.toMatch(/\|\|\s*\(\s*!cloudEnabled\s*\?\s*"sk_krouter9"/);
+    expect(s).not.toMatch(/apiKeys\[0\]\.key/);
+  });
+
+  it("MitmToolCard drops the orphan apiKeys prop", () => {
+    const s = read("src/app/(dashboard)/dashboard/cli-tools/components/MitmToolCard.js");
+    expect(s).not.toMatch(/apiKeys/);
+  });
+
+  it("MitmPageClient stops passing the orphan apiKeys prop to MitmToolCard", () => {
+    const s = read("src/app/(dashboard)/dashboard/mitm/MitmPageClient.js");
+    expect(s).not.toMatch(/MitmToolCard[^>]*apiKeys=\{apiKeys\}/);
   });
 });

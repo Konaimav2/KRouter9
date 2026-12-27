@@ -44,18 +44,13 @@ describe("U3c F14 RED: console-log spam filter + buffer", () => {
     const serverSource = fs.readFileSync(fileURLToPath(new URL("../../src/lib/consoleLogBuffer.js", import.meta.url)), "utf8");
     const clientSource = fs.readFileSync(fileURLToPath(new URL("../../src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.js", import.meta.url)), "utf8");
     expect(serverSource).toMatch(/appendLine\(line\)[\s\S]*redactSensitiveText\(line\)/);
-    // Warm Relay v2 rebuild: the client redacts every entry point (initial
-    // fetch, SSE init payload, SSE line/lines deltas) plus a defensive
-    // re-redaction in the per-line parser, rather than one renderLine()
-    // chokepoint. Assert every boundary redacts, not a specific call shape.
-    expect(clientSource).toMatch(/const safe = redactSensitiveText\(String\(line \?\? ""\)\)/);
-    expect(clientSource).toMatch(/Array\.isArray\(data\?\.logs\)[\s\S]{0,40}data\.logs\.map\(\(line\) => redactSensitiveText\(line\)\)/);
-    expect(clientSource).toMatch(/Array\.isArray\(msg\.logs\)[\s\S]{0,40}msg\.logs\.map\(\(line\) => redactSensitiveText\(line\)\)/);
-    expect(clientSource.match(/redactSensitiveText\(/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(clientSource).toMatch(/renderLine\(line\)[\s\S]*redactSensitiveText\(line\)/);
+    expect(clientSource).toContain("msg.logs.map(redactSensitiveText)");
   });
 
-  it("keeps the source column truncated with a visible title attribute", () => {
+  it("keeps the source column clear of separators and exposes truncated text", () => {
     const clientSource = fs.readFileSync(fileURLToPath(new URL("../../src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.js", import.meta.url)), "utf8");
-    expect(clientSource).toMatch(/className="data-text min-w-0 truncate text-\[13px\] leading-\[18px\] text-\[var\(--code-muted\)\]" title=\{entry\.source\}/);
+    expect(clientSource).toContain("md:grid-cols-[5.5rem_5.5rem_minmax(8rem,10rem)_minmax(0,1fr)]");
+    expect(clientSource).toMatch(/className="log-row__sep min-w-0 truncate text-\[var\(--code-muted\)\]" title=\{parsed\.source\}>\{parsed\.source\}/);
   });
 });

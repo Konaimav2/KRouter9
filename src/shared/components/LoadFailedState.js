@@ -1,39 +1,46 @@
 "use client";
 
-import PropTypes from "prop-types";
-import { cn } from "@/shared/utils/cn";
 import Icon from "./Icon";
+import { cn } from "@/shared/utils/cn";
 
-/** Explicit failure title/message + Retry. Never render zero-value data after a failed read. DESIGN.md 7.6. */
-export default function LoadFailedState({ title = "Couldn't load this data", message, onRetry, retrying, className }) {
+const DEFAULT_TITLE = "Couldn't load this page";
+const DEFAULT_MESSAGE = "The request failed. Check the gateway and try again.";
+
+/**
+ * Shared load-failure state. Distinct from empty and not-found states:
+ * pages render this only when the loader request itself failed (non-2xx or
+ * network error).
+ *
+ * Props: title, message, onRetry, retrying, className.
+ * Callers pass human-readable copy only. Any `error` object a caller hands in
+ * is ignored on purpose so a raw stack or server detail never reaches the DOM.
+ */
+export default function LoadFailedState({ title, message, onRetry, retrying = false, className }) {
   return (
-    <div role="alert" className={cn("flex flex-col items-start gap-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] p-4", className)}>
-      <div className="flex items-start gap-3">
-        <Icon name="error" size={20} className="mt-0.5 shrink-0 text-[var(--danger)]" />
-        <div>
-          <p className="m-0 text-sm font-semibold text-[var(--danger)]">{title}</p>
-          {message ? <p className="mt-1 text-sm leading-5 text-[var(--text-muted)]">{message}</p> : null}
-        </div>
+    <div
+      role="alert"
+      className={cn(
+        "flex flex-col items-start gap-3 rounded-[var(--radius-surface)] border border-[var(--danger)] bg-[var(--surface)] p-4 text-[var(--text)] sm:flex-row sm:items-center",
+        className
+      )}
+    >
+      <Icon name="error" size={20} className="shrink-0 text-[var(--danger)]" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold break-words text-[var(--text)]">{title || DEFAULT_TITLE}</p>
+        <p className="text-sm break-words text-[var(--text-muted)]">{message || DEFAULT_MESSAGE}</p>
       </div>
-      {onRetry ? (
+      {typeof onRetry === "function" ? (
         <button
           type="button"
-          onClick={onRetry}
+          onClick={() => onRetry()}
           disabled={retrying}
-          className="hit-target inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+          aria-busy={retrying}
+          className="wr-btn wr-btn--secondary inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Icon name="refresh" size={16} />
-          {retrying ? "Retrying..." : "Retry"}
+          <Icon name="refresh" className={cn("size-[18px]", retrying && "wr-spinner")} />
+          Retry
         </button>
       ) : null}
     </div>
   );
 }
-
-LoadFailedState.propTypes = {
-  title: PropTypes.string,
-  message: PropTypes.node,
-  onRetry: PropTypes.func,
-  retrying: PropTypes.bool,
-  className: PropTypes.string,
-};

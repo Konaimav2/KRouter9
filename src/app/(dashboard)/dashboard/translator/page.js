@@ -1,392 +1,238 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import {
-  Badge,
-  Button,
-  CopyButton,
-  DashboardPage,
-  Icon,
-  LoadFailedState,
-  Loading,
-  PageHeader,
-} from "@/shared/components";
-import useSettingsStore from "@/store/settingsStore";
+import { useState } from "react";
+import { Button } from "@/shared/components";
+import { ArrowRight, Braces, CheckCircle2, ChevronDown, ChevronRight, Clipboard, FileInput, Send } from "lucide-react";
+import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import dynamic from "next/dynamic";
+import { MONACO_VS_PATH } from "@/shared/constants/monaco";
 
+const Editor = dynamic(
+  () => import("@monaco-editor/react").then((mod) => {
+    mod.loader.config({ paths: { vs: MONACO_VS_PATH } });
+    return mod.default;
+  }),
+  { ssr: false }
+);
+
+// 7 steps matching requestLogger files exactly
 const STEPS = [
-  {
-    id: 1,
-    label: "Client Request",
-    file: "1_req_client.json",
-    lang: "json",
-    desc: "Raw request from client",
-  },
-  {
-    id: 2,
-    label: "Source Body",
-    file: "2_req_source.json",
-    lang: "json",
-    desc: "Body after initial conversion",
-  },
-  {
-    id: 3,
-    label: "OpenAI Intermediate",
-    file: "3_req_openai.json",
-    lang: "json",
-    desc: "source to openai",
-  },
-  {
-    id: 4,
-    label: "Target Request",
-    file: "4_req_target.json",
-    lang: "json",
-    desc: "openai to target plus URL and headers",
-  },
-  {
-    id: 5,
-    label: "Provider Response",
-    file: "5_res_provider.txt",
-    lang: "text",
-    desc: "Raw SSE from provider",
-  },
-  {
-    id: 6,
-    label: "OpenAI Response",
-    file: "6_res_openai.txt",
-    lang: "text",
-    desc: "target to openai response",
-  },
-  {
-    id: 7,
-    label: "Client Response",
-    file: "7_res_client.txt",
-    lang: "text",
-    desc: "Final response to client",
-  },
+  { id: 1, label: "Client Request",         file: "1_req_client.json",  lang: "json", desc: "Raw request from client" },
+  { id: 2, label: "Source Body",            file: "2_req_source.json",  lang: "json", desc: "After initial conversion" },
+  { id: 3, label: "OpenAI Intermediate",    file: "3_req_openai.json",  lang: "json", desc: "source → openai" },
+  { id: 4, label: "Target Request",         file: "4_req_target.json",  lang: "json", desc: "openai → target + URL + headers" },
+  { id: 5, label: "Provider Response",      file: "5_res_provider.txt", lang: "text", desc: "Raw SSE from provider" },
+  { id: 6, label: "OpenAI Response",        file: "6_res_openai.txt",   lang: "text", desc: "target → openai (response)" },
+  { id: 7, label: "Client Response",        file: "7_res_client.txt",   lang: "text", desc: "Final response to client" },
 ];
 
 const REQUEST_STEPS = STEPS.filter((step) => step.id <= 4);
 const RESPONSE_STEPS = STEPS.filter((step) => step.id >= 5);
 
-const LINK_BUTTON =
-  "hit-target inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-muted)]";
-
-function MetaBadge({ label, value }) {
-  return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1">
-      <span className="shrink-0 text-micro text-[var(--text-muted)]">{label}:</span>
-      <span className="data-text min-w-0 max-w-[12rem] truncate text-xs text-[var(--text)]">
-        {value || "N/A"}
-      </span>
-    </span>
-  );
-}
+const EDITOR_OPTIONS = {
+  minimap: { enabled: false },
+  fontSize: 12,
+  lineNumbers: "on",
+  scrollBeyondLastLine: false,
+  wordWrap: "on",
+  automaticLayout: true,
+};
 
 export default function TranslatorPage() {
-  const settings = useSettingsStore((s) => s.settings);
-  const settingsLoading = useSettingsStore((s) => s.loading);
-  const settingsError = useSettingsStore((s) => s.error);
-  const fetchSettings = useSettingsStore((s) => s.fetchSettings);
-  const [retrying, setRetrying] = useState(false);
-
   const [contents, setContents] = useState({});
   const [expanded, setExpanded] = useState({ 1: true });
   const [loading, setLoading] = useState({});
+  // Detected from step 1: { provider, model, sourceFormat, targetFormat }
   const [meta, setMeta] = useState(null);
-  const [actionError, setActionError] = useState("");
 
-  const loadSettings = useCallback(
-    async ({ showRetry = false } = {}) => {
-      if (showRetry) setRetrying(true);
-      try {
-        await fetchSettings({ force: true });
-      } finally {
-        if (showRetry) setRetrying(false);
-      }
-    },
-    [fetchSettings]
-  );
+  const setLoad = (key, val) => setLoading(prev => ({ ...prev, [key]: val }));
+  const setContent = (id, val) => setContents(prev => ({ ...prev, [id]: val }));
+  const toggle = (id) => setExpanded(prev => ({ ...prev, [id]: !prev[id] }));
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadSettings();
-  }, [loadSettings]);
-
-  const setLoad = (key, value) => setLoading((prev) => ({ ...prev, [key]: value }));
-  const setContent = (id, value) => setContents((prev) => ({ ...prev, [id]: value }));
-  const toggle = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
-  const openOnly = (id) => {
+  const openNext = (nextId) => setExpanded(prev => {
     const next = {};
-    STEPS.forEach((step) => {
-      next[step.id] = step.id === id;
-    });
-    setExpanded(next);
-  };
+    STEPS.forEach(s => { next[s.id] = false; });
+    next[nextId] = true;
+    return next;
+  });
 
-  const saveFile = async (file, content) => {
+  // Load file from logs/translator/
+  const handleLoad = async (stepId) => {
+    const step = STEPS.find(s => s.id === stepId);
+    setLoad(`load-${stepId}`, true);
     try {
-      const res = await fetch("/api/translator/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file, content }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === false) {
-        throw new Error(data.error || `HTTP ${res.status}`);
+      const res = await fetch(`/api/translator/load?file=${step.file}`);
+      const data = await res.json();
+      if (data.success) {
+        setContent(stepId, data.content);
+        if (stepId === 1) await detectMeta(data.content);
+      } else {
+        alert(data.error || "File not found");
       }
-      return true;
-    } catch (error) {
-      setActionError(`${file} could not be saved: ${error?.message || "network error"}.`);
-      return false;
+    } catch (e) {
+      alert(e.message);
     }
+    setLoad(`load-${stepId}`, false);
   };
 
-  const callTranslate = async (step, body) => {
-    const res = await fetch("/api/translator/translate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ step, body }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.success === false) {
-      throw new Error(data.error || `Translate step ${step} failed (HTTP ${res.status}).`);
-    }
-    return data.result;
-  };
-
+  // Step 1: detect provider/format from model field
   const detectMeta = async (rawContent) => {
     try {
       const body = typeof rawContent === "string" ? JSON.parse(rawContent) : rawContent;
-      const result = await callTranslate(1, body);
-      if (result) setMeta(result);
-    } catch {
-      // Meta detection is best effort; N/A badges remain until step 1 parses.
-    }
-  };
-
-  const handleLoad = async (step) => {
-    setActionError("");
-    setLoad(`load-${step.id}`, true);
-    try {
-      const res = await fetch(`/api/translator/load?file=${encodeURIComponent(step.file)}`, {
-        cache: "no-store",
+      const res = await fetch("/api/translator/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: 1, body })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === false || typeof data.content !== "string") {
-        throw new Error(data.error || `File not found (HTTP ${res.status}).`);
-      }
-      setContent(step.id, data.content);
-      setExpanded((prev) => ({ ...prev, [step.id]: true }));
-      if (step.id === 1) await detectMeta(data.content);
-    } catch (error) {
-      setActionError(
-        `Loading ${step.file} failed: ${error?.message || "network error"}. Load a recorded file or paste a payload instead.`
-      );
-    } finally {
-      setLoad(`load-${step.id}`, false);
-    }
+      const data = await res.json();
+      if (data.success) setMeta(data.result);
+    } catch { /* ignore */ }
   };
 
-  const handleContentChange = (stepId, value) => {
-    setContent(stepId, value);
-  };
+  const save = (file, content) => fetch("/api/translator/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file, content })
+  }).catch(() => {});
 
-  const handleFormat = (step) => {
-    const raw = contents[step.id];
-    if (!raw) return;
-    try {
-      const parsed = JSON.parse(raw);
-      setContent(step.id, JSON.stringify(parsed, null, 2));
-      setActionError("");
-    } catch (error) {
-      setActionError(`${step.label} is not valid JSON to format: ${error?.message || "parse error"}.`);
-    }
-  };
-
+  // Step 1 → Step 3: source → OpenAI intermediate
   const handleToOpenAI = async () => {
-    setActionError("");
-    const raw = contents[1];
-    if (!raw || !raw.trim()) {
-      setActionError("Step 1 has no request body. Load 1_req_client.json or paste a JSON request.");
-      return;
-    }
-    let body;
-    try {
-      body = JSON.parse(raw);
-    } catch (error) {
-      setActionError(`Step 1 is not valid JSON: ${error?.message || "parse error"}.`);
-      return;
-    }
     setLoad("toOpenAI", true);
     try {
-      await saveFile("1_req_client.json", raw);
-      await saveFile(
-        "2_req_source.json",
-        JSON.stringify(
-          { timestamp: new Date().toISOString(), headers: {}, body: body.body || body },
-          null,
-          2
-        )
-      );
-      try {
-        const detected = await callTranslate(1, body);
-        if (detected) setMeta(detected);
-      } catch {
-        // Detection is best effort; step 2 still runs below.
-      }
-      const result = await callTranslate(2, body);
-      setContent(3, JSON.stringify(result?.body ?? {}, null, 2));
-      openOnly(3);
-    } catch (error) {
-      setActionError(error?.message || "Translation to OpenAI format failed.");
-    } finally {
-      setLoad("toOpenAI", false);
-    }
+      const raw = contents[1];
+      const body = JSON.parse(raw);
+      // Save input: 1_req_client.json + 2_req_source.json (body only)
+      save("1_req_client.json", raw);
+      save("2_req_source.json", JSON.stringify({ timestamp: new Date().toISOString(), headers: {}, body: body.body || body }, null, 2));
+
+      const res = await fetch("/api/translator/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: 2, body })
+      });
+      const data = await res.json();
+      if (!data.success) { alert(data.error); return; }
+      const str = JSON.stringify(data.result.body, null, 2);
+      setContent(3, str);
+      openNext(3);
+    } catch (e) { alert(e.message); }
+    setLoad("toOpenAI", false);
   };
 
+  // Step 3 → Step 4: OpenAI → target + build URL/headers
   const handleToTarget = async () => {
-    setActionError("");
-    const raw = contents[3];
-    if (!raw || !raw.trim()) {
-      setActionError("Step 3 has no OpenAI payload. Build it from step 1 or paste a payload first.");
-      return;
-    }
-    let openaiBody;
-    try {
-      openaiBody = JSON.parse(raw);
-    } catch (error) {
-      setActionError(`Step 3 is not valid JSON: ${error?.message || "parse error"}.`);
-      return;
-    }
-    const provider = meta?.provider;
-    const model = meta?.model;
-    if (!provider || !model) {
-      setActionError(
-        "Provider or model was not detected. Load 1_req_client.json at step 1 so the route can be detected."
-      );
-      return;
-    }
     setLoad("toTarget", true);
     try {
-      await saveFile("3_req_openai.json", raw);
-      const result = await callTranslate(3, { ...openaiBody, provider, model });
-      const step4Content = { ...(result || {}), provider, model };
+      const raw = contents[3];
+      const openaiBody = JSON.parse(raw);
+      // Save input: 3_req_openai.json
+      save("3_req_openai.json", raw);
+
+      const res = await fetch("/api/translator/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: 3, body: { ...openaiBody, provider: meta?.provider, model: meta?.model } })
+      });
+      const data = await res.json();
+      if (!data.success) { alert(data.error); return; }
+      // Embed provider + model so Send works even without meta
+      const step4Content = { ...data.result, provider: meta?.provider, model: meta?.model };
       setContent(4, JSON.stringify(step4Content, null, 2));
-      openOnly(4);
-    } catch (error) {
-      setActionError(error?.message || "Translation to target format failed.");
-    } finally {
-      setLoad("toTarget", false);
-    }
+      openNext(4);
+    } catch (e) { alert(e.message); }
+    setLoad("toTarget", false);
   };
 
+  // Step 4 → Step 5: send to provider via executor
   const handleSend = async () => {
-    setActionError("");
-    const raw = contents[4];
-    if (!raw || !raw.trim()) {
-      setActionError("Step 4 has no target request. Build it from step 3 or paste a payload first.");
-      return;
-    }
-    let step4;
-    try {
-      step4 = JSON.parse(raw);
-    } catch (error) {
-      setActionError(`Step 4 is not valid JSON: ${error?.message || "parse error"}.`);
-      return;
-    }
-    const provider = step4.provider || meta?.provider;
-    const model = step4.model || meta?.model;
-    if (!provider || !model) {
-      setActionError(
-        "Missing provider or model in step 4. Run step 1 first to detect the provider and model."
-      );
-      return;
-    }
     setLoad("send", true);
     try {
-      await saveFile("4_req_target.json", raw);
+      const raw = contents[4];
+      const step4 = JSON.parse(raw);
+      // Save input: 4_req_target.json
+      save("4_req_target.json", raw);
+
+      // Read provider/model from step4 content (embedded during build), fallback to meta
+      const provider = step4.provider || meta?.provider;
+      const model = step4.model || meta?.model;
+
+      if (!provider || !model) {
+        alert("Missing provider or model. Please run step 1 first to detect them.");
+        return;
+      }
+
       const res = await fetch("/api/translator/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, model, body: step4.body || step4 }),
+        body: JSON.stringify({ provider, model, body: step4.body || step4 })
       });
+
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `Send failed (HTTP ${res.status}).`);
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        alert(err.error || "Send failed");
+        return;
       }
-      if (!res.body) throw new Error("Send returned no response stream.");
+
+      // Accumulate streaming response
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let full = "";
-      for (;;) {
+      while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         full += decoder.decode(value, { stream: true });
       }
+
       setContent(5, full);
-      openOnly(5);
-      await saveFile("5_res_provider.txt", full);
-    } catch (error) {
-      setActionError(error?.message || "Sending the target request failed.");
+      openNext(5);
+
+      // Save to logs/translator/5_res_provider.txt
+      await fetch("/api/translator/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file: "5_res_provider.txt", content: full })
+      });
+    } catch (e) {
+      alert(e.message);
     } finally {
       setLoad("send", false);
     }
   };
 
-  const loadedCount = Object.values(contents).filter(Boolean).length;
-  const translatorEnabled = settings?.enableTranslator === true;
-  const showGateLoading = settingsLoading && !settings && !settingsError;
-  const showGateError = !settings && Boolean(settingsError);
+  const { copy, copied } = useCopyToClipboard();
 
-  const renderAction = (stepId) => {
-    if (stepId === 1) {
-      return (
-        <Button
-          size="sm"
-          icon="arrow_forward"
-          onClick={handleToOpenAI}
-          disabled={Boolean(loading.toOpenAI)}
-        >
-          {loading.toOpenAI ? "Working..." : "Build OpenAI"}
-        </Button>
-      );
-    }
-    if (stepId === 3) {
-      return (
-        <Button
-          size="sm"
-          icon="arrow_forward"
-          onClick={handleToTarget}
-          disabled={Boolean(loading.toTarget)}
-        >
-          {loading.toTarget ? "Working..." : "Build target"}
-        </Button>
-      );
-    }
-    if (stepId === 4) {
-      return (
-        <Button size="sm" icon="send" onClick={handleSend} disabled={Boolean(loading.send)}>
-          {loading.send ? "Sending..." : "Send"}
-        </Button>
-      );
-    }
+  const handleCopy = async (id) => {
+    if (!contents[id]) return;
+    copy(contents[id], `translator-step-${id}`);
+  };
+
+  const handleFormat = (id) => {
+    try {
+      const obj = JSON.parse(contents[id]);
+      setContent(id, JSON.stringify(obj, null, 2));
+    } catch { /* not JSON, skip */ }
+  };
+
+  // Render action button per step
+  const getAction = (stepId) => {
+    if (stepId === 1) return <Button size="sm" className="min-h-11" loading={loading["toOpenAI"]} onClick={handleToOpenAI}><ArrowRight size={15} aria-hidden="true" />OpenAI</Button>;
+    if (stepId === 3) return <Button size="sm" className="min-h-11" loading={loading["toTarget"]} onClick={handleToTarget}><ArrowRight size={15} aria-hidden="true" />Target</Button>;
+    if (stepId === 4) return <Button size="sm" className="min-h-11" loading={loading["send"]} onClick={handleSend}><Send size={15} aria-hidden="true" />Send</Button>;
     return null;
   };
 
   const renderStep = (step) => {
-    const isExpanded = expanded[step.id] === true;
+    const action = getAction(step.id);
+    const isExpanded = !!expanded[step.id];
     const content = contents[step.id] || "";
+    const copyKey = `translator-step-${step.id}`;
     const panelId = `translator-step-${step.id}-panel`;
     const langLabel = step.lang === "text" ? "plaintext" : "json";
-    const loadingFile = Boolean(loading[`load-${step.id}`]);
+
     return (
-      <section key={step.id} className="min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
-          <span
-            aria-hidden="true"
-            className="data-text inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--accent)]"
-          >
+      <section key={step.id} className={`translator-step min-w-0 ${isExpanded ? "translator-step--open" : ""}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 transition-colors hover:bg-[var(--surface-hover)]">
+          <span className="data-text inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--accent)]" aria-hidden="true">
             {String(step.id).padStart(2, "0")}
           </span>
           <button
@@ -394,227 +240,153 @@ export default function TranslatorPage() {
             onClick={() => toggle(step.id)}
             aria-expanded={isExpanded}
             aria-controls={panelId}
-            className="hit-target flex min-h-11 min-w-0 flex-1 basis-40 items-center gap-2 rounded-[var(--radius-control)] px-1 text-start hover:bg-[var(--surface-hover)]"
+            className="flex min-h-11 min-w-0 flex-1 basis-44 items-center gap-2.5 rounded-[var(--radius-control)] px-1 text-start"
           >
-            <Icon
-              name="expand_more"
-              size={20}
-              className={`shrink-0 text-[var(--text-muted)] transition-transform duration-[var(--duration-fast)] ${isExpanded ? "rotate-180" : ""}`}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-[var(--text)]">
-                {step.label}
-              </span>
-              <span className="data-text block truncate text-xs text-[var(--text-muted)]">
-                {step.file}
-              </span>
+            <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">
+              {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
             </span>
-            {content ? (
-              <Badge tone="success" compact className="hidden sm:inline-flex">
-                {content.length} chars
-              </Badge>
-            ) : null}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-[var(--text)]">{step.label}</span>
+              <span className="block truncate font-mono text-xs text-[var(--text-muted)]">{step.file}</span>
+            </span>
+            <span className="hidden shrink-0 rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-micro text-[var(--text-muted)] md:inline-flex">
+              {langLabel}
+            </span>
+            {content && (
+              <span className="hidden shrink-0 items-center gap-1 text-xs text-[var(--success)] sm:inline-flex">
+                <CheckCircle2 size={14} aria-hidden="true" />{content.length} chars
+              </span>
+            )}
           </button>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="folder_open"
-              onClick={() => handleLoad(step)}
-              disabled={loadingFile}
-              aria-label={`Load ${step.file}`}
-            >
-              {loadingFile ? "Loading..." : "Load"}
-            </Button>
-            {renderAction(step.id)}
-          </div>
+          {!isExpanded && (
+            <div className="ms-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => handleLoad(step.id)}
+                aria-label={`Load ${step.label}`}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              >
+                <FileInput size={17} aria-hidden="true" />
+              </button>
+              {action}
+            </div>
+          )}
         </div>
-
-        {isExpanded ? (
-          <div id={panelId} className="border-t border-[var(--border-subtle)] p-3 sm:p-4">
-            <div className="code-surface flex min-w-0 flex-col rounded-[var(--radius-control)] border border-[var(--border-strong)]">
+        {isExpanded && (
+          <div id={panelId} className="min-w-0 border-t border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 sm:p-4">
+            <div className="code-surface min-w-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)]">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
-                <span className="data-text min-w-0 break-words text-xs text-[var(--code-muted)]">
-                  {step.file}: {step.desc}
-                </span>
-                <span className="data-text shrink-0 rounded-[var(--radius-compact)] border border-[var(--border)] px-1.5 py-0.5 text-micro text-[var(--code-muted)]">
-                  {langLabel}
-                </span>
+                <span className="min-w-0 break-words font-mono text-xs text-[var(--code-muted)]">{step.file} · {step.desc}</span>
+                <span className="shrink-0 rounded-[var(--radius-compact)] border border-[var(--border)] px-1.5 py-0.5 font-mono text-micro text-[var(--code-muted)]">{langLabel}</span>
               </div>
-              <textarea
-                aria-label={`${step.label} payload`}
-                value={content}
-                onChange={(event) => handleContentChange(step.id, event.target.value)}
-                placeholder="Load the recorded file or paste a payload to begin."
-                spellCheck={false}
-                wrap="off"
-                className="data-text min-h-[220px] w-full resize-y bg-transparent px-3 py-2 text-[13px] leading-[18px] text-[var(--code-fg)] placeholder:text-[var(--code-muted)]"
-              />
+              <div className="min-w-0 overflow-hidden">
+                <Editor
+                  height="400px"
+                  defaultLanguage={step.lang === "text" ? "plaintext" : "json"}
+                  value={content}
+                  onChange={(v) => { setContent(step.id, v || ""); if (step.id === 1) detectMeta(v || ""); }}
+                  theme="vs-dark"
+                  options={EDITOR_OPTIONS}
+                />
+              </div>
               <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] p-3">
-                <p className="me-auto hidden min-w-0 flex-1 text-xs text-[var(--code-muted)] sm:block">
-                  {content
-                    ? "Payload loaded. Edit or run the next stage."
-                    : "Load the recorded file or paste a payload to begin."}
+                <p className="me-auto hidden min-w-0 flex-1 items-center gap-1.5 text-xs text-[var(--code-muted)] sm:flex">
+                  {content ? "Payload loaded. Edit or run the next stage." : "Load the recorded file or paste a payload to begin."}
                 </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon="data_object"
-                  onClick={() => handleFormat(step)}
-                  disabled={!content}
-                >
-                  Format
+                <Button size="sm" variant="secondary" className="min-h-11" loading={loading[`load-${step.id}`]} onClick={() => handleLoad(step.id)}>
+                  <FileInput size={15} aria-hidden="true" />Load
                 </Button>
-                {content ? (
-                  <CopyButton
-                    value={content}
-                    label="Copy"
-                    ariaLabel={`Copy ${step.label} payload`}
-                  />
-                ) : null}
+                <Button size="sm" variant="secondary" className="min-h-11" onClick={() => handleFormat(step.id)}>
+                  <Braces size={15} aria-hidden="true" />Format
+                </Button>
+                <Button size="sm" variant="secondary" className="min-h-11" onClick={() => handleCopy(step.id)}>
+                  <Clipboard size={15} aria-hidden="true" />{copied === copyKey ? "Copied" : "Copy"}
+                </Button>
+                {action}
               </div>
             </div>
           </div>
-        ) : null}
+        )}
       </section>
     );
   };
 
+  const loadedStepCount = Object.values(contents).filter(Boolean).length;
+
   return (
-    <DashboardPage>
-      <PageHeader
-        eyebrow="Observe"
-        title="Translation route"
-        description="Replay the seven-stage request and response ledger in a two-pane console."
-        actions={
-          translatorEnabled ? (
-            <>
-              <span className="data-text inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--text-muted)]">
-                {loadedCount} / {STEPS.length} stages loaded
-              </span>
-              {meta ? (
-                <div
-                  className="flex min-w-0 flex-wrap items-center gap-2"
-                  role="group"
-                  aria-label="Detected translation route"
-                >
-                  <MetaBadge label="src" value={meta.sourceFormat} />
-                  <MetaBadge label="dst" value={meta.targetFormat} />
-                  <MetaBadge label="provider" value={meta.provider} />
-                  <MetaBadge label="model" value={meta.model} />
-                </div>
-              ) : null}
-            </>
-          ) : null
-        }
-      />
+    <div className="translator-page flex min-w-0 max-w-full flex-col gap-5 px-1 sm:px-0">
+      <header className="translator-hero flex min-w-0 flex-col gap-3 border-b border-[var(--border)] pb-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Observe</p>
+          <h1 className="page-title text-title font-semibold tracking-[-0.02em] text-[var(--text)]">Translation route</h1>
+          <p className="mt-1 max-w-[var(--layout-reading-max)] text-sm text-[var(--text-muted)]">Replay the seven-stage request and response ledger in a two-pane console.</p>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="data-text inline-flex min-h-8 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--text-muted)]">
+            {loadedStepCount} / {STEPS.length} stages loaded
+          </span>
+          {meta && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Detected translation route">
+              <MetaBadge label="src" value={meta.sourceFormat} />
+              <ArrowRight size={14} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <MetaBadge label="dst" value={meta.targetFormat} />
+              <MetaBadge label="provider" value={meta.provider} />
+              <MetaBadge label="model" value={meta.model} />
+            </div>
+          )}
+        </div>
+      </header>
 
-      {showGateLoading ? <Loading label="Checking translator availability" rows={3} /> : null}
-
-      {showGateError ? (
-        <LoadFailedState
-          title="Translator availability could not be loaded"
-          message="The gateway settings could not be read, so this route cannot open yet. Retry to load settings."
-          onRetry={() => loadSettings({ showRetry: true })}
-          retrying={retrying}
-        />
-      ) : null}
-
-      {settings && !translatorEnabled ? (
-        <div className="panel min-w-0">
-          <div className="panel-header">
-            <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Translator is disabled</h2>
-          </div>
-          <div className="panel-body flex flex-col items-start gap-3">
-            <span className="grid size-11 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
-              <Icon name="translate" size={22} />
+      <section
+        aria-label="Request and response console"
+        className="translator-console min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-muted)]"
+      >
+        <div className="translator-console__frame min-w-0 bg-[var(--surface)]">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-2">
+            <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-[var(--text-muted)]">
+              <span aria-hidden="true" className="size-2 rounded-full bg-[var(--accent)]" />
+              Request / response console
             </span>
-            <p className="m-0 max-w-prose text-sm leading-5 text-[var(--text-muted)]">
-              This route is gated by the enableTranslator setting. Set{" "}
-              <code className="data-text rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-xs text-[var(--text)]">
-                ENABLE_TRANSLATOR=true
-              </code>{" "}
-              in the gateway environment and restart the server to turn it on. The navigation item
-              stays hidden while the setting is off.
-            </p>
-            <Link href="/dashboard/profile" className={LINK_BUTTON}>
-              <Icon name="settings" size={18} />
-              <span>Open settings</span>
-            </Link>
+            <span className="data-text shrink-0 text-xs text-[var(--text-muted)]">Stages 01 to 07</span>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 divide-y divide-[var(--border)] lg:grid-cols-2 lg:divide-x">
+            <div className="translator-pane min-w-0" data-testid="translator-request-pane">
+              <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">Pane 01</p>
+                  <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Request</h2>
+                </div>
+                <span className="font-mono text-xs text-[var(--text-muted)]">Stages 01 to 04</span>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {REQUEST_STEPS.map(renderStep)}
+              </div>
+            </div>
+            <div className="translator-pane min-w-0" data-testid="translator-response-pane">
+              <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Pane 02</p>
+                  <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Response</h2>
+                </div>
+                <span className="font-mono text-xs text-[var(--text-muted)]">Stages 05 to 07</span>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {RESPONSE_STEPS.map(renderStep)}
+              </div>
+            </div>
           </div>
         </div>
-      ) : null}
+      </section>
+    </div>
+  );
+}
 
-      {settings && translatorEnabled ? (
-        <div className="flex min-w-0 flex-col gap-4">
-          {actionError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-3 text-sm text-[var(--text)]"
-            >
-              <Icon name="error" size={18} className="mt-0.5 shrink-0 text-[var(--danger)]" />
-              <span className="min-w-0 flex-1 break-words">{actionError}</span>
-              <button
-                type="button"
-                onClick={() => setActionError("")}
-                aria-label="Dismiss error"
-                className="hit-target grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-              >
-                <Icon name="close" size={18} />
-              </button>
-            </div>
-          ) : null}
-
-          <section
-            aria-label="Request and response console"
-            className="min-w-0 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-muted)] p-1.5 sm:p-2"
-          >
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)]">
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-2">
-                <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-[var(--text-muted)]">
-                  <span aria-hidden="true" className="size-2 rounded-full bg-[var(--accent)]" />
-                  Request and response console
-                </span>
-                <span className="data-text shrink-0 text-xs text-[var(--text-muted)]">
-                  Stages 01 to 07
-                </span>
-              </div>
-
-              <div className="grid min-w-0 grid-cols-1 divide-y divide-[var(--border)] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                <div className="min-w-0" data-testid="translator-request-pane">
-                  <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--accent)]">
-                        Pane 01
-                      </p>
-                      <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Request</h2>
-                    </div>
-                    <span className="data-text text-xs text-[var(--text-muted)]">Stages 01 to 04</span>
-                  </div>
-                  <div className="min-w-0 divide-y divide-[var(--border-subtle)]">
-                    {REQUEST_STEPS.map(renderStep)}
-                  </div>
-                </div>
-
-                <div className="min-w-0" data-testid="translator-response-pane">
-                  <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                        Pane 02
-                      </p>
-                      <h2 className="m-0 text-lg font-semibold text-[var(--text)]">Response</h2>
-                    </div>
-                    <span className="data-text text-xs text-[var(--text-muted)]">Stages 05 to 07</span>
-                  </div>
-                  <div className="min-w-0 divide-y divide-[var(--border-subtle)]">
-                    {RESPONSE_STEPS.map(renderStep)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      ) : null}
-    </DashboardPage>
+function MetaBadge({ label, value }) {
+  const shown = value ?? "N/A";
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-xs text-[var(--text)]">
+      <span className="shrink-0 font-sans text-micro text-[var(--text-muted)]">{label}:</span>
+      <span className="min-w-0 max-w-52 truncate">{shown}</span>
+    </span>
   );
 }

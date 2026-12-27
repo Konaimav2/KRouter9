@@ -1,2 +1,4 @@
-export { default as DashboardLayout, SkipLink } from "./DashboardLayout";
+// Layout Components - Export all
+export { default as DashboardLayout } from "./DashboardLayout";
 export { default as AuthLayout } from "./AuthLayout";
+

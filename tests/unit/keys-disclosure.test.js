@@ -75,16 +75,10 @@ describe("keys disclosure hardening (RED)", () => {
   });
 
   it("UI loads masked metadata only; reveal/copy via guarded reads; clears <=15s + on dismiss/navigate", () => {
-    // Warm Relay v2 rebuild split the key ledger row/table markup out of
-    // EndpointPageClient.js into endpoint/components/KeyLedger.js; the
-    // guarded-reveal state machine (confirm=true, 15s auto-hide) stayed in
-    // the page client. Check the combined source of both.
-    const page = read("src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.js");
-    const ledger = read("src/app/(dashboard)/dashboard/endpoint/components/KeyLedger.js");
-    const combined = page + ledger;
-    expect(combined).toMatch(/maskedKey|maskKey/);
-    expect(page).toMatch(/\/api\/keys\/.*\/reveal\?confirm=true/);
-    expect(page).toMatch(/15_?000|15\s*\*\s*1000/);
-    expect(combined).not.toMatch(/visibleKeys\.has\(key\.id\) \? key\.key/);
+    const src = read("src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.js");
+    expect(src).toMatch(/maskedKey|maskKey/);
+    expect(src).toMatch(/\/api\/keys\/.*\/reveal\?confirm=true/);
+    expect(src).toMatch(/15_?000|15\s*\*\s*1000|setTimeout/);
+    expect(src).not.toMatch(/visibleKeys\.has\(key\.id\) \? key\.key/);
   });
 });
