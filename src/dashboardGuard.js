@@ -41,6 +41,9 @@ const PUBLIC_API_PATHS = [
   // Signed ammail inbox webhook — external worker authenticates with the
   // configured HMAC secret inside the route, not a dashboard cookie.
   "/api/automation/ammail/webhook",
+  // Public handoff share links — unguessable token is the capability; returns
+  // only the shared key's own metadata/secret, never provider credentials.
+  "/api/share",
 ];
 
 // Public top-level prefixes (LLM API endpoints with their own API key auth).

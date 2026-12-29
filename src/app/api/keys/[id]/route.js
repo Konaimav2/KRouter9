@@ -83,8 +83,9 @@ export async function GET(request, { params }) {
   }
 }
 
-// PUT /api/keys/[id] - Update key: name, isActive, rpmLimit, tpmLimit,
-// modelPolicy (off|whitelist|blacklist), allowedModels, blockedModels.
+// PUT /api/keys/[id] - Update key: name, isActive, RPM/TPM, rolling
+// hour/day/concurrency/day-token limits, modelPolicy (off|whitelist|blacklist),
+// allowedModels, blockedModels, creditLimit, quotaLimit.
 // NOTE: `rotate: true` was REMOVED from this route (update-bypass close):
 // rotation lives ONLY on POST /api/keys/[id]/rotate with strict auth.
 // All responses sanitized (metadata + mask); raw strings never echo back.
@@ -95,7 +96,11 @@ export async function PUT(request, { params }) {
     const { id } = await params;
     if (!validId(id)) return notFound();
     const body = await request.json();
-    const { name, isActive, rpmLimit, tpmLimit, modelPolicy, allowedModels, blockedModels, creditLimit, quotaLimit, rotate } = body;
+    const {
+      name, isActive, rpmLimit, tpmLimit, modelPolicy, allowedModels, blockedModels,
+      creditLimit, quotaLimit, perHourLimit, perDayLimit, concurrencyLimit, perDayTokenLimit,
+      rotate,
+    } = body;
 
     if (rotate !== undefined) {
       return NextResponse.json(
@@ -149,6 +154,10 @@ export async function PUT(request, { params }) {
     }
     if (creditLimit !== undefined) updateData.creditLimit = creditLimit;
     if (quotaLimit !== undefined) updateData.quotaLimit = quotaLimit;
+    if (perHourLimit !== undefined) updateData.perHourLimit = perHourLimit;
+    if (perDayLimit !== undefined) updateData.perDayLimit = perDayLimit;
+    if (concurrencyLimit !== undefined) updateData.concurrencyLimit = concurrencyLimit;
+    if (perDayTokenLimit !== undefined) updateData.perDayTokenLimit = perDayTokenLimit;
 
     const validationError = validateApiKeyUpdate(updateData);
     if (validationError) {

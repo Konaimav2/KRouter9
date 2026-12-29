@@ -37,6 +37,12 @@ import { getApiKeyByKey } from "@/lib/localDb";
 import { checkRateLimit, checkTpmLimit } from "@/lib/rateLimit.js";
 import { isModelAllowedForKey } from "@/lib/apiKeyPolicy.js";
 import { reserveBudget } from "@/lib/budget.js";
+import {
+  checkKeyAdmissionLimits,
+  recordKeyAdmission,
+  acquireConcurrencySlot,
+  attachReleaseToResponse,
+} from "@/lib/keyLimits.js";
 import { handleComboChat, handleFusionChat, detectRequiredCapabilities, partitionComboMembers } from "open-sse/services/combo.js";
 import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, getActiveAdapterStrategy } from "open-sse/services/capacityAdapter.js";
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
@@ -246,6 +252,12 @@ export async function handleChat(request, clientRawRequest = null, options = {})
         const retryIso = new Date(Date.now() + (tpm.retryAfterSec || 60) * 1000).toISOString();
         return unavailableResponse(HTTP_STATUS.RATE_LIMITED, `API key token limit exceeded (${tpm.limit}/min)`, retryIso, `retry after ${tpm.retryAfterSec}s`);
       }
+      const admission = await checkKeyAdmissionLimits(keyRow);
+      if (!admission.ok) {
+        log.warn("AUTH", `[${keyRow.id}] ${admission.message}`);
+        const retryIso = new Date(Date.now() + (admission.retryAfterSec || 60) * 1000).toISOString();
+        return unavailableResponse(HTTP_STATUS.RATE_LIMITED, admission.message, retryIso, `retry after ${admission.retryAfterSec || 60}s`);
+      }
     } catch {
       return errorResponse(HTTP_STATUS.SERVICE_UNAVAILABLE, "API key enforcement unavailable");
     }
@@ -287,6 +299,38 @@ export async function handleChat(request, clientRawRequest = null, options = {})
     }
   }
 
+  // Admission tracking + in-flight concurrency cap for the calling key.
+  // The slot stays held until a streaming response body ends or is cancelled.
+  let concurrencySlot = null;
+  if (enforcementKeyRow) {
+    const slot = acquireConcurrencySlot(enforcementKeyRow.id, enforcementKeyRow.concurrencyLimit);
+    if (!slot.ok) {
+      log.warn("AUTH", `API key concurrency limit exceeded (${slot.current}/${slot.max})`);
+      return errorResponse(HTTP_STATUS.RATE_LIMITED, `API key concurrency limit exceeded (${slot.current}/${slot.max} active)`);
+    }
+    concurrencySlot = slot;
+    await recordKeyAdmission(enforcementKeyRow.id);
+  }
+  const releaseSlot = () => {
+    if (!concurrencySlot) return;
+    const release = concurrencySlot.release;
+    concurrencySlot = null;
+    release?.();
+  };
+  const finishWithSlot = (result) => Promise.resolve(result).then(
+    (response) => {
+      if (!concurrencySlot) return response;
+      const release = concurrencySlot.release;
+      concurrencySlot = null;
+      return attachReleaseToResponse(response, release);
+    },
+    (error) => {
+      releaseSlot();
+      throw error;
+    }
+  );
+
+  try {
   const requiredCapabilities = detectRequiredCapabilities(body);
 
   // Check if model is a combo (has multiple models with fallback)
@@ -317,6 +361,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       log.warn("CHAT", `Combo "${modelStr}" drops self-referencing member(s): ${selfMembers.join(", ")}`);
     }
     if (safeModels.length === 0) {
+      releaseSlot();
       saveRequestError({ provider: "combo", model: modelStr, status: 503, apiKey, endpoint: clientRawRequest?.endpoint });
       return errorResponse(503, `Combo "${modelStr}" has no usable models (all ${augmentedModels.length} member(s) reference the combo itself). Rename the member or combo.`);
     }
@@ -324,7 +369,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
 
     if (comboStrategy === "fusion") {
       log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
-      return handleFusionChat({
+      return finishWithSlot(handleFusionChat({
         body,
         models: comboModels,
         handleSingleModel: (b, m, isPanel) => {
@@ -340,14 +385,14 @@ export async function handleChat(request, clientRawRequest = null, options = {})
         judgeModel: comboStrategies[modelStr]?.judgeModel,
         tuning: comboStrategies[modelStr]?.fusionTuning,
         reserveCall: fusionReserveCall,
-      });
+      }));
     }
 
     const comboStickyLimit = settings.comboStickyRoundRobinLimit;
     const comboFallbackDelayMs = settings.comboFallbackDelayMs ?? 500;
     const droppedSuffix = selfMembers.length > 0 ? `, dropped ${selfMembers.length} self-referencing` : "";
     log.info("CHAT", `Combo "${modelStr}" with ${safeModels.length} of ${augmentedModels.length} models${droppedSuffix} (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
-    return handleComboChat({
+    return finishWithSlot(handleComboChat({
       body,
       models: safeModels,
       handleSingleModel: withCapacityAdapterStripping(
@@ -359,7 +404,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       comboStrategy,
       comboStickyLimit,
       comboFallbackDelayMs
-    });
+    }));
   }
 
   // Single model request — may still switch to a capacity-adapter model if the
@@ -369,7 +414,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
     log.info("CHAT", `Capacity adapter for [${[...requiredCapabilities].join(",")}] on "${modelStr}" → trying ${soloAugmented.join(", ")}`);
-    return handleComboChat({
+    return finishWithSlot(handleComboChat({
       body,
       models: soloAugmented,
       handleSingleModel: withCapacityAdapterStripping(
@@ -379,10 +424,14 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       log,
       comboName: modelStr,
       comboStrategy: getActiveAdapterStrategy(requiredCapabilities, settings)
-    });
+    }));
   }
 
-  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, null, clientIp);
+  return finishWithSlot(handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, null, clientIp));
+  } catch (error) {
+    releaseSlot();
+    throw error;
+  }
 }
 
 /**

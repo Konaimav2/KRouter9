@@ -35,6 +35,10 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
   const [isActive, setIsActive] = useState(apiKey?.isActive ?? true);
   const [rpmLimit, setRpmLimit] = useState(apiKey?.rpmLimit ? String(apiKey.rpmLimit) : "");
   const [tpmLimit, setTpmLimit] = useState(apiKey?.tpmLimit ? String(apiKey.tpmLimit) : "");
+  const [perHourLimit, setPerHourLimit] = useState(apiKey?.perHourLimit ? String(apiKey.perHourLimit) : "");
+  const [perDayLimit, setPerDayLimit] = useState(apiKey?.perDayLimit ? String(apiKey.perDayLimit) : "");
+  const [concurrencyLimit, setConcurrencyLimit] = useState(apiKey?.concurrencyLimit ? String(apiKey.concurrencyLimit) : "");
+  const [perDayTokenLimit, setPerDayTokenLimit] = useState(apiKey?.perDayTokenLimit ? String(apiKey.perDayTokenLimit) : "");
   const [modelPolicy, setModelPolicy] = useState(apiKey?.modelPolicy || "off");
   const [allowedList, setAllowedList] = useState(parseList(asText(apiKey?.allowedModels)));
   const [blockedList, setBlockedList] = useState(parseList(asText(apiKey?.blockedModels)));
@@ -52,10 +56,12 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
   const initial = {
     name: apiKey?.name || "", isActive: apiKey?.isActive ?? true,
     rpmLimit: apiKey?.rpmLimit ? String(apiKey.rpmLimit) : "", tpmLimit: apiKey?.tpmLimit ? String(apiKey.tpmLimit) : "",
+    perHourLimit: apiKey?.perHourLimit ? String(apiKey.perHourLimit) : "", perDayLimit: apiKey?.perDayLimit ? String(apiKey.perDayLimit) : "",
+    concurrencyLimit: apiKey?.concurrencyLimit ? String(apiKey.concurrencyLimit) : "", perDayTokenLimit: apiKey?.perDayTokenLimit ? String(apiKey.perDayTokenLimit) : "",
     modelPolicy: apiKey?.modelPolicy || "off", allowedList: parseList(asText(apiKey?.allowedModels)), blockedList: parseList(asText(apiKey?.blockedModels)),
     creditLimit: apiKey?.creditLimit ? String(apiKey.creditLimit) : "", quotaLimit: apiKey?.quotaLimit ? String(apiKey.quotaLimit) : "",
   };
-  const dirty = name !== initial.name || isActive !== initial.isActive || rpmLimit !== initial.rpmLimit || tpmLimit !== initial.tpmLimit || modelPolicy !== initial.modelPolicy || creditLimit !== initial.creditLimit || quotaLimit !== initial.quotaLimit || JSON.stringify(allowedList) !== JSON.stringify(initial.allowedList) || JSON.stringify(blockedList) !== JSON.stringify(initial.blockedList);
+  const dirty = name !== initial.name || isActive !== initial.isActive || rpmLimit !== initial.rpmLimit || tpmLimit !== initial.tpmLimit || perHourLimit !== initial.perHourLimit || perDayLimit !== initial.perDayLimit || concurrencyLimit !== initial.concurrencyLimit || perDayTokenLimit !== initial.perDayTokenLimit || modelPolicy !== initial.modelPolicy || creditLimit !== initial.creditLimit || quotaLimit !== initial.quotaLimit || JSON.stringify(allowedList) !== JSON.stringify(initial.allowedList) || JSON.stringify(blockedList) !== JSON.stringify(initial.blockedList);
   const requestClose = () => dirty ? setDiscardOpen(true) : onClose();
 
   const openPicker = async (which) => {
@@ -152,6 +158,10 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
           isActive,
           rpmLimit: rpmLimit === "" ? 0 : Number(rpmLimit),
           tpmLimit: tpmLimit === "" ? 0 : Number(tpmLimit),
+          perHourLimit: perHourLimit === "" ? 0 : Number(perHourLimit),
+          perDayLimit: perDayLimit === "" ? 0 : Number(perDayLimit),
+          concurrencyLimit: concurrencyLimit === "" ? 0 : Number(concurrencyLimit),
+          perDayTokenLimit: perDayTokenLimit === "" ? 0 : Number(perDayTokenLimit),
           modelPolicy,
           allowedModels: modelPolicy === "whitelist" ? allowedList : null,
           blockedModels: modelPolicy === "blacklist" ? blockedList : null,
@@ -254,6 +264,15 @@ export default function ManageKeyModal({ apiKey, onClose, onSaved, onRotated }) 
               </div>
             </div>
             <div>
+              <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Rolling windows & concurrency</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Per-hour requests" type="number" min="0" value={perHourLimit} onChange={(event) => setPerHourLimit(event.target.value)} placeholder="0 = unlimited" hint="Admitted requests in the last 60 minutes." />
+                <Input label="Per-day requests" type="number" min="0" value={perDayLimit} onChange={(event) => setPerDayLimit(event.target.value)} placeholder="0 = unlimited" hint="Admitted requests in the last 24 hours." />
+                <Input label="Concurrent requests" type="number" min="0" value={concurrencyLimit} onChange={(event) => setConcurrencyLimit(event.target.value)} placeholder="0 = unlimited" hint="In-flight requests for this key, including active streams." />
+                <Input label="Per-day token cap" type="number" min="0" value={perDayTokenLimit} onChange={(event) => setPerDayTokenLimit(event.target.value)} placeholder="0 = unlimited" hint="Prompt + completion tokens in the last 24 hours." />
+              </div>
+            </div>
+            <div>
               <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Lifetime limits</h3>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input label="Credit limit" type="number" min="0" step="0.000001" value={creditLimit} onChange={(event) => setCreditLimit(event.target.value)} placeholder="0 = unlimited" hint="Maximum cost in USD." />
@@ -299,6 +318,10 @@ ManageKeyModal.propTypes = {
     isActive: PropTypes.bool,
     rpmLimit: PropTypes.number,
     tpmLimit: PropTypes.number,
+    perHourLimit: PropTypes.number,
+    perDayLimit: PropTypes.number,
+    concurrencyLimit: PropTypes.number,
+    perDayTokenLimit: PropTypes.number,
     modelPolicy: PropTypes.string,
     allowedModels: PropTypes.oneOfType([PropTypes.string, PropTypes.array]),
     blockedModels: PropTypes.oneOfType([PropTypes.string, PropTypes.array]),

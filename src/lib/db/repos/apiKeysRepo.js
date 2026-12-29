@@ -21,6 +21,10 @@ function rowToKey(row) {
     usageCost: row.usageCost ?? 0,
     usageTokens: row.usageTokens ?? 0,
     quotaLimit: row.quotaLimit ?? 0,
+    perHourLimit: row.perHourLimit ?? 0,
+    perDayLimit: row.perDayLimit ?? 0,
+    concurrencyLimit: row.concurrencyLimit ?? 0,
+    perDayTokenLimit: row.perDayTokenLimit ?? 0,
     rateLimit: row.rateLimit ?? 0,
   };
 }
@@ -94,16 +98,39 @@ export async function createApiKey(name, machineId, expiresAt = null) {
     `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?)`,
     [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, apiKey.expiresAt]
   );
-  return { ...apiKey, rpmLimit: 0, tpmLimit: 0, modelPolicy: "off", allowedModels: null, blockedModels: null, creditLimit: 0, usageCost: 0, usageTokens: 0, quotaLimit: 0, rateLimit: 0 };
+  return {
+    ...apiKey,
+    rpmLimit: 0,
+    tpmLimit: 0,
+    modelPolicy: "off",
+    allowedModels: null,
+    blockedModels: null,
+    creditLimit: 0,
+    usageCost: 0,
+    usageTokens: 0,
+    quotaLimit: 0,
+    perHourLimit: 0,
+    perDayLimit: 0,
+    concurrencyLimit: 0,
+    perDayTokenLimit: 0,
+    rateLimit: 0,
+  };
 }
 
-const MANAGEABLE_FIELDS = ["name", "machineId", "isActive", "rpmLimit", "tpmLimit", "modelPolicy", "allowedModels", "blockedModels", "creditLimit", "quotaLimit"];
+const MANAGEABLE_FIELDS = [
+  "name", "machineId", "isActive", "rpmLimit", "tpmLimit", "modelPolicy",
+  "allowedModels", "blockedModels", "creditLimit", "quotaLimit",
+  "perHourLimit", "perDayLimit", "concurrencyLimit", "perDayTokenLimit",
+];
 
 export const API_KEY_LIMIT_MAX = 1_000_000_000;
 export const API_KEY_MODEL_LIST_MAX = 500;
 export const API_KEY_MODEL_ID_MAX = 256;
 
-const LIMIT_FIELDS = ["rpmLimit", "tpmLimit", "creditLimit", "quotaLimit"];
+const LIMIT_FIELDS = [
+  "rpmLimit", "tpmLimit", "creditLimit", "quotaLimit",
+  "perHourLimit", "perDayLimit", "concurrencyLimit", "perDayTokenLimit",
+];
 const MODEL_LIST_FIELDS = ["allowedModels", "blockedModels"];
 
 function isValidLimit(v) {
@@ -172,8 +199,16 @@ export async function updateApiKey(id, data) {
     }
     const merged = { ...rowToKey(row), ...patch };
     db.run(
-      `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, rpmLimit = ?, tpmLimit = ?, modelPolicy = ?, allowedModels = ?, blockedModels = ?, creditLimit = ?, quotaLimit = ? WHERE id = ?`,
-      [merged.name, merged.machineId, merged.isActive ? 1 : 0, merged.rpmLimit || 0, merged.tpmLimit || 0, merged.modelPolicy || "off", merged.allowedModels, merged.blockedModels, merged.creditLimit || 0, merged.quotaLimit || 0, id]
+      `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, rpmLimit = ?, tpmLimit = ?, modelPolicy = ?, allowedModels = ?, blockedModels = ?, creditLimit = ?, quotaLimit = ?, perHourLimit = ?, perDayLimit = ?, concurrencyLimit = ?, perDayTokenLimit = ? WHERE id = ?`,
+      [
+        merged.name, merged.machineId, merged.isActive ? 1 : 0,
+        merged.rpmLimit || 0, merged.tpmLimit || 0, merged.modelPolicy || "off",
+        merged.allowedModels, merged.blockedModels,
+        merged.creditLimit || 0, merged.quotaLimit || 0,
+        merged.perHourLimit || 0, merged.perDayLimit || 0,
+        merged.concurrencyLimit || 0, merged.perDayTokenLimit || 0,
+        id,
+      ]
     );
     result = merged;
   });

@@ -104,6 +104,8 @@ export async function exportDb() {
       modelPolicy: r.modelPolicy || "off",
       allowedModels: r.allowedModels ?? null, blockedModels: r.blockedModels ?? null,
       creditLimit: r.creditLimit ?? 0, quotaLimit: r.quotaLimit ?? 0,
+      perHourLimit: r.perHourLimit ?? 0, perDayLimit: r.perDayLimit ?? 0,
+      concurrencyLimit: r.concurrencyLimit ?? 0, perDayTokenLimit: r.perDayTokenLimit ?? 0,
       rateLimit: r.rateLimit ?? 0,
       usageCost: r.usageCost ?? 0, usageTokens: r.usageTokens ?? 0,
       reservedCost: r.reservedCost ?? 0, reservedTokens: r.reservedTokens ?? 0,
@@ -167,9 +169,9 @@ export async function importDb(payload) {
     }
     for (const k of payload.apiKeys || []) {
       db.run(
-        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, rpmLimit, tpmLimit, modelPolicy, allowedModels, blockedModels, creditLimit, quotaLimit, rateLimit, usageCost, usageTokens, reservedCost, reservedTokens) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, rpmLimit, tpmLimit, modelPolicy, allowedModels, blockedModels, creditLimit, quotaLimit, perHourLimit, perDayLimit, concurrencyLimit, perDayTokenLimit, rateLimit, usageCost, usageTokens, reservedCost, reservedTokens) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), k.expiresAt ?? null, k.rpmLimit || 0, k.tpmLimit || 0, k.modelPolicy || "off", k.allowedModels ?? null, k.blockedModels ?? null,
-         k.creditLimit ?? 0, k.quotaLimit ?? 0, k.rateLimit ?? 0, k.usageCost ?? 0, k.usageTokens ?? 0, k.reservedCost ?? 0, k.reservedTokens ?? 0]
+         k.creditLimit ?? 0, k.quotaLimit ?? 0, k.perHourLimit ?? 0, k.perDayLimit ?? 0, k.concurrencyLimit ?? 0, k.perDayTokenLimit ?? 0, k.rateLimit ?? 0, k.usageCost ?? 0, k.usageTokens ?? 0, k.reservedCost ?? 0, k.reservedTokens ?? 0]
       );
     }
     for (const c of payload.combos || []) {

@@ -1,14 +1,14 @@
 "use client";
 /* eslint-disable react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import PropTypes from "prop-types";
 import { Button, Input, CardSkeleton, Toggle, Badge } from "@/shared/components";
 import PageHeader from "@/shared/components/PageHeader";
 import CopyButton from "@/shared/components/CopyButton";
 import Drawer from "@/shared/components/Drawer";
 import { Dialog, ConfirmDialog } from "@/shared/components/overlays";
-import { Check, CheckCircle2, CloudUpload, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Search, Settings, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, CloudUpload, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Search, Settings, Share2, ShieldCheck, Trash2 } from "lucide-react";
 import { useNotificationStore } from "@/store/notificationStore";
 import useSettingsStore from "@/store/settingsStore";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -25,6 +25,7 @@ import EndpointRow from "./components/EndpointRow";
 import ManageKeyModal from "./components/ManageKeyModal";
 import StatusAlert from "./components/StatusAlert";
 import SecurityWarning from "./components/SecurityWarning";
+const ShareKeyDialog = lazy(() => import("./components/ShareKeyDialog"));
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,6 +34,7 @@ export default function APIPageClient({ machineId }) {
   const [createdKey, setCreatedKey] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [manageKey, setManageKey] = useState(null);
+  const [shareKey, setShareKey] = useState(null);
   const [rotatedKey, setRotatedKey] = useState(null);
   const [keyQuery, setKeyQuery] = useState("");
   const [keyStatus, setKeyStatus] = useState("all");
@@ -1077,6 +1079,9 @@ export default function APIPageClient({ machineId }) {
                         <td className="px-4 py-3 align-middle">
                           <div className="flex shrink-0 items-center justify-end gap-1">
                             <Toggle size="sm" checked={key.isActive ?? true} onChange={(checked) => handleToggleKey(key.id, checked)} title={key.isActive ? "Pause key" : "Resume key"} ariaLabel={`${key.isActive ? "Pause" : "Resume"} ${key.name}`} />
+                            <button type="button" onClick={() => setShareKey(key)} className="grid size-11 place-content-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" aria-label={`Share ${key.name}`}>
+                              <Share2 size={16} aria-hidden="true" />
+                            </button>
                             <button type="button" onClick={() => setManageKey(key)} className="grid size-11 place-content-center rounded-[var(--radius-control)] text-[var(--accent)] hover:bg-[var(--surface-hover)]" aria-label={`Manage ${key.name}`}>
                               <Settings size={16} aria-hidden="true" />
                             </button>
@@ -1190,6 +1195,17 @@ export default function APIPageClient({ machineId }) {
           setRotatedKey(raw);
         }}
       />
+
+      {/* Share Key drawer (remount per key) */}
+      {shareKey ? (
+        <Suspense fallback={null}>
+          <ShareKeyDialog
+            key={shareKey.id}
+            apiKey={shareKey}
+            onClose={() => setShareKey(null)}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Rotated Key Modal */}
       <Modal
@@ -1388,6 +1404,10 @@ function formatUsageLimit(key) {
   const parts = [];
   if (Number(key.rpmLimit) > 0) parts.push(`${key.rpmLimit} RPM`);
   if (Number(key.tpmLimit) > 0) parts.push(`${key.tpmLimit} TPM`);
+  if (Number(key.perHourLimit) > 0) parts.push(`${key.perHourLimit}/hr`);
+  if (Number(key.perDayLimit) > 0) parts.push(`${key.perDayLimit}/day`);
+  if (Number(key.concurrencyLimit) > 0) parts.push(`${key.concurrencyLimit} concurrent`);
+  if (Number(key.perDayTokenLimit) > 0) parts.push(`${key.perDayTokenLimit} tokens/day`);
   if (Number(key.creditLimit) > 0) parts.push(`${key.creditLimit} credit`);
   if (Number(key.quotaLimit) > 0) parts.push(`${key.quotaLimit} tokens`);
   return parts.length ? parts.join(" · ") : "Unlimited";
