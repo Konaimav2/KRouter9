@@ -1,3 +1,14 @@
+# Unreleased (2026-12-29)
+
+Fork-inspired Playground and key-governance features, implemented from the 2026-12-28 code-grounded fork audits (New API clean-room UX ideas, LiteLLM MIT patterns, ZRouter MIT features).
+
+## Features
+- **Playground message actions**: Copy, Edit with Save / Save & submit, Regenerate, Resend and Delete; failed replies render Retry / Edit prompt / Delete actions.
+- **Playground reasoning + inspector**: streamed reasoning blocks with duration, per-message Inspect panel with role/model/status/metrics/raw JSON, generation settings (temperature, top-p, max tokens) persisted per browser, and session history search.
+- **Per-key rolling limits**: per-hour and per-day admitted-request limits, in-flight concurrency cap held through active streams, rolling 24-hour token cap, and admission activity recorded in SQLite (`keyActivity`). Schema v7 with migration `004-key-limits-and-share-links.js`.
+- **Shareable key handoff links**: owner API `/api/keys/:id/share` (strict dashboard/CLI auth, note, expiry, regenerate, revoke), dashboard Share drawer, public `/share/[token]` page, and public-origin resolution from forwarded host/proto headers.
+- **Docs**: README and `docs/FEATURES.md` updated with the new features and source provenance (New API clean-room, LiteLLM, ZRouter).
+
 # v3.5.0 (2026-12-16)
 
 Follow-up release to 3.4.0 with security hardening, engine reliability fixes and dashboard polish. CLI remains at 1.1.0.
