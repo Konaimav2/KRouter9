@@ -217,3 +217,18 @@ export function normalizeCuratedModel(entry, connection, outputAlias) {
     source,
   };
 }
+
+// Playground chat helpers re-exported here so existing UI/test wiring keeps one import surface.
+export {
+  PLAYGROUND_PREFS_KEY,
+  nowPerf,
+  normalizeGenerationParams,
+  readAssistantReasoning,
+  findMessageIndex,
+  updateMessageContent,
+  removeMessageFromList,
+  buildRegeneratePrefix,
+  findPreviousUserMessage,
+  lastUserMessageText,
+  filterPlaygroundSessions,
+} from "./playgroundChat.js";

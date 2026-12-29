@@ -38,6 +38,11 @@ function normalizeMessage(message) {
   };
   if (message.status === "streaming" || message.status === "done" || message.status === "error") out.status = message.status;
   if (typeof message.createdAt === "string") out.createdAt = message.createdAt;
+  if (typeof message.modelId === "string") out.modelId = message.modelId.slice(0, 256);
+  if (typeof message.modelName === "string") out.modelName = message.modelName.slice(0, 256);
+  if (typeof message.reasoning === "string") out.reasoning = message.reasoning.slice(0, 1024 * 1024);
+  if (Number.isFinite(message.reasoningMs)) out.reasoningMs = Math.max(0, Math.round(message.reasoningMs));
+  if (typeof message.error === "string") out.error = message.error.slice(0, 4000);
   if (message.metrics && typeof message.metrics === "object") out.metrics = message.metrics;
   if (Array.isArray(message.attachments)) {
     out.attachments = message.attachments.map(normalizeAttachment).filter(Boolean);

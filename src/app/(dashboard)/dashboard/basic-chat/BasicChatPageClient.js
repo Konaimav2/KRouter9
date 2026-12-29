@@ -17,6 +17,17 @@ import {
   filterDisabledPickerModels,
   buildComboGroup,
   filterModelGroups,
+  PLAYGROUND_PREFS_KEY,
+  nowPerf,
+  normalizeGenerationParams,
+  readAssistantReasoning,
+  updateMessageContent,
+  removeMessageFromList,
+  buildRegeneratePrefix,
+  findMessageIndex,
+  findPreviousUserMessage,
+  lastUserMessageText,
+  filterPlaygroundSessions,
 } from "@/shared/utils/playgroundModels.js";
 
 
@@ -203,6 +214,20 @@ function cloneSession(session) {
   };
 }
 
+function MessageActionButton({ children, onClick, icon, danger = false, disabled = false }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-compact)] px-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${danger ? "text-[var(--danger)] hover:bg-[var(--danger-wash)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}
+    >
+      {icon ? <Icon name={icon} className="text-[16px]" /> : null}
+      <span>{children}</span>
+    </button>
+  );
+}
+
 export default function BasicChatPageClient() {
   const [providerGroups, setProviderGroups] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -228,6 +253,13 @@ export default function BasicChatPageClient() {
   const [pickerScopeId, setPickerScopeId] = useState("");
   const [searchAllConfigured, setSearchAllConfigured] = useState(false);
   const [thinkingLevel, setThinkingLevel] = useState("auto");
+  const [streamingReasoning, setStreamingReasoning] = useState("");
+  const [generationParams, setGenerationParams] = useState({ temperature: "", top_p: "", max_tokens: "" });
+  const [editingMessageId, setEditingMessageId] = useState("");
+  const [editDraft, setEditDraft] = useState("");
+  const [inspectedMessageId, setInspectedMessageId] = useState("");
+  const [copiedMessageId, setCopiedMessageId] = useState("");
+  const [sessionQuery, setSessionQuery] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [renamingSessionId, setRenamingSessionId] = useState("");
   const [renameDraft, setRenameDraft] = useState("");
@@ -264,6 +296,7 @@ export default function BasicChatPageClient() {
   }, [restoreFocus]);
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
+    setSessionQuery("");
     restoreFocus(historyTriggerRef);
   }, [restoreFocus]);
   const closeRename = useCallback(() => {
@@ -285,6 +318,19 @@ export default function BasicChatPageClient() {
 
     async function loadSessions() {
       setHistoryError("");
+      try {
+        const rawPrefs = globalThis.localStorage?.getItem(PLAYGROUND_PREFS_KEY);
+        if (rawPrefs) {
+          const saved = safeParse(rawPrefs, {});
+          setGenerationParams({
+            temperature: saved?.temperature === undefined || saved?.temperature === null ? "" : String(saved.temperature),
+            top_p: saved?.top_p === undefined || saved?.top_p === null ? "" : String(saved.top_p),
+            max_tokens: saved?.max_tokens === undefined || saved?.max_tokens === null ? "" : String(saved.max_tokens),
+          });
+        }
+      } catch {
+        /* preferences are optional */
+      }
       try {
         const legacy = readLegacyLocalSessions();
         if (legacy.length > 0) {
@@ -633,6 +679,7 @@ export default function BasicChatPageClient() {
   }, [activeModel]);
   const currentMessages = currentSession?.messages || [];
   const sessionItems = useMemo(() => [...sessions].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()), [sessions]);
+  const visibleSessionItems = useMemo(() => filterPlaygroundSessions(sessionItems, sessionQuery), [sessionItems, sessionQuery]);
   const canSend = !isSending && !!activeModel && (draft.trim().length > 0 || attachments.length > 0);
 
   const scrollMessagesToEnd = useCallback((behavior = "auto") => {
@@ -938,48 +985,23 @@ export default function BasicChatPageClient() {
     abortRef.current?.abort();
   };
 
-  const sendMessage = async () => {
-    const model = activeModel || activeProviderGroup?.models?.[0] || null;
-    if (!model) return;
-
-    const userText = draft.trim();
-    if (!userText && attachments.length === 0) return;
-
-    let sessionId = activeSessionId;
-    let session = sessions.find((item) => item.id === sessionId);
-    if (!session) {
-      session = ensureSessionForModel(model);
-      if (!session) return;
-      sessionId = session.id;
-      setSessions((prev) => [session, ...prev]);
-      setActiveSessionId(sessionId);
-    }
-
-    const userMessage = {
-      id: createId(),
-      role: "user",
-      content: userText,
-      attachments: attachments.map((attachment) => ({
-        id: attachment.id,
-        name: attachment.name,
-        type: attachment.type,
-        dataUrl: attachment.dataUrl,
-        ...(attachment.kind === "text" ? { kind: "text", text: attachment.text } : {}),
-      })),
-      createdAt: new Date().toISOString(),
-    };
+  const sendFromContext = async ({ sessionId, session, model, contextMessages, titleSeed = "" }) => {
+    if (!session || !model || !Array.isArray(contextMessages)) return;
 
     const assistantMessageId = createId();
     const assistantMessage = {
       id: assistantMessageId,
       role: "assistant",
       content: "",
+      reasoning: "",
+      modelId: model.requestModel || model.id,
+      modelName: model.name,
       createdAt: new Date().toISOString(),
       status: "streaming",
     };
-
-    const nextMessages = [...(session.messages || []), userMessage, assistantMessage];
-    const sessionAfterUserMessage = {
+    const nextMessages = [...contextMessages, assistantMessage];
+    const derivedTitleSeed = titleSeed || lastUserMessageText(contextMessages) || "Attachment";
+    const sessionAfterMessage = {
       ...session,
       providerId: model.providerId,
       providerName: model.providerName,
@@ -987,27 +1009,29 @@ export default function BasicChatPageClient() {
       modelName: model.name,
       messages: nextMessages,
       updatedAt: new Date().toISOString(),
-      title: session.title === "New chat" ? makeSessionTitle(userText) : session.title,
+      title: session.title === "New chat" ? makeSessionTitle(derivedTitleSeed) : session.title,
     };
-    setSessions((prev) => prev.map((item) => (item.id === sessionId ? sessionAfterUserMessage : item)));
-    // Persist as soon as the user message lands, so a server-synced copy
-    // exists even if the stream aborts or the tab closes mid-response.
-    syncSessionRemote(sessionAfterUserMessage);
-    setDraft("");
-    setAttachments([]);
+    setSessions((prev) => {
+      const exists = prev.some((item) => item.id === sessionId);
+      return exists
+        ? prev.map((item) => (item.id === sessionId ? sessionAfterMessage : item))
+        : [sessionAfterMessage, ...prev];
+    });
+    setActiveSessionId(sessionId);
+    syncSessionRemote(sessionAfterMessage);
     setIsSending(true);
     setStreamingMessageId(assistantMessageId);
     setStreamingText("");
+    setStreamingReasoning("");
+    setInspectedMessageId("");
     abortRef.current?.abort();
     abortRef.current = new AbortController();
-    const startedAt = performance.now();
+    const startedAt = nowPerf();
 
-    const requestMessages = nextMessages
-      .filter((message) => !(message.role === "assistant" && message.id === assistantMessageId))
-      .map((message) => ({
-        role: message.role,
-        content: message.role === "user" ? buildUserContent(message) : message.content,
-      }));
+    const requestMessages = contextMessages.map((message) => ({
+      role: message.role,
+      content: message.role === "user" ? buildUserContent(message) : message.content,
+    }));
 
     try {
       const response = await fetch("/api/dashboard/chat/completions", {
@@ -1021,6 +1045,7 @@ export default function BasicChatPageClient() {
           messages: requestMessages,
           stream: true,
           ...(thinkingLevel !== "auto" ? { reasoning_effort: thinkingLevel } : {}),
+          ...normalizeGenerationParams(generationParams),
         }),
         signal: abortRef.current.signal,
       });
@@ -1035,17 +1060,22 @@ export default function BasicChatPageClient() {
         const data = await response.json().catch(() => ({}));
         const fallbackText = textValue(data?.choices?.[0]?.message?.content || data?.output_text || data?.error || data?.message || "");
         const finishedAt = new Date().toISOString();
-        const finishedMessages = nextMessages.map((message) => (message.id === assistantMessageId ? { ...message, content: fallbackText, status: "done" } : message));
+        const finishedMessages = nextMessages.map((message) => (message.id === assistantMessageId
+          ? { ...message, content: fallbackText, status: "done" }
+          : message));
         updateSession(sessionId, (currentSession) => ({ ...currentSession, messages: finishedMessages, updatedAt: finishedAt }));
-        syncSessionRemote({ ...sessionAfterUserMessage, messages: finishedMessages, updatedAt: finishedAt });
+        syncSessionRemote({ ...sessionAfterMessage, messages: finishedMessages, updatedAt: finishedAt });
         return;
       }
 
       const decoder = new TextDecoder();
       let buffer = "";
       let assistantText = "";
+      let reasoningText = "";
       let usage = null;
       let firstTokenAt = null;
+      let reasoningStartedAt = null;
+      let reasoningEndedAt = null;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -1065,15 +1095,39 @@ export default function BasicChatPageClient() {
           try {
             const chunk = JSON.parse(payload);
             if (chunk?.usage) usage = chunk.usage;
+
+            const reasoningDelta = readAssistantReasoning(chunk);
+            if (reasoningDelta) {
+              const now = nowPerf();
+              if (reasoningStartedAt == null) reasoningStartedAt = now;
+              reasoningEndedAt = now;
+              reasoningText += reasoningDelta;
+              setStreamingReasoning(reasoningText);
+              updateSession(sessionId, (currentSession) => ({
+                ...currentSession,
+                messages: currentSession.messages.map((message) => (
+                  message.id === assistantMessageId
+                    ? { ...message, reasoning: reasoningText, status: "streaming" }
+                    : message
+                )),
+                updatedAt: new Date().toISOString(),
+              }));
+            }
+
             const text = readAssistantText(chunk);
             if (!text) continue;
-            if (firstTokenAt == null) firstTokenAt = performance.now();
-
+            const now = nowPerf();
+            if (firstTokenAt == null) firstTokenAt = now;
+            if (reasoningStartedAt != null && reasoningEndedAt == null) reasoningEndedAt = now;
             assistantText += text;
             setStreamingText(assistantText);
             updateSession(sessionId, (currentSession) => ({
               ...currentSession,
-              messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: assistantText, status: "streaming" } : message)),
+              messages: currentSession.messages.map((message) => (
+                message.id === assistantMessageId
+                  ? { ...message, content: assistantText, status: "streaming" }
+                  : message
+              )),
               updatedAt: new Date().toISOString(),
             }));
           } catch {
@@ -1082,35 +1136,197 @@ export default function BasicChatPageClient() {
         }
       }
 
-      const totalMs = Math.round(performance.now() - startedAt);
+      const totalMs = Math.round(nowPerf() - startedAt);
       const ttftMs = firstTokenAt != null ? Math.round(firstTokenAt - startedAt) : null;
+      const reasoningMs = reasoningStartedAt != null
+        ? Math.round((reasoningEndedAt ?? nowPerf()) - reasoningStartedAt)
+        : null;
       const doneAt = new Date().toISOString();
-      const title = sessionAfterUserMessage.title === "New chat" ? makeSessionTitle(userText) : sessionAfterUserMessage.title;
+      const title = sessionAfterMessage.title === "New chat" ? makeSessionTitle(derivedTitleSeed) : sessionAfterMessage.title;
       const doneMessages = nextMessages.map((message) => (message.id === assistantMessageId ? {
         ...message,
         content: assistantText || message.content,
+        reasoning: reasoningText || message.reasoning || "",
+        reasoningMs,
         status: "done",
         metrics: { ttftMs, totalMs, usage },
       } : message));
       updateSession(sessionId, (currentSession) => ({ ...currentSession, messages: doneMessages, updatedAt: doneAt, title }));
-      syncSessionRemote({ ...sessionAfterUserMessage, messages: doneMessages, updatedAt: doneAt, title });
+      syncSessionRemote({ ...sessionAfterMessage, messages: doneMessages, updatedAt: doneAt, title });
     } catch (error) {
       if (error.name !== "AbortError") {
         const errorText = textValue(error?.message || error);
         const erroredAt = new Date().toISOString();
-        const erroredMessages = nextMessages.map((message) => (message.id === assistantMessageId ? { ...message, content: message.content || `Error: ${errorText}`, status: "error" } : message));
+        const erroredMessages = nextMessages.map((message) => (message.id === assistantMessageId
+          ? { ...message, status: "error", error: errorText, content: "" }
+          : message));
         updateSession(sessionId, (currentSession) => ({ ...currentSession, messages: erroredMessages, updatedAt: erroredAt }));
-        syncSessionRemote({ ...sessionAfterUserMessage, messages: erroredMessages, updatedAt: erroredAt });
-        setLoadError(errorText || "Failed to send message.");
+        syncSessionRemote({ ...sessionAfterMessage, messages: erroredMessages, updatedAt: erroredAt });
       }
     } finally {
       setIsSending(false);
       setStreamingMessageId("");
       setStreamingText("");
+      setStreamingReasoning("");
       abortRef.current = null;
     }
   };
 
+  const sendMessage = async () => {
+    const model = activeModel || activeProviderGroup?.models?.[0] || null;
+    if (!model) return;
+
+    const userText = draft.trim();
+    if (!userText && attachments.length === 0) return;
+
+    let sessionId = activeSessionId;
+    let session = sessions.find((item) => item.id === sessionId);
+    if (!session) {
+      session = ensureSessionForModel(model);
+      if (!session) return;
+      sessionId = session.id;
+    }
+
+    const userMessage = {
+      id: createId(),
+      role: "user",
+      content: userText,
+      attachments: attachments.map((attachment) => ({
+        id: attachment.id,
+        name: attachment.name,
+        type: attachment.type,
+        dataUrl: attachment.dataUrl,
+        ...(attachment.kind === "text" ? { kind: "text", text: attachment.text } : {}),
+      })),
+      createdAt: new Date().toISOString(),
+    };
+
+    const contextMessages = [...(session.messages || []), userMessage];
+    const titleSeed = userText || attachments[0]?.name || "Attachment";
+    setDraft("");
+    setAttachments([]);
+    await sendFromContext({ sessionId, session, model, contextMessages, titleSeed });
+  };
+
+  const copyMessage = async (message) => {
+    if (!message || isSending) return;
+    const text = textValue(message.content);
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMessageId(message.id);
+      setTimeout(() => setCopiedMessageId((current) => (current === message.id ? "" : current)), 1800);
+    } catch {
+      /* clipboard may be unavailable */
+    }
+  };
+
+  const startEditMessage = (message) => {
+    if (!message || isSending) return;
+    setEditingMessageId(message.id);
+    setEditDraft(textValue(message.content));
+    setInspectedMessageId("");
+  };
+
+  const cancelEditMessage = () => {
+    setEditingMessageId("");
+    setEditDraft("");
+  };
+
+  const saveEditedMessage = async (messageId, submit) => {
+    if (!currentSession || isSending) return;
+    const index = findMessageIndex(currentSession.messages, messageId);
+    if (index < 0) return;
+    const target = currentSession.messages[index];
+    const nextContent = editDraft.trim();
+    const targetAttachments = Array.isArray(target.attachments) ? target.attachments : [];
+    if (target.role === "assistant" && !nextContent) return;
+    if (target.role === "user" && !nextContent && targetAttachments.length === 0) return;
+
+    if (submit && target.role === "user") {
+      const model = activeModel;
+      if (!model) return;
+      const updatedMessages = updateMessageContent(currentSession.messages, messageId, nextContent);
+      const contextMessages = updatedMessages.slice(0, index + 1);
+      setEditingMessageId("");
+      setEditDraft("");
+      await sendFromContext({
+        sessionId: currentSession.id,
+        session: { ...currentSession, messages: updatedMessages },
+        model,
+        contextMessages,
+        titleSeed: nextContent || targetAttachments[0]?.name || "Attachment",
+      });
+      return;
+    }
+
+    const updatedMessages = updateMessageContent(currentSession.messages, messageId, nextContent);
+    const updatedAt = new Date().toISOString();
+    updateSession(currentSession.id, (session) => ({ ...session, messages: updatedMessages, updatedAt }));
+    syncSessionRemote({ ...currentSession, messages: updatedMessages, updatedAt });
+    setEditingMessageId("");
+    setEditDraft("");
+  };
+
+  const regenerateFromMessage = async (messageId) => {
+    if (!currentSession || isSending) return;
+    const model = activeModel;
+    if (!model) return;
+    const contextMessages = buildRegeneratePrefix(currentSession.messages, messageId);
+    if (!contextMessages) return;
+    setEditingMessageId("");
+    setEditDraft("");
+    setInspectedMessageId("");
+    await sendFromContext({
+      sessionId: currentSession.id,
+      session: { ...currentSession, messages: contextMessages, updatedAt: new Date().toISOString() },
+      model,
+      contextMessages,
+      titleSeed: lastUserMessageText(contextMessages),
+    });
+  };
+
+  const deleteMessage = (messageId) => {
+    if (!currentSession || isSending) return;
+    const updatedMessages = removeMessageFromList(currentSession.messages, messageId);
+    const updatedAt = new Date().toISOString();
+    updateSession(currentSession.id, (session) => ({ ...session, messages: updatedMessages, updatedAt }));
+    syncSessionRemote({ ...currentSession, messages: updatedMessages, updatedAt });
+    setEditingMessageId((current) => (current === messageId ? "" : current));
+    setEditDraft("");
+    setInspectedMessageId((current) => (current === messageId ? "" : current));
+  };
+
+  const editErrorPrompt = (messageId) => {
+    if (!currentSession) return;
+    const index = findMessageIndex(currentSession.messages, messageId);
+    const previousUser = findPreviousUserMessage(currentSession.messages, index);
+    if (previousUser) startEditMessage(previousUser);
+  };
+
+  const toggleInspectMessage = (messageId) => {
+    setInspectedMessageId((current) => (current === messageId ? "" : messageId));
+  };
+
+  const updateGenerationParam = (key, value) => {
+    const next = { ...generationParams, [key]: value };
+    setGenerationParams(next);
+    try {
+      globalThis.localStorage?.setItem(PLAYGROUND_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      /* storage may be unavailable */
+    }
+  };
+
+  const resetGenerationParams = () => {
+    const next = { temperature: "", top_p: "", max_tokens: "" };
+    setGenerationParams(next);
+    try {
+      globalThis.localStorage?.setItem(PLAYGROUND_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      /* storage may be unavailable */
+    }
+  };
   const handleKeyDown = (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -1187,7 +1403,7 @@ export default function BasicChatPageClient() {
             </div>
           </div>
 
-          {historyOpen ? <div className="fixed inset-0 z-[var(--z-drawer)]"><button type="button" aria-label="Close history" onClick={closeHistory} className="absolute inset-0 bg-[var(--overlay)]" /><div ref={historyMenuRef} role="dialog" aria-modal="true" aria-label="Session history" className="playground-history-sheet absolute inset-y-0 start-0 flex w-[min(88vw,320px)] flex-col border-e border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)]"><div className="flex min-h-16 items-center justify-between border-b border-[var(--border)] px-4"><h2 className="text-lg font-semibold text-[var(--text)]">Sessions</h2><button type="button" aria-label="Close history" onClick={closeHistory} className="grid size-11 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="close" /></button></div><div className="p-3"><Button fullWidth icon="add" disabled={!activeModel || newChatCooldown > 0} onClick={() => { if (handleNewChat()) closeHistory(); }}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button></div><div className="flex-1 overflow-y-auto p-2">{sessionItems.length === 0 ? <p className="px-3 py-4 text-sm text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</p> : null}{sessionItems.map((session) => <div key={session.id} className="flex items-center gap-1 px-2 py-2"><button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] px-1 text-left"><span className="block truncate text-sm font-medium text-[var(--text)]">{session.title}</span><span className="data-text text-micro text-[var(--text-muted)]">{formatRelativeTime(session.updatedAt)} · {session.modelName}</span></button><button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[18px]" /></button><button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[18px]" /></button></div>)}</div></div></div> : null}
+          {historyOpen ? <div className="fixed inset-0 z-[var(--z-drawer)]"><button type="button" aria-label="Close history" onClick={closeHistory} className="absolute inset-0 bg-[var(--overlay)]" /><div ref={historyMenuRef} role="dialog" aria-modal="true" aria-label="Session history" className="playground-history-sheet absolute inset-y-0 start-0 flex w-[min(88vw,320px)] flex-col border-e border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-modal)]"><div className="flex min-h-16 items-center justify-between border-b border-[var(--border)] px-4"><h2 className="text-lg font-semibold text-[var(--text)]">Sessions</h2><button type="button" aria-label="Close history" onClick={closeHistory} className="grid size-11 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="close" /></button></div><div className="border-b border-[var(--border)] p-3"><Button fullWidth icon="add" disabled={!activeModel || newChatCooldown > 0} onClick={() => { if (handleNewChat()) closeHistory(); }}>{newChatCooldown > 0 ? `New chat (${newChatCooldown}s)` : "New chat"}</Button><label className="relative mt-2 block"><span className="sr-only">Search sessions</span><input id="playground-session-search" type="search" value={sessionQuery} onChange={(event) => setSessionQuery(event.target.value)} placeholder="Search sessions" className="min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--input-placeholder)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]" /></label></div><div className="flex-1 overflow-y-auto p-2">{visibleSessionItems.length === 0 ? <p className="px-3 py-4 text-sm text-[var(--text-muted)]">{sessionItems.length ? "No sessions match your search." : "No sessions yet. Choose a model and start a new chat."}</p> : null}{visibleSessionItems.map((session) => <div key={session.id} className="flex items-center gap-1 px-2 py-2"><button type="button" onClick={() => handleSelectSession(session.id)} className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-compact)] px-1 text-left"><span className="block truncate text-sm font-medium text-[var(--text)]">{session.title}</span><span className="data-text text-micro text-[var(--text-muted)]">{formatRelativeTime(session.updatedAt)} · {session.modelName}</span></button><button type="button" onClick={(event) => beginRenameSession(session, event.currentTarget)} aria-label={`Rename ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"><Icon name="edit" className="text-[18px]" /></button><button type="button" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteSessionId(session.id); }} aria-label={`Delete ${session.title}`} className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-compact)] text-[var(--danger)] hover:bg-[var(--danger-wash)]"><Icon name="delete" className="text-[18px]" /></button></div>)}</div></div></div> : null}
                   {historyError ? (
           <LoadFailedState
             className="mx-4 mt-4"
@@ -1246,13 +1462,30 @@ export default function BasicChatPageClient() {
                 const isUser = message.role === "user";
                 const isAssistant = message.role === "assistant";
                 const isStreaming = isAssistant && message.id === streamingMessageId && message.status === "streaming";
-                const content = textValue(message.content) || (isAssistant ? streamingText : "");
+                const isEditing = editingMessageId === message.id;
+                const content = textValue(message.content) || (isAssistant && isStreaming ? streamingText : "");
+                const reasoning = textValue(message.reasoning) || (isAssistant && isStreaming ? streamingReasoning : "");
+                const errorText = message.status === "error" ? (textValue(message.error) || content) : "";
+                const canRegenerate = !isSending && !!buildRegeneratePrefix(currentMessages, message.id);
+                const actorName = isUser ? "You" : (message.modelName || activeModel?.name || "Assistant");
+                const inspectData = {
+                  id: message.id,
+                  role: message.role,
+                  model: message.modelName || message.modelId || null,
+                  status: message.status || "done",
+                  createdAt: message.createdAt || null,
+                  metrics: message.metrics || null,
+                  reasoningMs: message.reasoningMs ?? null,
+                  content: textValue(message.content),
+                  reasoning: textValue(message.reasoning) || null,
+                };
 
                 return (
                   <div key={message.id} className={`mb-5 flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[min(88%,42rem)] min-w-0 ${isUser ? "rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-[var(--text)]" : "text-[var(--text)]"}`}>
                       <div className="mb-1 flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold text-[var(--text-muted)]">{isUser ? "You" : activeModel?.name || "Assistant"}</span>
+                        <span className="text-xs font-semibold text-[var(--text-muted)]">{actorName}</span>
+                        {isAssistant && message.modelId ? <span className="data-text truncate text-micro text-[var(--text-muted)]">{message.modelId}</span> : null}
                       </div>
 
                       {message.attachments?.length ? (
@@ -1272,23 +1505,78 @@ export default function BasicChatPageClient() {
                         </div>
                       ) : null}
 
-                      <div className="whitespace-pre-wrap break-words text-md text-[var(--text)]">
-                        {content}
-                        {isAssistant && isStreaming && !streamingText ? <span aria-hidden="true" className="data-text ml-0.5 inline-block text-[var(--accent)]">▋</span> : null}
-                      </div>
-                      {isAssistant && message.status === "done" && message.metrics ? (
-                        <div className="data-text mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-[var(--text-muted)]">
-                          {message.metrics.ttftMs != null ? <span>TTFT {message.metrics.ttftMs}ms</span> : null}
-                          <span>Total {message.metrics.totalMs}ms</span>
-                          {message.metrics.usage ? (
-                            <span>
-                              in {message.metrics.usage.prompt_tokens ?? message.metrics.usage.input_tokens ?? 0}
-                              {" · "}
-                              out {message.metrics.usage.completion_tokens ?? message.metrics.usage.output_tokens ?? 0}
-                            </span>
-                          ) : null}
-                        </div>
+                      {reasoning ? (
+                        <details className="mb-2 rounded-[var(--radius-compact)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2" open={isStreaming && !content}>
+                          <summary className="cursor-pointer text-xs font-medium text-[var(--text-muted)]">
+                            Reasoning{Number.isFinite(message.reasoningMs) ? ` · ${(message.reasoningMs / 1000).toFixed(1)}s` : ""}
+                          </summary>
+                          <div className="mt-2 whitespace-pre-wrap break-words font-[var(--font-data)] text-xs leading-5 text-[var(--text-muted)]">{reasoning}</div>
+                        </details>
                       ) : null}
+
+                      {isEditing ? (
+                        <div className="space-y-2">
+                          <label className="sr-only" htmlFor={`playground-edit-${message.id}`}>Edit message</label>
+                          <textarea
+                            id={`playground-edit-${message.id}`}
+                            value={editDraft}
+                            onChange={(event) => setEditDraft(event.target.value)}
+                            rows={Math.min(8, Math.max(2, editDraft.split("\n").length))}
+                            className="min-h-[88px] w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm leading-6 text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button size="sm" variant="secondary" onClick={() => saveEditedMessage(message.id, false)} disabled={isSending}>Save</Button>
+                            {isUser ? <Button size="sm" onClick={() => saveEditedMessage(message.id, true)} disabled={isSending}>Save & submit</Button> : null}
+                            <Button size="sm" variant="ghost" onClick={cancelEditMessage}>Cancel</Button>
+                          </div>
+                        </div>
+                      ) : message.status === "error" ? (
+                        <div className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-3 py-2 text-sm text-[var(--danger)]" role="alert">
+                          <p className="m-0 whitespace-pre-wrap break-words">{errorText || "Request failed."}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-0.5">
+                            {canRegenerate ? <MessageActionButton icon="refresh" onClick={() => regenerateFromMessage(message.id)}>Retry</MessageActionButton> : null}
+                            {isAssistant ? <MessageActionButton icon="edit" onClick={() => editErrorPrompt(message.id)}>Edit prompt</MessageActionButton> : null}
+                            <MessageActionButton icon="delete" danger onClick={() => deleteMessage(message.id)}>Delete</MessageActionButton>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="whitespace-pre-wrap break-words text-md text-[var(--text)]">
+                            {content || (isAssistant && isStreaming && reasoning ? "Thinking…" : "")}
+                            {isAssistant && isStreaming && !streamingText ? <span aria-hidden="true" className="data-text ml-0.5 inline-block text-[var(--accent)]">▋</span> : null}
+                          </div>
+                          {isAssistant && message.status === "done" && message.metrics ? (
+                            <div className="data-text mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-[var(--text-muted)]">
+                              {message.metrics.ttftMs != null ? <span>TTFT {message.metrics.ttftMs}ms</span> : null}
+                              <span>Total {message.metrics.totalMs}ms</span>
+                              {message.metrics.usage ? (
+                                <span>
+                                  in {message.metrics.usage.prompt_tokens ?? message.metrics.usage.input_tokens ?? 0}
+                                  {" · "}
+                                  out {message.metrics.usage.completion_tokens ?? message.metrics.usage.output_tokens ?? 0}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          {!isStreaming ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-0.5">
+                              {content || reasoning ? (
+                                <MessageActionButton icon={copiedMessageId === message.id ? "check" : "content_copy"} onClick={() => copyMessage(message)}>
+                                  {copiedMessageId === message.id ? "Copied" : "Copy"}
+                                </MessageActionButton>
+                              ) : null}
+                              <MessageActionButton icon="edit" onClick={() => startEditMessage(message)}>Edit</MessageActionButton>
+                              {isAssistant && canRegenerate ? <MessageActionButton icon="refresh" onClick={() => regenerateFromMessage(message.id)}>Regenerate</MessageActionButton> : null}
+                              {isUser && canRegenerate ? <MessageActionButton icon="refresh" onClick={() => regenerateFromMessage(message.id)}>Resend</MessageActionButton> : null}
+                              <MessageActionButton icon={inspectedMessageId === message.id ? "expand_less" : "info"} onClick={() => toggleInspectMessage(message.id)}>Inspect</MessageActionButton>
+                              <MessageActionButton icon="delete" danger onClick={() => deleteMessage(message.id)}>Delete</MessageActionButton>
+                            </div>
+                          ) : null}
+                          {inspectedMessageId === message.id ? (
+                            <pre className="mt-2 max-h-72 overflow-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-3 font-[var(--font-data)] text-xs leading-5 text-[var(--text-muted)]">{JSON.stringify(inspectData, null, 2)}</pre>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1417,6 +1705,24 @@ export default function BasicChatPageClient() {
               {sessionItems.length === 0 ? <dd className="mt-1 text-xs text-[var(--text-muted)]">No sessions yet. Choose a model and start a new chat.</dd> : null}
             </div>
           </dl>
+          <div className="border-b border-[var(--border-subtle)] px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="m-0 text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Generation settings</h3>
+              <button type="button" onClick={resetGenerationParams} className="min-h-11 rounded-[var(--radius-compact)] px-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]">Reset</button>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">Temperature
+                <input type="number" min="0" max="2" step="0.1" value={generationParams.temperature} onChange={(event) => updateGenerationParam("temperature", event.target.value)} placeholder="auto" aria-label="Temperature" className="min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">Top P
+                <input type="number" min="0" max="1" step="0.05" value={generationParams.top_p} onChange={(event) => updateGenerationParam("top_p", event.target.value)} placeholder="auto" aria-label="Top P" className="min-h-11 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]" />
+              </label>
+              <label className="col-span-2 flex flex-col gap-1 text-xs text-[var(--text-muted)]">Max tokens
+                <input type="number" min="1" step="1" value={generationParams.max_tokens} onChange={(event) => updateGenerationParam("max_tokens", event.target.value)} placeholder="auto" aria-label="Max tokens" className="min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]" />
+              </label>
+            </div>
+            <p className="mb-0 mt-2 text-xs leading-4 text-[var(--text-muted)]">Blank fields use the provider default. Restored on this browser.</p>
+          </div>
           <p className="mt-auto border-t border-[var(--border)] px-4 py-3 text-xs leading-4 text-[var(--text-muted)]">Enter sends the message. Shift+Enter adds a new line. Sessions sync to your account.</p>
         </aside>
       </div>
