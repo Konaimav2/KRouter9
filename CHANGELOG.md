@@ -1,13 +1,22 @@
-# Unreleased (2026-12-29)
+# v3.6.0 (2026-12-31)
 
-Fork-inspired Playground and key-governance features, implemented from the 2026-12-28 code-grounded fork audits (New API clean-room UX ideas, LiteLLM MIT patterns, ZRouter MIT features).
+Feature release with fork-inspired Playground and key-governance features, dashboard authentication hardening, and UI/engine fixes. CLI remains at 1.1.0.
 
 ## Features
 - **Playground message actions**: Copy, Edit with Save / Save & submit, Regenerate, Resend and Delete; failed replies render Retry / Edit prompt / Delete actions.
 - **Playground reasoning + inspector**: streamed reasoning blocks with duration, per-message Inspect panel with role/model/status/metrics/raw JSON, generation settings (temperature, top-p, max tokens) persisted per browser, and session history search.
+- **Playground persistence**: authenticated chat sessions are stored server-side in SQLite, with local-history import.
 - **Per-key rolling limits**: per-hour and per-day admitted-request limits, in-flight concurrency cap held through active streams, rolling 24-hour token cap, and admission activity recorded in SQLite (`keyActivity`). Schema v7 with migration `004-key-limits-and-share-links.js`.
 - **Shareable key handoff links**: owner API `/api/keys/:id/share` (strict dashboard/CLI auth, note, expiry, regenerate, revoke), dashboard Share drawer, public `/share/[token]` page, and public-origin resolution from forwarded host/proto headers.
+- **Dashboard and landing polish**: refined shell, page surfaces, responsive sizing and public pages, with accessibility target-size fixes.
+- **Models**: combos publish the primary backing model's context window, limits, capabilities and modalities instead of the minimum across fallback members; nested combos resolve with cycle guards.
+- **Streaming**: committed streaming responses stay alive past the account-rotation deadline; synthesized abort/premature-EOF terminals start on a clean SSE boundary.
 - **Docs**: README and `docs/FEATURES.md` updated with the new features and source provenance (New API clean-room, LiteLLM, ZRouter).
+
+## Fixes
+- **Security (#6379 / #6348)**: CLI tokens are validated against the local machine secret with a UTF-8 byte-length guard and constant-time comparison across the dashboard guard, database export/import, reveal guard and key-management routes; password reset now requires a valid CLI token or a local request carrying a valid dashboard JWT even when `requireLogin=false`; `custom-server.js` strips Next.js preview/middleware bypass headers and drops `x-9r-cli-token` on proxied or non-loopback requests (including h2c replay); database export/import requires a valid dashboard session for non-CLI callers before password verification or body parsing; `/api/settings` and `/api/keys` enforce route-level auth in addition to middleware.
+- **Streaming**: non-streaming and streamed translation fixes, including non-SSE upstream status propagation and terminal event boundaries.
+- **Database**: backup restore remains authenticated before decompression and bounded for gzip uploads.
 
 # v3.5.0 (2026-12-16)
 
