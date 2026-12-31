@@ -94,13 +94,46 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
       const settings = await getSettings();
       const override = (settings.providerStrategies || {})[providerId] || {};
       const strategy = override.rotateStrategy || "none";
-      let pickedId = override.proxyPoolId || null;
-      if (strategy !== "none") {
+      const boundPoolId = override.proxyPoolId || null;
+      const rotationActive = strategy !== "none";
+      // A binding exists when the operator picked a pool or enabled rotation. With neither,
+      // "None (direct)" is an explicit choice, so direct egress is allowed.
+      const bindingActive = Boolean(boundPoolId) || rotationActive;
+
+      let resolvedProxy;
+      if (bindingActive) {
         const allPools = await getProxyPools({ isActive: true });
-        const poolIds = allPools.filter(p => p.proxyUrl).map(p => p.id);
-        pickedId = pickProxyPoolId(poolIds, strategy, providerId);
+        const usablePools = allPools.filter(pool => pool.proxyUrl);
+        const pickedId = rotationActive
+          ? pickProxyPoolId(usablePools.map(pool => pool.id), strategy, providerId)
+          : boundPoolId;
+
+        // Q3: a bound free lane egresses through its pool or not at all. A silent direct
+        // fallback would expose this server's own IP, so refuse loudly instead. Returning
+        // the existing allRateLimited shape routes this through the 503 path that already
+        // surfaces lastError to the client.
+        const tried = (usablePools.length ? usablePools : allPools)
+          .map(pool => pool.name || pool.id)
+          .join(" → ");
+        const refuse = (reason) => ({
+          id: "noauth",
+          connectionName: "Public",
+          isActive: true,
+          accessToken: "public",
+          allRateLimited: true,
+          lastError: `Free lane ${providerId} is bound to a proxy pool but ${reason}. Refusing direct egress. tried: ${tried || boundPoolId || "no active proxy pools"}`,
+          providerSpecificData: {},
+        });
+
+        if (!pickedId) return refuse("no usable member is available");
+        resolvedProxy = await resolveConnectionProxyConfig({ proxyPoolId: pickedId });
+        if (resolvedProxy.source === "none" || resolvedProxy.source === "error") {
+          return refuse(`pool ${pickedId} could not be resolved`);
+        }
+      } else {
+        resolvedProxy = await resolveConnectionProxyConfig({ proxyPoolId: "" });
       }
-      const resolvedProxy = await resolveConnectionProxyConfig({ proxyPoolId: pickedId || "" });
+
       return {
         id: "noauth",
         connectionName: "Public",
@@ -111,6 +144,8 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
           connectionProxyUrl: resolvedProxy.connectionProxyUrl,
           connectionNoProxy: resolvedProxy.connectionNoProxy,
           connectionProxyPoolId: resolvedProxy.proxyPoolId || null,
+          connectionStrictProxy: bindingActive ? true : resolvedProxy.strictProxy === true,
+          connectionProxyPoolName: resolvedProxy.proxyPool?.name || "",
           vercelRelayUrl: resolvedProxy.vercelRelayUrl || "",
         },
       };
@@ -310,6 +345,8 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         connectionProxyUrl: resolvedProxy.connectionProxyUrl,
         connectionNoProxy: resolvedProxy.connectionNoProxy,
         connectionProxyPoolId: resolvedProxy.proxyPoolId || null,
+        connectionStrictProxy: resolvedProxy.strictProxy === true,
+        connectionProxyPoolName: resolvedProxy.proxyPool?.name || "",
         vercelRelayUrl: resolvedProxy.vercelRelayUrl || "",
       },
       connectionId: connection.id,
@@ -343,7 +380,7 @@ function describeLockReason(errorText, status) {
     : raw == null
       ? ""
       : String(raw).trim();
-  if (text) return text.slice(0, 100);
+  if (text) return text.slice(0, 200);
   // Cards render this verbatim. A bare "Provider error" tells the operator nothing, so
   // at minimum keep the status that caused the lock.
   return status ? `Upstream error ${status}` : "Upstream error";
@@ -384,11 +421,17 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     log.warn("AUTH", `model-scoped ${status} on ${connectionId.slice(0, 8)} — locked ${lockKey}, rotating account`);
     return { shouldFallback: true, cooldownMs: lockMs };
   }
+  const providerId = provider ? resolveProviderId(provider) : provider;
   if (isClientFault(status, errorText) && !resetsAtMs) {
-    return { shouldFallback: false, cooldownMs: 0, clientFault: true };
+    // Provider-scoped ERROR_RULES are account faults and must not be swallowed
+    // by the generic client-fault classification.
+    const providerRule = checkFallbackError(status, errorText, 0, providerId);
+    if (!providerRule.shouldFallback) {
+      return { shouldFallback: false, cooldownMs: 0, clientFault: true };
+    }
   }
 
-  const connections = await getProviderConnections({ provider });
+  const connections = await getProviderConnections({ provider: provider ? providerId : provider });
   const conn = connections.find(c => c.id === connectionId);
   const backoffLevel = conn?.backoffLevel || 0;
 
@@ -409,7 +452,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
       : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     newBackoffLevel = 0;
   } else {
-    ({ shouldFallback, cooldownMs, newBackoffLevel } = checkFallbackError(status, errorText, backoffLevel));
+    ({ shouldFallback, cooldownMs, newBackoffLevel } = checkFallbackError(status, errorText, backoffLevel, providerId));
   }
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 

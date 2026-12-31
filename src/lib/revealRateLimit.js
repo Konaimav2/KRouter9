@@ -26,24 +26,30 @@ function enforceCap(now) {
 export const REVEAL_RATE_LIMIT = LIMIT;
 export const REVEAL_RATE_WINDOW_MS = WINDOW_MS;
 
-export function checkRevealRateLimit(key) {
+export function checkWindowRateLimit(key, { limit = LIMIT, windowMs = WINDOW_MS } = {}) {
   const now = Date.now();
   const k = String(key || "unknown");
+  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : LIMIT;
+  const win = Number.isFinite(windowMs) && windowMs > 0 ? windowMs : WINDOW_MS;
   const entry = buckets.get(k);
   if (!entry || entry.resetAt <= now) {
-    buckets.set(k, { count: 1, resetAt: now + WINDOW_MS });
+    buckets.set(k, { count: 1, resetAt: now + win });
     enforceCap(now);
     return { ok: true };
   }
   entry.count += 1;
-  if (entry.count > LIMIT) {
+  if (entry.count > max) {
     return {
       ok: false,
       retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
-      limit: LIMIT,
+      limit: max,
     };
   }
   return { ok: true };
+}
+
+export function checkRevealRateLimit(key) {
+  return checkWindowRateLimit(key, { limit: LIMIT, windowMs: WINDOW_MS });
 }
 
 export function resetRevealRateLimits() {

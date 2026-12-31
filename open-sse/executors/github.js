@@ -1,4 +1,5 @@
 import { BaseExecutor } from "./base.js";
+import { applyProviderOverrides } from "../utils/customHeaders.js";
 import { PROVIDERS } from "../config/providers.js";
 import { OAUTH_ENDPOINTS, GITHUB_COPILOT } from "../config/appConstants.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
@@ -164,9 +165,10 @@ export class GithubExecutor extends BaseExecutor {
     return result;
   }
 
-  async executeWithResponsesEndpoint({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async executeWithResponsesEndpoint({ model, body, stream, credentials, signal, log, proxyOptions = null, providerOverrides = null }) {
     const url = this.config.responsesUrl;
     const headers = this.buildHeaders(credentials, stream);
+    applyProviderOverrides(headers, providerOverrides);
 
     const transformedBody = openaiToOpenAIResponsesRequest(model, body, stream, credentials);
 
@@ -249,9 +251,10 @@ export class GithubExecutor extends BaseExecutor {
   // see the note in execute() above), so we translate to Anthropic-native ourselves.
   // This is what makes prepareClaudeRequest() (translator/formats/claude.js) inject
   // cache_control — /chat/completions never gets there, so it never sees cache tokens.
-  async executeWithMessagesEndpoint({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async executeWithMessagesEndpoint({ model, body, stream, credentials, signal, log, proxyOptions = null, providerOverrides = null }) {
     const url = this.config.messagesUrl;
     const headers = this.buildHeaders(credentials, stream);
+    applyProviderOverrides(headers, providerOverrides);
 
     // Force stream:true upstream regardless of client preference, same as
     // executeWithResponsesEndpoint below — chatCore.js's non-streaming handler already

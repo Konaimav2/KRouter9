@@ -27,6 +27,10 @@ Claude Code / Codex / Cursor / Cline settings:
   Model:    provider/model   e.g. antigravity/claude-sonnet-4-6
 ```
 
+
+
+---
+
 ## What the CLI does
 
 `krouter9` starts the full router: dashboard, OpenAI-compatible API, RTK token saver,

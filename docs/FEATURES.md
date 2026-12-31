@@ -456,11 +456,48 @@ Verified against a live 9router database: 190 connections, 2 keys, 9 combos.
 
 ---
 
+## From New API, LiteLLM & ZRouter (2026-12-29, code-grounded)
+
+### 31. Playground message actions, reasoning, inspector and generation settings
+
+- Every message has Copy, Edit, Delete; assistant messages add Regenerate and user messages add Resend.
+- User messages support **Save** and **Save & submit** (truncates the tail and sends again). Editing an assistant message saves its content only.
+- Failed assistant replies render an error card with **Retry**, **Edit prompt** and **Delete** actions.
+- Streamed `reasoning_content` / `reasoning` deltas are accumulated, shown in a collapsible Reasoning block with duration, and persisted in server-synced session history.
+- Per-message **Inspect** shows role, model, status, metrics (TTFT, total time, tokens), reasoning duration and raw content/reasoning JSON.
+- Config pane exposes optional generation settings (`temperature` 0-2, `top_p` 0-1, `max_tokens` >= 1), validated client-side and remembered in browser localStorage (`basic-chat.preferences.v1`).
+- Session drawer includes a search box filtering server-synced sessions by title, model or message content.
+- Source inspiration: New API (edit/save-submit, regenerate/retry, parameter controls, timing/raw view; clean-room ideas), LiteLLM (inspector/reasoning presentation, session search).
+
+### 32. Per-key rolling limits and admission activity
+
+- New `apiKeys` columns: `perHourLimit`, `perDayLimit`, `concurrencyLimit`, `perDayTokenLimit` (0 = unlimited).
+- `perHourLimit` and `perDayLimit` count admitted chat requests from the rolling `keyActivity` table (60 minutes / 24 hours).
+- `perDayTokenLimit` sums `promptTokens + completionTokens` from `usageHistory` over the rolling 24 hours.
+- `concurrencyLimit` is enforced with in-process slots keyed by API key id. Slots are held until the response body closes, errors or is cancelled (`attachReleaseToResponse`), so active streams count as in-flight requests.
+- Admission activity is written to the `keyActivity` table (with 35-day pruning) once a request passes key policy, rate limits, budget gate and concurrency admission.
+- Limits are enforced in `src/sse/handlers/chat.js`; `ManageKeyModal` exposes all four fields and the Endpoint key table summarises them.
+
+### 33. Shareable key handoff links
+
+- Owner APIs (strict dashboard session or CLI token, IP rate limited, no-store): `GET/POST/DELETE /api/keys/:id/share`.
+- Share links use 32 random bytes (base64url) with SHA-256 hash lookup; optional note and future expiry; regenerate revokes the old link atomically.
+- Public API `GET /api/share/[token]` returns only that key's name, raw gateway key, base URL, model policy and limits. It refuses revoked, expired, inactive or expired-key links with 404.
+- Public page `/share/[token]` renders the handoff view (show/hide key, copy key/URL, note, expiry, model access, configured limits).
+- Dashboard Endpoint table has a Share button opening a drawer to create/save/regenerate/revoke links and copy the URL.
+- Deleting/pausing/expiring the key or revoking the link invalidates the public page on the next request.
+
+### 34. Public-origin resolution
+
+- `src/lib/publicOrigin.js` resolves display/share URLs from `x-forwarded-host` + `x-forwarded-proto` or Host + URL, sanitizes `0.0.0.0`/`::` to `localhost`, and rejects malformed host values.
+
 ## New data model (all tables)
 
 `codebuddyAccounts`, `codebuddyJobs`, `ammailOtps`, `fallbackRules`, `semanticCache`,
-`promptTemplates`, `quotaPools`, `quotaAllocations`, `tokenLedger` were added to the upstream schema
-(`src/lib/db/schema.js`), which otherwise keeps the 11 upstream tables unchanged.
+`promptTemplates`, `quotaPools`, `quotaAllocations`, `tokenLedger`, `keyActivity`, `shareLinks`
+were added to the upstream schema (`src/lib/db/schema.js`), which otherwise keeps the 11 upstream
+tables unchanged. Schema v7 adds the rolling-limit columns on `apiKeys` and registers migration
+`004-key-limits-and-share-links.js`.
 
 ## Request pipeline order
 

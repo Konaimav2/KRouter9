@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import Icon from "@/shared/components/Icon";
 import { cn } from "@/shared/utils/cn";
 import Button from "./Button";
@@ -12,6 +13,7 @@ export default function Pagination({
   onPageSizeChange,
   className,
 }) {
+  const selectId = useId();
   const totalPages = Math.ceil(totalItems / pageSize);
   const startItem = totalItems > 0 ? (currentPage - 1) * pageSize + 1 : 0;
   const endItem = Math.min(currentPage * pageSize, totalItems);
@@ -38,33 +40,32 @@ export default function Pagination({
   return (
     <div
       className={cn(
-        "flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-2",
+        "wr-pagination flex flex-col items-center justify-between gap-3 px-2 py-4 sm:flex-row",
         className
       )}
     >
-      {/* Info text */}
       {totalItems > 0 && (
-        <div className="text-sm text-text-muted">
-          Showing <span className="font-medium text-text-main">{startItem}</span> to{" "}
-          <span className="font-medium text-text-main">{endItem}</span> of{" "}
-          <span className="font-medium text-text-main">{totalItems}</span> results
+        <div className="text-sm text-[var(--text-muted)]">
+          Showing{" "}
+          <span className="font-[var(--font-data)] tabular-nums text-[var(--text)]">{startItem}</span>{" "}
+          to{" "}
+          <span className="font-[var(--font-data)] tabular-nums text-[var(--text)]">{endItem}</span>{" "}
+          of{" "}
+          <span className="font-[var(--font-data)] tabular-nums text-[var(--text)]">{totalItems}</span>{" "}
+          results
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4">
-        {/* Page size selector */}
+      <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
         {onPageSizeChange && (
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-text-muted">Rows:</span>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={selectId} className="text-xs font-medium text-[var(--text-muted)]">Rows</label>
             <select
+              id={selectId}
               value={pageSize}
+              aria-label="Rows per page"
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className={cn(
-                "h-9 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
-                "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20",
-                "cursor-pointer"
-              )}
-              style={{ colorScheme: 'auto' }}
+              className="min-h-11 cursor-pointer rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)]"
             >
               {[10, 20, 50].map((size) => (
                 <option key={size} value={size}>
@@ -76,13 +77,14 @@ export default function Pagination({
         )}
 
         {totalPages > 1 && (
-          <div className="flex items-center gap-1">
+          <nav aria-label="Pagination" className="flex items-center gap-2">
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
+              aria-label="Previous page"
               onClick={() => onPageChange(currentPage - 1)}
               disabled={currentPage === 1}
-              className="w-9 px-0"
+              className="min-h-11 min-w-11 px-0"
             >
               <Icon name="chevron_left" className="text-[18px]" />
             </Button>
@@ -93,12 +95,12 @@ export default function Pagination({
                   variant="ghost"
                   size="sm"
                   onClick={() => onPageChange(1)}
-                  className="w-9 px-0 hidden sm:inline-flex"
+                  className="hidden min-h-11 min-w-11 px-0 sm:inline-flex"
                 >
                   1
                 </Button>
                 {pageNumbers[0] > 2 && (
-                  <span className="text-text-muted px-1 hidden sm:inline">...</span>
+                  <span aria-hidden="true" className="hidden px-1 text-[var(--text-muted)] sm:inline">...</span>
                 )}
               </>
             )}
@@ -108,9 +110,10 @@ export default function Pagination({
                 key={page}
                 variant={currentPage === page ? "primary" : "ghost"}
                 size="sm"
+                aria-current={currentPage === page ? "page" : undefined}
                 onClick={() => onPageChange(page)}
                 className={cn(
-                  "w-9 px-0",
+                  "min-h-11 min-w-11 px-0",
                   currentPage === page ? "inline-flex" : "hidden sm:inline-flex"
                 )}
               >
@@ -121,13 +124,13 @@ export default function Pagination({
             {pageNumbers[pageNumbers.length - 1] < totalPages && (
               <>
                 {pageNumbers[pageNumbers.length - 1] < totalPages - 1 && (
-                  <span className="text-text-muted px-1 hidden sm:inline">...</span>
+                  <span aria-hidden="true" className="hidden px-1 text-[var(--text-muted)] sm:inline">...</span>
                 )}
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => onPageChange(totalPages)}
-                  className="w-9 px-0 hidden sm:inline-flex"
+                  className="hidden min-h-11 min-w-11 px-0 sm:inline-flex"
                 >
                   {totalPages}
                 </Button>
@@ -135,15 +138,16 @@ export default function Pagination({
             )}
 
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
+              aria-label="Next page"
               onClick={() => onPageChange(currentPage + 1)}
               disabled={currentPage === totalPages}
-              className="w-9 px-0"
+              className="min-h-11 min-w-11 px-0"
             >
               <Icon name="chevron_right" className="text-[18px]" />
             </Button>
-          </div>
+          </nav>
         )}
       </div>
     </div>

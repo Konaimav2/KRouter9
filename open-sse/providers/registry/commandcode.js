@@ -18,18 +18,26 @@ export default {
     },
   },
   category: "apikey",
+  hasOAuth: true,
+  authModes: ["oauth", "apikey"],
   transport: {
     baseUrl: "https://api.commandcode.ai/alpha/generate",
     format: "commandcode",
     forceStream: true,
+    // Static identity headers of command-code@1.88.5 buildCommandAuthHeaders().
+    // x-project-slug and x-session-id are dynamic — see shared/commandCodeHeaders.js.
     headers: {
-      "x-command-code-version": "0.25.7",
-      "x-cli-environment": "cli",
+      "User-Agent": "cli",
+      "x-command-code-version": "1.88.5",
+      "x-cli-environment": "production",
+      "x-cli-surface": "cli",
+      "x-taste-learning": "false",
     },
   },
   models: [
     { id: "deepseek/deepseek-v4-pro", name: "DeepSeek V4 Pro" },
     { id: "deepseek/deepseek-v4-flash", name: "DeepSeek V4 Flash" },
+    { id: "moonshotai/Kimi-K3.1-Pro", name: "Kimi K3.1 Pro" },
     { id: "moonshotai/Kimi-K2.6", name: "Kimi K2.6" },
     { id: "moonshotai/Kimi-K2.5", name: "Kimi K2.5" },
     { id: "zai-org/GLM-5.1", name: "GLM 5.1" },
@@ -39,5 +47,12 @@ export default {
     { id: "Qwen/Qwen3.6-Max-Preview", name: "Qwen 3.6 Max Preview" },
     { id: "Qwen/Qwen3.6-Plus", name: "Qwen 3.6 Plus" },
     { id: "stepfun/Step-3.5-Flash", name: "Step 3.5 Flash" },
+    { id: "google/gemini-4-carbon", name: "Gemini 4 Carbon" },
+    { id: "claude-fable-5-2", name: "Claude Fable 5.2" },
   ],
+  passthroughModels: true,
+  features: {
+    usage: true,
+    usageApikey: true,
+  },
 };

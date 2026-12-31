@@ -3,22 +3,11 @@
 // rate-limited, no-store, never bulk).
 // Plain server-only module (node imports allowed — never import from client).
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession.js";
+import { hasValidCliToken } from "@/lib/auth/cliToken.js";
 import { getClientIp } from "@/lib/auth/loginLimiter.js";
 import { checkRevealRateLimit } from "@/lib/revealRateLimit.js";
-import { getConsistentMachineId } from "@/shared/utils/machineId.js";
 
 export const REVEAL_NO_STORE_HEADERS = { "Cache-Control": "no-store" };
-
-async function hasValidCliToken(request) {
-  try {
-    const token = request.headers.get("x-9r-cli-token");
-    if (!token) return false;
-    const expected = await getConsistentMachineId("9r-cli-auth");
-    return token === expected;
-  } catch {
-    return false;
-  }
-}
 
 function cookieToken(request) {
   try {

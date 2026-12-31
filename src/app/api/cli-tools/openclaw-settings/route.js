@@ -6,6 +6,13 @@ import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
+import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -85,7 +92,7 @@ export async function GET() {
         installed: false,
         settings: null,
         message: "Open Claw CLI is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const settings = await readSettings();
@@ -103,14 +110,17 @@ export async function GET() {
 
     return NextResponse.json({
       installed: true,
-      settings,
-      agents: enrichedAgents,
+      settings: maskToolConfig(settings),
+      agents: maskToolConfig(enrichedAgents),
       hasKRouter9: hasKRouter9Config(settings),
       settingsPath: getOpenClawSettingsPath(),
-    });
+    }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.log("Error checking openclaw settings:", error);
-    return NextResponse.json({ error: "Failed to check openclaw settings" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to check openclaw settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -127,11 +137,11 @@ const writeAgentModels = async (agentDir, model, baseUrl, apiKey) => {
   if (!existing.providers) existing.providers = {};
   existing.providers["krouter9"] = {
     baseUrl,
-    apiKey: apiKey || "your_api_key",
+    apiKey,
     api: "openai-completions",
     models: [{ id: model, name: model.split("/").pop() || model }],
   };
-  await fs.writeFile(modelsPath, JSON.stringify(existing, null, 2));
+  await writeConfigFile(modelsPath, JSON.stringify(existing, null, 2));
 };
 
 // POST - Update KRouter9 settings (merge with existing settings)
@@ -142,6 +152,18 @@ export async function POST(request) {
     
     if (!baseUrl || !model) {
       return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
+    }
+
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+      ...Object.values(agentModels || {})
+        .filter((m) => typeof m === "string")
+        .map((m) => ["agentModels", m]),
+    ]);
+    if (invalid) {
+      return NextResponse.json({ error: invalid }, { status: 400 });
     }
 
     const openclawDir = getOpenClawDir();
@@ -163,6 +185,17 @@ export async function POST(request) {
     if (!settings.models.providers) settings.models.providers = {};
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    const resolvedKey = await resolveCliApiKey(
+      apiKey,
+      settings.models?.providers?.krouter9?.apiKey || ""
+    );
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", resolvedKey],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json({ error: invalidResolved }, { status: 400 });
+    }
     const fullModelId = `krouter9/${model}`;
 
     // Remove all old krouter9/* entries from agents.defaults.models
@@ -197,7 +230,7 @@ export async function POST(request) {
     // Update models.providers.krouter9 with all models
     settings.models.providers["krouter9"] = {
       baseUrl: normalizedBaseUrl,
-      apiKey: apiKey || "your_api_key",
+      apiKey: resolvedKey,
       api: "openai-completions",
       models: [...allModelIds].map((m) => ({ id: m, name: m.split("/").pop() || m })),
     };
@@ -216,12 +249,12 @@ export async function POST(request) {
           if (!agent.agentDir) return;
           const agentModel = agentModels[agent.id];
           const modelToWrite = agentModel || model; // fallback to default
-          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, apiKey);
+          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, resolvedKey);
         })
       );
     }
 
-    await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2));
+    await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,
@@ -281,7 +314,7 @@ export async function DELETE() {
     }
 
     // Write updated settings
-    await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2));
+    await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,

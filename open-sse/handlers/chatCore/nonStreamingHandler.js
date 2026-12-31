@@ -1,27 +1,20 @@
 import { FORMATS } from "../../translator/formats.js";
 import { needsTranslation } from "../../translator/index.js";
-import { fromOpenAIFinish } from "../../translator/concerns/finishReason.js";
 import { ollamaBodyToOpenAI } from "../../translator/response/ollama-to-openai.js";
 import { addBufferToUsage, filterUsageForFormat } from "../../utils/usageTracking.js";
 import { createErrorResult } from "../../utils/error.js";
+import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
 import { unwrapClineEnvelope } from "../../shared/clineEnvelope.js";
 import { buildRequestDetail, extractRequestConfig, extractUsageFromResponse, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { appendRequestLog, saveRequestDetail } from "@/lib/usageDb.js";
 import { decloakToolNames } from "../../utils/claudeCloaking.js";
+import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
-import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
-
-function parseToolArguments(value) {
-  if (!value) return {};
-  if (typeof value === "object") return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
-}
+import { GEMINI_FINISH, GEMINI_ROLE, OPENAI_FINISH, ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
+import { toOpenAIFinish } from "../../translator/concerns/finishReason.js";
+import { toResponsesUsage } from "../../translator/concerns/usage.js";
 
 // Upstream can answer HTTP 200 while the BODY is an error (capacity/overload
 // served as a JSON error, or an empty Chat-Completions body). Without this,
@@ -57,46 +50,6 @@ export function detectSoftError(responseBody, upstreamFormat) {
     return "upstream returned no choices";
   }
   return null;
-}
-
-function openAICompletionToClaudeMessage(responseBody) {
-  if (!responseBody?.choices?.[0]) return responseBody;
-  const choice = responseBody.choices[0];
-  const message = choice.message || {};
-  const content = [];
-
-  const reasoning = message.reasoning_content || message.reasoning || message.provider_specific_fields?.reasoning_content || "";
-  if (reasoning) {
-    content.push({ type: "thinking", thinking: reasoning });
-  }
-  if (typeof message.content === "string" && message.content.length > 0) {
-    content.push({ type: "text", text: message.content });
-  }
-  for (const toolCall of message.tool_calls || []) {
-    const fn = toolCall.function || {};
-    content.push({
-      type: "tool_use",
-      id: toolCall.id || `toolu_${Date.now()}_${content.length}`,
-      name: fn.name || toolCall.name || "",
-      input: parseToolArguments(fn.arguments || toolCall.arguments),
-    });
-  }
-  if (content.length === 0) content.push({ type: "text", text: "" });
-
-  const usage = responseBody.usage || {};
-  return {
-    id: String(responseBody.id || `msg_${Date.now()}`).replace(/^chatcmpl-/, ""),
-    type: "message",
-    role: "assistant",
-    model: responseBody.model || "unknown",
-    content,
-    stop_reason: fromOpenAIFinish(choice.finish_reason, FORMATS.CLAUDE),
-    stop_sequence: null,
-    usage: {
-      input_tokens: usage.prompt_tokens || usage.input_tokens || 0,
-      output_tokens: usage.completion_tokens || usage.output_tokens || 0,
-    },
-  };
 }
 
 /**
@@ -168,11 +121,8 @@ function openAICompletionToResponses(responseBody, customToolNames = null) {
     background: false,
     error: null,
     output,
-    usage: {
-      input_tokens: usage.prompt_tokens || usage.input_tokens || 0,
-      output_tokens: usage.completion_tokens || usage.output_tokens || 0,
-      total_tokens: usage.total_tokens || (usage.prompt_tokens || 0) + (usage.completion_tokens || 0),
-    },
+    // Keep cached/reasoning details (input_tokens_details) — proxies bill cache hits from them
+    usage: toResponsesUsage(usage) || { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
   };
 }
 
@@ -233,30 +183,87 @@ function responsesToOpenAIChatCompletion(responseBody, customToolNames = null) {
 }
 
 /**
- * Translate non-streaming response body from provider format → OpenAI format.
+ * Convert an OpenAI Chat Completions body into a Gemini-family client body
+ * (Antigravity envelope convention: `{ response: { candidates, ... } }`).
+ * Used when a Gemini/Antigravity client is routed to a non-Gemini provider.
  */
-export function translateNonStreamingResponse(responseBody, targetFormat, sourceFormat, customToolNames = null) {
-  if (targetFormat === sourceFormat) return responseBody;
-  // Provider responded in Responses API shape but the client speaks Chat
-  // Completions (or Claude) — convert so text/tool_calls surface. Shape-gated
+function openAICompletionToGemini(responseBody) {
+  const choice = responseBody?.choices?.[0];
+  if (!choice) return responseBody;
+
+  const message = choice.message || {};
+  const parts = [];
+
+  const reasoning = message.reasoning_content || message.reasoning;
+  if (typeof reasoning === "string" && reasoning.length > 0) {
+    parts.push({ thought: true, text: reasoning });
+  }
+  const text = typeof message.content === "string" ? message.content : "";
+  if (text.length > 0) parts.push({ text });
+
+  for (const tc of message.tool_calls || []) {
+    const fn = tc.function || {};
+    let args = fn.arguments;
+    if (typeof args === "string") {
+      try { args = JSON.parse(args); } catch { args = {}; }
+    }
+    parts.push({ functionCall: { name: fn.name || tc.name || "", args: args || {} } });
+  }
+  if (parts.length === 0) parts.push({ text: "" });
+
+  const finishMap = {
+    [OPENAI_FINISH.STOP]: GEMINI_FINISH.STOP,
+    [OPENAI_FINISH.LENGTH]: GEMINI_FINISH.MAX_TOKENS,
+    [OPENAI_FINISH.TOOL_CALLS]: GEMINI_FINISH.STOP,
+    function_call: GEMINI_FINISH.STOP,
+    [OPENAI_FINISH.CONTENT_FILTER]: GEMINI_FINISH.SAFETY,
+  };
+  const finishReason = finishMap[choice.finish_reason] || GEMINI_FINISH.STOP;
+
+  const usage = responseBody.usage || {};
+  const response = {
+    candidates: [{
+      content: { role: GEMINI_ROLE.MODEL, parts },
+      finishReason,
+      index: 0,
+    }],
+    modelVersion: responseBody.model || "unknown",
+    responseId: responseBody.id || `resp_${Date.now()}`,
+  };
+  if (usage && Object.keys(usage).length > 0) {
+    response.usageMetadata = {
+      promptTokenCount: usage.prompt_tokens || 0,
+      candidatesTokenCount: usage.completion_tokens || 0,
+      totalTokenCount: usage.total_tokens ?? ((usage.prompt_tokens || 0) + (usage.completion_tokens || 0)),
+    };
+    if (usage.completion_tokens_details?.reasoning_tokens) {
+      response.usageMetadata.thoughtsTokenCount = usage.completion_tokens_details.reasoning_tokens;
+    }
+    if (usage.prompt_tokens_details?.cached_tokens) {
+      response.usageMetadata.cachedContentTokenCount = usage.prompt_tokens_details.cached_tokens;
+    }
+  }
+  return { response };
+}
+
+/**
+ * Step 1 of the non-streaming pivot: provider response body → OpenAI
+ * Chat Completions body.
+ */
+function toOpenAIChatCompletion(responseBody, targetFormat, customToolNames = null) {
+  if (!responseBody || typeof responseBody !== "object") return responseBody;
+
+  // Provider responded in Responses API shape but the client speaks a different
+  // format — convert so text/tool_calls surface. Shape-gated
   // (object:"response" + output[]) so non-Responses bodies never enter here.
-  const isResponsesBody = responseBody?.object === "response" && Array.isArray(responseBody?.output);
-  if (isResponsesBody && sourceFormat === FORMATS.OPENAI) {
-    return responsesToOpenAIChatCompletion(responseBody, customToolNames);
+  const isResponsesBody = responseBody.object === "response" && Array.isArray(responseBody.output);
+  if (isResponsesBody) return responsesToOpenAIChatCompletion(responseBody, customToolNames);
+
+  if (targetFormat === FORMATS.OPENAI_RESPONSES) {
+    return responseBody?.choices ? responseBody : responsesToOpenAIChatCompletion(responseBody, customToolNames);
   }
-  if (isResponsesBody && sourceFormat === FORMATS.CLAUDE) {
-    const chat = responsesToOpenAIChatCompletion(responseBody, customToolNames);
-    return openAICompletionToClaudeMessage(chat);
-  }
-  // Provider responded in OpenAI Chat Completions shape but the client speaks
-  // Responses API — convert so tool_calls/text surface as Responses `output`.
-  if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.OPENAI_RESPONSES) {
-    return openAICompletionToResponses(responseBody, customToolNames);
-  }
-  if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.CLAUDE) {
-    return openAICompletionToClaudeMessage(responseBody);
-  }
-  if (targetFormat === FORMATS.OPENAI) return responseBody;
+
+  if (targetFormat === FORMATS.OPENAI || targetFormat === FORMATS.OPENAI_RESPONSE) return responseBody;
 
   // Gemini / Antigravity
   if (targetFormat === FORMATS.GEMINI || targetFormat === FORMATS.ANTIGRAVITY || targetFormat === FORMATS.GEMINI_CLI || targetFormat === FORMATS.VERTEX) {
@@ -295,7 +302,7 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
     if (toolCalls.length > 0) message.tool_calls = toolCalls;
     if (!message.content && !message.tool_calls) message.content = "";
 
-    let finishReason = (candidate.finishReason || "stop").toLowerCase();
+    let finishReason = toOpenAIFinish(candidate.finishReason, FORMATS.GEMINI);
     if (finishReason === "stop" && toolCalls.length > 0) finishReason = "tool_calls";
 
     const result = {
@@ -353,9 +360,7 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
     if (toolCalls.length > 0) message.tool_calls = toolCalls;
     if (!message.content && !message.tool_calls) message.content = "";
 
-    let finishReason = responseBody.stop_reason || "stop";
-    if (finishReason === "end_turn") finishReason = "stop";
-    if (finishReason === "tool_use") finishReason = "tool_calls";
+    let finishReason = toOpenAIFinish(responseBody.stop_reason, FORMATS.CLAUDE);
 
     const result = {
       id: `chatcmpl-${responseBody.id || Date.now()}`,
@@ -384,6 +389,36 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
 }
 
 /**
+ * Step 2 of the non-streaming pivot: OpenAI Chat Completions body → client
+ * source format.
+ */
+function fromOpenAIChatCompletion(responseBody, sourceFormat, customToolNames = null) {
+  if (sourceFormat === FORMATS.OPENAI || sourceFormat === FORMATS.OPENAI_RESPONSE) {
+    return responseBody;
+  }
+  if (sourceFormat === FORMATS.CLAUDE) {
+    return openAICompletionToClaudeMessage(responseBody);
+  }
+  if (sourceFormat === FORMATS.OPENAI_RESPONSES) {
+    return openAICompletionToResponses(responseBody, customToolNames);
+  }
+  if (sourceFormat === FORMATS.GEMINI || sourceFormat === FORMATS.ANTIGRAVITY || sourceFormat === FORMATS.GEMINI_CLI || sourceFormat === FORMATS.VERTEX) {
+    return openAICompletionToGemini(responseBody);
+  }
+  return responseBody;
+}
+
+/**
+ * Translate non-streaming response body from provider format → client format.
+ * Mirrors the streaming path's two-hop pivot: target → OpenAI → source.
+ */
+export function translateNonStreamingResponse(responseBody, targetFormat, sourceFormat, customToolNames = null) {
+  if (targetFormat === sourceFormat) return responseBody;
+  const openaiBody = toOpenAIChatCompletion(responseBody, targetFormat, customToolNames);
+  return fromOpenAIChatCompletion(openaiBody, sourceFormat, customToolNames);
+}
+
+/**
  * Handle non-streaming response from provider.
  */
 export async function handleNonStreamingResponse({ providerResponse, provider, model, sourceFormat, targetFormat, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, trackDone, appendLog, pxpipe, reqTag, log, clientIp }) {
@@ -397,6 +432,19 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
     if (!parsed) {
       appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
       return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
+    }
+    // A provider that answered an SSE stream with an error frame must surface as
+    // an HTTP error, not a 200 carrying the error object as content.
+    if (parsed.error) {
+      const upstreamStatus = Number(parsed.error?.status);
+      const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
+        ? upstreamStatus
+        : HTTP_STATUS.BAD_GATEWAY;
+      const message = typeof parsed.error === "string"
+        ? parsed.error
+        : (parsed.error?.message || "Upstream SSE stream failed");
+      appendLog({ status: `FAILED ${status}` });
+      return createErrorResult(status, message);
     }
     responseBody = parsed;
   } else {
@@ -449,6 +497,10 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
   // Responses-format translation produces a `object:"response"` body with no
   // `choices`; skip the Chat-Completions-specific post-processing below for it.
   const isResponsesResponse = sourceFormat === FORMATS.OPENAI_RESPONSES && translatedResponse?.object === "response";
+  // Gemini-family translation returns the Antigravity `{ response: { candidates } }`
+  // envelope with no `choices`; it must not get Chat-Completions fields added.
+  const isGeminiResponse = (sourceFormat === FORMATS.GEMINI || sourceFormat === FORMATS.GEMINI_CLI || sourceFormat === FORMATS.ANTIGRAVITY || sourceFormat === FORMATS.VERTEX)
+    && !!translatedResponse?.response?.candidates;
 
   // Fix finish_reason for tool_calls: some providers return non-standard values (e.g. "other")
   if (translatedResponse?.choices?.[0]) {
@@ -461,13 +513,13 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
   }
 
   // Ensure OpenAI-required fields
-  if (!isClaudeMessageResponse && !isResponsesResponse) {
+  if (!isClaudeMessageResponse && !isResponsesResponse && !isGeminiResponse) {
     if (!translatedResponse.object) translatedResponse.object = "chat.completion";
     if (!translatedResponse.created) translatedResponse.created = Math.floor(Date.now() / 1000);
   }
 
   // Strip Azure-specific fields
-  if (!isClaudeMessageResponse && !isResponsesResponse) {
+  if (!isClaudeMessageResponse && !isResponsesResponse && !isGeminiResponse) {
     delete translatedResponse.prompt_filter_results;
     if (translatedResponse?.choices) {
       for (const choice of translatedResponse.choices) delete choice.content_filter_results;
@@ -481,7 +533,7 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
   // Strip reasoning_content only when content is non-empty.
   // When content is empty (e.g. thinking models that used all tokens for reasoning),
   // reasoning_content is the only useful output and must be preserved.
-  if (!isClaudeMessageResponse && !isResponsesResponse && translatedResponse?.choices) {
+  if (!isClaudeMessageResponse && !isResponsesResponse && !isGeminiResponse && translatedResponse?.choices) {
     for (const choice of translatedResponse.choices) {
       if (choice?.message?.reasoning_content && choice.message.content) {
         delete choice.message.reasoning_content;
@@ -522,7 +574,7 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
   return {
     success: true,
     response: new Response(JSON.stringify(restoreToolNames(translatedResponse, toolNameMap)), {
-      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...upstreamResponseHeaders(providerResponse.headers) }
     })
   };
 }

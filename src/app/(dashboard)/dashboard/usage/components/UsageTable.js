@@ -6,21 +6,24 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 
 const fmt = (n) => new Intl.NumberFormat().format(n || 0);
 const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
+const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "group";
 
 function fmtTime(iso) {
-  if (!iso) return "Never";
-  const diffMins = Math.floor((Date.now() - new Date(iso)) / 60000);
+  if (!iso) return "Not recorded";
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "Not recorded";
+  const diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
   if (diffMins < 1) return "Just now";
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
-  return new Date(iso).toLocaleDateString();
+  return date.toLocaleDateString();
 }
 
 function SortIcon({ field, currentSort, currentOrder }) {
-  if (currentSort !== field) return <ArrowUpDown aria-hidden="true" className="ml-1 inline opacity-30" size={14} />;
+  if (currentSort !== field) return <ArrowUpDown aria-hidden="true" className="ms-1 inline opacity-30" size={14} />;
   return currentOrder === "asc"
-    ? <ArrowUp aria-hidden="true" className="ml-1 inline" size={14} />
-    : <ArrowDown aria-hidden="true" className="ml-1 inline" size={14} />;
+    ? <ArrowUp aria-hidden="true" className="ms-1 inline" size={14} />
+    : <ArrowDown aria-hidden="true" className="ms-1 inline" size={14} />;
 }
 
 SortIcon.propTypes = {
@@ -36,16 +39,16 @@ function ValueCells({ item, viewMode, isSummary = false }) {
   if (viewMode === "tokens") {
     return (
       <>
-        <td className="px-6 py-3 text-right text-text-muted">
-          {isSummary && item.promptTokens === undefined ? "—" : fmt(item.promptTokens)}
+        <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
+          {isSummary && item.promptTokens === undefined ? "N/A" : fmt(item.promptTokens)}
         </td>
-        <td className="px-6 py-3 text-right text-text-muted">
-          {item.cachedTokens ? fmt(item.cachedTokens) : "—"}
+        <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
+          {item.cachedTokens ? fmt(item.cachedTokens) : "N/A"}
         </td>
-        <td className="px-6 py-3 text-right text-text-muted">
-          {isSummary && item.completionTokens === undefined ? "—" : fmt(item.completionTokens)}
+        <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
+          {isSummary && item.completionTokens === undefined ? "N/A" : fmt(item.completionTokens)}
         </td>
-        <td className="px-6 py-3 text-right font-medium">
+        <td className="px-3 py-2 text-end font-mono font-medium tabular-nums text-[var(--text)]">
           {fmt(item.totalTokens)}
         </td>
       </>
@@ -53,16 +56,16 @@ function ValueCells({ item, viewMode, isSummary = false }) {
   }
   return (
     <>
-      <td className="px-6 py-3 text-right text-text-muted">
-        {isSummary && item.inputCost === undefined ? "—" : fmtCost(item.inputCost)}
+      <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
+        {isSummary && item.inputCost === undefined ? "N/A" : fmtCost(item.inputCost)}
       </td>
-      <td className="px-6 py-3 text-right text-text-muted">
-        {item.cachedCost ? fmtCost(item.cachedCost) : "—"}
+      <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
+        {item.cachedCost ? fmtCost(item.cachedCost) : "N/A"}
       </td>
-      <td className="px-6 py-3 text-right text-text-muted">
-        {isSummary && item.outputCost === undefined ? "—" : fmtCost(item.outputCost)}
+      <td className="px-3 py-2 text-end font-mono tabular-nums text-[var(--text-muted)]">
+        {isSummary && item.outputCost === undefined ? "N/A" : fmtCost(item.outputCost)}
       </td>
-      <td className="px-6 py-3 text-right font-medium text-warning">
+      <td className="px-3 py-2 text-end font-mono font-medium tabular-nums text-[var(--warning)]">
         {fmtCost(item.totalCost || item.cost)}
       </td>
     </>
@@ -158,50 +161,65 @@ export default function UsageTable({
   const totalColSpan = columns.length + valueColumns.length;
 
   return (
-    <div className="overflow-hidden">
-      <div className="p-4 border-b border-border bg-bg-subtle/50">
-        <h3 className="font-semibold">{title}</h3>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-bg-subtle/30 text-text-muted uppercase text-xs">
+    <div className="min-w-0 max-w-full overflow-hidden">
+      {title ? (
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 py-3">
+          <h3 className="usage-panel__title">{title}</h3>
+        </div>
+      ) : null}
+      <div className="usage-table-scroll w-full max-w-full overflow-x-auto overscroll-x-contain" tabIndex={0} role="region" aria-label="Usage breakdown table">
+        <table className="usage-table usage-data-table w-full text-start">
+          <caption className="sr-only">Usage breakdown by group</caption>
+          <thead className="text-[var(--text-muted)]">
             <tr>
               {columns.map((col) => (
-                <th key={col.field} aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className={`px-6 py-3 hover:bg-[var(--surface-hover)] ${col.align === "right" ? "text-right" : ""}`}><button type="button" className="min-h-[var(--control-h)] w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
+                <th key={col.field} scope="col" aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className={`px-3 py-2 hover:bg-[var(--surface-hover)] ${col.align === "right" ? "text-end" : "text-start"}`}><button type="button" className="min-h-[var(--touch-min)] min-w-11 w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
               ))}
               {valueColumns.map((col) => (
-                <th key={col.field} aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className="px-6 py-3 text-right hover:bg-[var(--surface-hover)]"><button type="button" className="min-h-[var(--control-h)] w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
+                <th key={col.field} scope="col" aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-2 text-end hover:bg-[var(--surface-hover)]"><button type="button" className="min-h-[var(--touch-min)] min-w-11 w-full text-inherit" onClick={() => onToggleSort(tableType, col.field)}>{col.label}{" "}<SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} /></button></th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
-            {groupedData.map((group) => (
-              <Fragment key={group.groupKey}>
-                {/* Group summary row */}
-                <tr className="group-summary hover:bg-[var(--surface-hover)] transition-colors">
-                  <td className="px-6 py-3">
-                    <div className="flex items-center gap-2">
-                      <button type="button" aria-expanded={expanded.has(group.groupKey)} aria-label={`${expanded.has(group.groupKey) ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--control-h)] items-center gap-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"><ChevronRight aria-hidden="true" size={18} className={`text-[var(--text-muted)] transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`} /><span className={`font-medium transition-colors ${group.summary.pending > 0 ? "text-[var(--primary)]" : ""}`}>{group.groupKey}</span></button>
-                    </div>
-                  </td>
-                  {renderSummaryCells(group)}
-                  <ValueCells item={group.summary} viewMode={viewMode} isSummary />
-                </tr>
-                {/* Detail rows */}
-                {expanded.has(group.groupKey) && group.items.map((item) => (
-                  <tr
-                    key={`detail-${item.key}`}
-                    className="group-detail hover:bg-bg-subtle/20 transition-colors"
-                  >
-                    {renderDetailCells(item)}
-                    <ValueCells item={item} viewMode={viewMode} />
+          <tbody>
+            {groupedData.map((group) => {
+              // Accessible disclosure: aria-expanded/aria-controls live on the
+              // button inside the cell, never on the <tr> itself. A table row
+              // has an implicit "row" role axe rejects aria-expanded on, so
+              // the toggle state is owned entirely by the interactive control.
+              const groupPanelId = `usage-group-${tableType}-${slugify(group.groupKey)}`;
+              const isExpanded = expanded.has(group.groupKey);
+              return (
+                <Fragment key={group.groupKey}>
+                  {/* Group summary row */}
+                  <tr className="group-summary border-t border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]">
+                    <td className="px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <button type="button" aria-expanded={isExpanded} aria-controls={isExpanded ? groupPanelId : undefined} aria-label={`${isExpanded ? "Hide" : "Show"} ${group.groupKey} details`} onClick={() => toggleGroup(group.groupKey)} className="inline-flex min-h-[var(--touch-min)] items-center gap-2 text-start">
+                          <ChevronRight aria-hidden="true" size={18} className={`shrink-0 text-[var(--text-muted)] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                          <span className={`truncate font-medium ${group.summary.pending > 0 ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{group.groupKey}</span>
+                        </button>
+                      </div>
+                    </td>
+                    {renderSummaryCells(group)}
+                    <ValueCells item={group.summary} viewMode={viewMode} isSummary />
                   </tr>
-                ))}
-              </Fragment>
-            ))}
+                  {/* Detail rows */}
+                  {isExpanded && group.items.map((item, index) => (
+                    <tr
+                      key={`detail-${item.key}`}
+                      id={index === 0 ? groupPanelId : undefined}
+                      className="group-detail border-t border-[var(--border-subtle)] bg-[var(--surface-muted)] hover:bg-[var(--surface-hover)]"
+                    >
+                      {renderDetailCells(item)}
+                      <ValueCells item={item} viewMode={viewMode} />
+                    </tr>
+                  ))}
+                </Fragment>
+              );
+            })}
             {groupedData.length === 0 && (
               <tr>
-                <td colSpan={totalColSpan} className="px-6 py-8 text-center text-text-muted">
+                <td colSpan={totalColSpan} className="px-3 py-8 text-center text-[var(--text-muted)]">
                   {emptyMessage}
                 </td>
               </tr>

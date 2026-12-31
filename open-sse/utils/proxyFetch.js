@@ -1,6 +1,23 @@
 import { Readable } from "stream";
-import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
+import {
+  MEMORY_CONFIG,
+  FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+  FETCH_CONNECT_TIMEOUT_MS,
+  STALE_SOCKET_ERROR_CODES,
+  NON_STALE_SOCKET_ERROR_CODES,
+  STALE_SOCKET_ERROR_SUBSTRINGS,
+  resolveKeepAliveTimeouts,
+  isFreshSocketReplayEnabled,
+} from "../config/runtimeConfig.js";
 import { dbg } from "./debugLog.js";
+import { ensureClaudeCliVersion, applyClaudeCliVersion } from "./claudeCliVersion.js";
+
+const CLAUDE_UA_PROBE = /claude-cli\/\d/;
+function hasClaudeCliHeader(headers) {
+  if (!headers) return false;
+  const values = headers instanceof Headers ? [...headers.values()] : Array.isArray(headers) ? headers.map((h) => h[1]) : Object.values(headers);
+  return values.some((v) => typeof v === "string" && CLAUDE_UA_PROBE.test(v));
+}
 
 // Max request body for relay egress (Vercel/Cloudflare/Deno edge relays cap
 // bodies far below the gateway entry limit; Vercel edge is ~4.5 MB).
@@ -8,6 +25,93 @@ export const RELAY_MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 const originalFetch = globalThis.fetch;
 const proxyDispatchers = new Map();
+const directDispatchers = new Map();
+
+export function resetDirectDispatchersForTests() {
+  directDispatchers.clear();
+  proxyDispatchers.clear();
+}
+
+// A pooled socket that died silently before returning headers looks like one of
+// these; DNS/connect/TLS failures are excluded so a real outage is not replayed.
+export function isStaleSocketError(error) {
+  if (!error || error.name === "AbortError") return false;
+  const code = error?.cause?.code || error?.code || "";
+  if (NON_STALE_SOCKET_ERROR_CODES.has(code)) return false;
+  if (STALE_SOCKET_ERROR_CODES.has(code)) return true;
+  const msg = `${error?.message || ""} ${error?.cause?.message || ""}`.toLowerCase();
+  return STALE_SOCKET_ERROR_SUBSTRINGS.some((sub) => msg.includes(sub));
+}
+
+// Happy eyeballs (RFC 8305): race both address families, fall over in 250ms.
+const EYEBALLS_CONNECT = { autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 250 };
+
+function buildConnectOptions() {
+  return { ...EYEBALLS_CONNECT };
+}
+
+function evictOldest(cacheMap) {
+  if (cacheMap.size >= MEMORY_CONFIG.proxyDispatchersMaxSize) {
+    cacheMap.delete(cacheMap.keys().next().value);
+  }
+}
+
+async function getOrCreateDirectAgent(key, keepAliveTimeout, keepAliveMaxTimeout) {
+  const cached = directDispatchers.get(key);
+  if (cached) return cached;
+  const { Agent } = await import("undici");
+  evictOldest(directDispatchers);
+  const agent = new Agent({
+    connect: buildConnectOptions(),
+    keepAliveTimeout,
+    keepAliveMaxTimeout,
+  });
+  directDispatchers.set(key, agent);
+  return agent;
+}
+
+/**
+ * Shared direct dispatcher with a capped keep-alive TTL, so idle sockets that
+ * upstream edges dropped without a TCP RST are not reused.
+ */
+export function getDirectDispatcher() {
+  const { keepAliveTimeout, keepAliveMaxTimeout } = resolveKeepAliveTimeouts();
+  const key = `direct::${keepAliveTimeout}::${keepAliveMaxTimeout}`;
+  return getOrCreateDirectAgent(key, keepAliveTimeout, keepAliveMaxTimeout);
+}
+
+/**
+ * No-keep-alive retry dispatcher (`keepAliveTimeout: 1ms`) — guarantees a fresh
+ * TCP/TLS connection after a poisoned pooled socket or a connect timeout.
+ */
+export function getFreshRetryDispatcher() {
+  return getOrCreateDirectAgent(
+    "fresh",
+    FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+    FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+  );
+}
+
+function isBodyReplaySafe(body) {
+  return !(body && typeof body.getReader === "function" && body.locked);
+}
+
+function strictProxyFailure(proxyOptions, proxyUrl, cause) {
+  let safeProxy = "configured proxy";
+  try {
+    const parsed = new URL(proxyUrl);
+    safeProxy = `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
+  } catch {
+    // keep the generic label when the URL cannot be parsed
+  }
+  const pool = proxyOptions?.connectionProxyPoolName || proxyOptions?.connectionProxyPoolId || "bound pool";
+  const err = new Error(
+    `Egress is bound to proxy pool "${pool}" (${safeProxy}) but the proxy failed: ${cause?.message || String(cause)}. Refusing direct egress.`
+  );
+  err.code = "PROXY_STRICT_FAILED";
+  err.status = 503;
+  return err;
+}
 
 // ─── TLS fingerprinting via got-scraping (browser-like JA3) ───────────────
 // Disabled: not in use. Kept commented for future re-enable.
@@ -220,9 +324,11 @@ function resolveConnectionProxyUrl(targetUrl, proxyOptions) {
 /**
  * Create proxy dispatcher lazily (undici-compatible)
  */
-async function getDispatcher(proxyUrl) {
+async function getDispatcher(proxyUrl, forceFreshSocket = false) {
   const normalized = normalizeProxyUrl(proxyUrl);
-  if (!normalized) return null;
+  if (!normalized) {
+    return forceFreshSocket ? getFreshRetryDispatcher() : getDirectDispatcher();
+  }
 
   if (!proxyDispatchers.has(normalized)) {
     // Evict oldest entry if max size reached
@@ -230,16 +336,63 @@ async function getDispatcher(proxyUrl) {
       proxyDispatchers.delete(proxyDispatchers.keys().next().value);
     }
     const { ProxyAgent } = await import("undici");
-    proxyDispatchers.set(normalized, new ProxyAgent({ uri: normalized }));
+    proxyDispatchers.set(normalized, new ProxyAgent({ uri: normalized, connect: EYEBALLS_CONNECT }));
   }
 
   return proxyDispatchers.get(normalized);
 }
 
 /**
- * Create HTTPS request with manual socket connection (bypass DNS)
+ * Run the fetch, replaying once on a fresh socket when a pooled keep-alive socket
+ * died silently. Direct path only: a proxy connection's socket lifecycle belongs
+ * to the proxy agent, and a replay would double-send.
+ */
+async function fetchWithKeepAliveRecovery(url, options, proxyUrl, forceFreshSocket = false) {
+  try {
+    const dispatcher = await getDispatcher(proxyUrl, forceFreshSocket && !proxyUrl);
+    return await originalFetch(url, { ...options, dispatcher });
+  } catch (err) {
+    if (
+      !proxyUrl
+      && !forceFreshSocket
+      && !options.signal?.aborted
+      && isBodyReplaySafe(options.body)
+      && isFreshSocketReplayEnabled()
+      && isStaleSocketError(err)
+    ) {
+      dbg("FETCH", `stale keep-alive socket (${err.cause?.code || err.code || err.message}), retrying fresh: ${url}`);
+      return fetchWithKeepAliveRecovery(url, options, proxyUrl, true);
+    }
+    throw err;
+  }
+}
+
+function makeAbortError(signal) {
+  const reason = signal?.reason;
+  if (reason && typeof reason === "object" && reason.name === "AbortError") return reason;
+  const err = new Error("The operation was aborted");
+  err.name = "AbortError";
+  if (reason !== undefined) err.cause = reason;
+  return err;
+}
+
+function isBypassFatalError(error, signal) {
+  return signal?.aborted
+    || error?.name === "AbortError"
+    || error?.name === "TimeoutError"
+    || error?.code === "ETIMEDOUT";
+}
+
+/**
+ * Create HTTPS request with manual socket connection (bypass DNS).
+ * Honors options.signal (rejects upfront if aborted, destroys socket/request
+ * on abort, propagates abort into the response body) and enforces a connect
+ * timeout so a hung target can never pin the request forever.
  */
 async function createBypassRequest(parsedUrl, realIP, options) {
+  const signal = options?.signal;
+  if (signal?.aborted) throw makeAbortError(signal);
+
   const httpsModule = await import("https");
   const netModule = await import("net");
   // CJS modules expose exports via .default in ESM dynamic import context
@@ -247,9 +400,71 @@ async function createBypassRequest(parsedUrl, realIP, options) {
   const net = netModule.default ?? netModule;
 
   return new Promise((resolve, reject) => {
-    const socket = new net.Socket();
+    let settled = false;
+    let socket = null;
+    let req = null;
+    let res = null;
+    let connectTimer = null;
+
+    const removeAbortListener = () => {
+      try { signal?.removeEventListener?.("abort", onAbort); } catch { /* noop */ }
+    };
+    const destroyAll = (err) => {
+      try { req?.destroy?.(err); } catch { /* noop */ }
+      try { res?.destroy?.(err); } catch { /* noop */ }
+      try { socket?.destroy?.(); } catch { /* noop */ }
+    };
+    const clearConnectTimer = () => {
+      if (connectTimer) clearTimeout(connectTimer);
+      connectTimer = null;
+    };
+    const fail = (err) => {
+      if (settled) {
+        // Response already handed to the caller: propagate the failure into
+        // the in-flight body stream.
+        destroyAll(err);
+        return;
+      }
+      settled = true;
+      clearConnectTimer();
+      removeAbortListener();
+      destroyAll(err);
+      reject(err);
+    };
+    const onAbort = () => {
+      fail(makeAbortError(signal));
+    };
+    const onConnectTimeout = () => {
+      const err = new Error(`MITM bypass connect timed out after ${FETCH_CONNECT_TIMEOUT_MS}ms`);
+      err.name = "TimeoutError";
+      err.code = "ETIMEDOUT";
+      fail(err);
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        fail(makeAbortError(signal));
+        return;
+      }
+      signal.addEventListener?.("abort", onAbort, { once: true });
+    }
+
+    connectTimer = setTimeout(onConnectTimeout, FETCH_CONNECT_TIMEOUT_MS);
+    connectTimer?.unref?.();
+
+    socket = new net.Socket();
+    if (typeof socket.setTimeout === "function") {
+      socket.setTimeout(FETCH_CONNECT_TIMEOUT_MS, onConnectTimeout);
+    }
 
     socket.connect(HTTPS_PORT, realIP, () => {
+      if (settled) {
+        try { socket.destroy(); } catch { /* noop */ }
+        return;
+      }
+      clearConnectTimer();
+      if (typeof socket.setTimeout === "function") socket.setTimeout(0);
+
       const reqOptions = {
         socket,
         // SNI + cert hostname are validated against the hostname the caller
@@ -267,35 +482,60 @@ async function createBypassRequest(parsedUrl, realIP, options) {
         },
       };
 
-      const req = https.request(reqOptions, (res) => {
-        const response = {
-          ok: res.statusCode >= HTTP_SUCCESS_MIN && res.statusCode < HTTP_SUCCESS_MAX,
-          status: res.statusCode,
-          statusText: res.statusMessage,
-          headers: new Map(Object.entries(res.headers)),
-          body: Readable.toWeb(res),
-          text: async () => {
-            const chunks = [];
-            for await (const chunk of res) chunks.push(chunk);
-            return Buffer.concat(chunks).toString();
-          },
-          json: async () => JSON.parse(await response.text()),
-        };
-        resolve(response);
-      });
+      try {
+        req = https.request(reqOptions, (incoming) => {
+          if (settled) {
+            try { incoming.destroy?.(); } catch { /* noop */ }
+            return;
+          }
+          res = incoming;
+          const cleanupBodyAbort = () => removeAbortListener();
+          try { res.once?.("close", cleanupBodyAbort); } catch { /* noop */ }
+          try { res.once?.("end", cleanupBodyAbort); } catch { /* noop */ }
+          if (signal?.aborted) {
+            fail(makeAbortError(signal));
+            return;
+          }
+          settled = true;
+          const response = {
+            ok: res.statusCode >= HTTP_SUCCESS_MIN && res.statusCode < HTTP_SUCCESS_MAX,
+            status: res.statusCode,
+            statusText: res.statusMessage,
+            headers: new Map(Object.entries(res.headers)),
+            body: Readable.toWeb(res),
+            text: async () => {
+              const chunks = [];
+              for await (const chunk of res) chunks.push(chunk);
+              return Buffer.concat(chunks).toString();
+            },
+            json: async () => JSON.parse(await response.text()),
+          };
+          resolve(response);
+        });
+      } catch (err) {
+        fail(err);
+        return;
+      }
 
-      req.on("error", reject);
+      req.on("error", fail);
       if (options.body) {
         req.write(typeof options.body === "string" ? options.body : JSON.stringify(options.body));
       }
       req.end();
     });
 
-    socket.on("error", reject);
+    socket.on("error", fail);
   });
 }
 
 export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
+  // Keep the spoofed Claude Code version current (new models require a minimum CLI
+  // version). Refresh in the background: the request uses the version already known, so
+  // an unreachable npm registry can never add latency to the chat path.
+  if (hasClaudeCliHeader(options?.headers)) {
+    void ensureClaudeCliVersion(originalFetch);
+    options = { ...options, headers: applyClaudeCliVersion(options.headers) };
+  }
   const targetUrl = typeof url === "string" ? url : url.toString();
 
   // Vercel relay: forward request via relay headers
@@ -328,48 +568,51 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   const connectionProxyUrl = resolveConnectionProxyUrl(targetUrl, proxyOptions);
   const envProxyUrl = connectionProxyUrl ? null : normalizeProxyUrl(getEnvProxyUrl(targetUrl));
   const proxyUrl = connectionProxyUrl || envProxyUrl;
+  const forceFreshSocket = proxyOptions?.forceFreshSocket === true || options?.forceFreshSocket === true;
 
   // MITM DNS bypass: for known MITM-intercepted hosts, resolve real IP to avoid DNS spoof
   if (shouldBypassMitmDns(targetUrl)) {
     if (proxyUrl) {
       // Proxy resolves DNS externally (not affected by /etc/hosts) — use proxy directly
       try {
-        const dispatcher = await getDispatcher(proxyUrl);
-        return await originalFetch(url, { ...options, dispatcher });
+        return await fetchWithKeepAliveRecovery(url, options, proxyUrl, forceFreshSocket);
       } catch (proxyError) {
         if (proxyOptions?.strictProxy === true) {
-          throw new Error(`[ProxyFetch] Proxy required but failed (strictProxy=true): ${proxyError.message}`);
+          throw strictProxyFailure(proxyOptions, proxyUrl, proxyError);
         }
         console.warn(`[ProxyFetch] Proxy failed, falling back to direct bypass: ${proxyError.message}`);
       }
     }
     // No proxy — manually resolve real IP to bypass DNS spoof
     try {
+      if (options?.signal?.aborted) throw makeAbortError(options.signal);
       const parsedUrl = new URL(targetUrl);
       const realIP = await resolveRealIP(parsedUrl.hostname);
       if (realIP) return await createBypassRequest(parsedUrl, realIP, options);
     } catch (error) {
+      // Aborts and connect timeouts must surface to the caller instead of
+      // silently retrying via the native fetch path.
+      if (isBypassFatalError(error, options?.signal)) throw error;
       console.warn(`[ProxyFetch] MITM bypass failed: ${error.message}`);
     }
   }
 
   if (proxyUrl) {
     try {
-      const dispatcher = await getDispatcher(proxyUrl);
-      return await originalFetch(url, { ...options, dispatcher });
+      return await fetchWithKeepAliveRecovery(url, options, proxyUrl, forceFreshSocket);
     } catch (proxyError) {
       // If strictProxy is enabled, fail hard instead of falling back to direct
       if (proxyOptions?.strictProxy === true) {
-        throw new Error(`[ProxyFetch] Proxy required but failed (strictProxy=true): ${proxyError.message}`);
+        throw strictProxyFailure(proxyOptions, proxyUrl, proxyError);
       }
       console.warn(`[ProxyFetch] Proxy failed, falling back to direct: ${proxyError.message}`);
-      return originalFetch(url, options);
+      return fetchWithKeepAliveRecovery(url, options, null, forceFreshSocket);
     }
   }
 
   // got-scraping disabled — use native fetch directly
   // (Re-enable per-host by wrapping with tryGotScrapingFetch when needed)
-  return originalFetch(url, options);
+  return fetchWithKeepAliveRecovery(url, options, null, forceFreshSocket);
 }
 
 /**

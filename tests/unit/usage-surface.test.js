@@ -107,7 +107,7 @@ describe("usage page surfaces", () => {
 describe("usage overview behavior", () => {
   it("persists table sorting in the URL", () => {
     query = new URLSearchParams("tab=overview&sortBy=rawModel&sortOrder=asc");
-    const stats = { byModel: {}, byAccount: {}, byApiKey: {}, byEndpoint: {}, pending: {}, activeRequests: [], recentRequests: [] };
+    const stats = { byModel: { "model-a": { rawModel: "model-a", provider: "provider-a", requests: 1, cost: 0.1, promptTokens: 2, completionTokens: 1, lastUsed: "2026-12-17T00:00:00.000Z" } }, byAccount: {}, byApiKey: {}, byEndpoint: {}, pending: {}, activeRequests: [], recentRequests: [] };
     const fakeReact = hookReact(["model", stats, [], false, false, "", false]);
     let tableProps;
     const UsageTable = (props) => { tableProps = props; return React.createElement("div", null, "usage table"); };
@@ -115,7 +115,7 @@ describe("usage overview behavior", () => {
       react: fakeReact,
       "next/link": ({ children }) => React.createElement("a", null, children),
       "next/navigation": navigation,
-      "@/shared/components/Badge": ({ children }) => React.createElement("span", null, children),
+      "@/shared/components/LoadFailedState": () => null, "@/shared/components/Badge": ({ children }) => React.createElement("span", null, children),
       "lucide-react": { CircleCheck: () => null, CircleX: () => null },
       "@/shared/constants/providers": { AI_PROVIDERS: {}, FREE_PROVIDERS: {} },
       "./OverviewCards": { __esModule: true, default: () => React.createElement("div", null, "cards") },
@@ -144,7 +144,7 @@ describe("usage overview behavior", () => {
       react: fakeReact,
       "next/link": ({ children }) => React.createElement("a", null, children),
       "next/navigation": navigation,
-      "@/shared/components/Badge": ({ children }) => React.createElement("span", null, children),
+      "@/shared/components/LoadFailedState": () => null, "@/shared/components/Badge": ({ children }) => React.createElement("span", null, children),
       "lucide-react": { CircleCheck: () => null, CircleX: () => null },
       "@/shared/constants/providers": { AI_PROVIDERS: {}, FREE_PROVIDERS: {} },
       "./OverviewCards": { __esModule: true, default: () => null },
@@ -156,6 +156,7 @@ describe("usage overview behavior", () => {
     const html = renderToStaticMarkup(UsageDashboard({ period: "today", mode: "tokens" }));
     expect(html).toContain('class="text-[var(--success)]">← 12');
     expect(html).toContain('class="text-[var(--danger)]">7 →');
+    expect(html.indexOf("← 12")).toBeLessThan(html.indexOf("7 →"));
   });
 });
 
@@ -165,15 +166,18 @@ describe("usage logs and per-key surfaces", () => {
     const { default: UsageLogs } = compile("components/UsageLogs.js", {
       react: fakeReact,
       "lucide-react": { CircleCheck: () => null, CircleDashed: () => null, CircleX: () => null },
-      "@/shared/components/Toggle": () => null,
+      "@/shared/components/LoadFailedState": () => null, "@/shared/components/Toggle": () => null,
     }, fakeReact);
     const html = renderToStaticMarkup(UsageLogs());
 
     expect(html).toContain("Request logs");
     expect(html).toContain("Token In");
     expect(html).toContain("Token Out");
-    expect(html).toContain('font-mono text-[var(--success)]">← 12');
-    expect(html).toContain('font-mono text-[var(--danger)]">7 →');
+    expect(html).toContain('text-end">Token In</th>');
+    expect(html).toContain('text-end">Token Out</th>');
+    expect(html).toContain('class="text-[var(--success)]">← 12</span>');
+    expect(html).toContain('class="text-[var(--danger)]">7 →</span>');
+    expect(html.indexOf("← 12")).toBeLessThan(html.indexOf("7 →"));
   });
 
   it("renders the dedicated per-key section and its directional token metrics", () => {
@@ -189,8 +193,13 @@ describe("usage logs and per-key surfaces", () => {
     expect(html).toContain("Build key");
     expect(html).toContain("Token In");
     expect(html).toContain("← 12");
+    expect(html).toContain('text-[var(--success)]">← 12</dd>');
     expect(html).toContain("Token Out");
     expect(html).toContain("7 →");
+    expect(html).toContain('text-[var(--danger)]">7 →</dd>');
+    expect(html.indexOf("← 12")).toBeLessThan(html.indexOf("7 →"));
+    expect(html).toContain("Estimated cost");
+    expect(html).toContain("$0.25");
     expect(html).toContain("Manage key");
   });
 });

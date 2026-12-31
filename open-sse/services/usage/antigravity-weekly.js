@@ -45,10 +45,25 @@ export function _clearWeeklyCache() {
   weeklyCache.clear();
 }
 
-// — Group-name to stable key mapping ——————————————————————
-const GROUP_MATCHERS = [
-  { pattern: /gemini/i, key: "gemini_weekly", displayName: "Gemini (Weekly)" },
-  { pattern: /claude|gpt/i, key: "claude_gpt_weekly", displayName: "Claude & GPT (Weekly)" },
+// — Group-name and window to stable key mapping ——————————————————————
+// Order matters: more specific family patterns (e.g. Gemini 4 Argon) must precede the
+// broader /gemini/i matcher so they do not get skipped.
+const GROUP_CONFIGS = [
+  {
+    pattern: /argon/i,
+    weekly: { key: "gemini_argon_weekly", displayName: "Gemini 4 Argon (Weekly)" },
+    session: { key: "gemini_argon_session", displayName: "Gemini 4 Argon (5h)" },
+  },
+  {
+    pattern: /gemini/i,
+    weekly: { key: "gemini_weekly", displayName: "Gemini (Weekly)" },
+    session: { key: "gemini_session", displayName: "Gemini (5h)" },
+  },
+  {
+    pattern: /claude|gpt/i,
+    weekly: { key: "claude_gpt_weekly", displayName: "Claude & GPT (Weekly)" },
+    session: { key: "claude_gpt_session", displayName: "Claude & GPT (5h)" },
+  },
 ];
 
 /**
@@ -72,43 +87,60 @@ export function parseWeeklyQuotaSummary(data) {
 
   const result = {};
 
+  // Two passes so a disabled session bucket can consult its family's weekly row even
+  // when the API lists the session bucket first.
+  const rows = [];
   for (const group of groups) {
     if (!group || typeof group !== "object") continue;
     const displayName = group.displayName || "";
-
-    const buckets = Array.isArray(group.buckets) ? group.buckets : [];
-    for (const bucket of buckets) {
+    for (const bucket of Array.isArray(group.buckets) ? group.buckets : []) {
       if (!bucket || typeof bucket !== "object") continue;
-
-      // Identify weekly buckets by checking bucketId + displayName for "weekly"
+      const windowType = String(bucket.window || "").toLowerCase();
       const bucketText = `${bucket.bucketId || ""} ${bucket.displayName || ""}`.toLowerCase();
-      if (!bucketText.includes("weekly")) continue;
-
-      // Skip disabled buckets
-      if (bucket.disabled === true) continue;
-
-      const remainingFraction = Number(bucket.remainingFraction);
-      if (!Number.isFinite(remainingFraction)) continue;
-
-      // Match group to a known family
-      for (const matcher of GROUP_MATCHERS) {
-        if (matcher.pattern.test(displayName)) {
-          const total = 1000;
-          const remaining = Math.round(total * remainingFraction);
-          const used = Math.max(0, total - remaining);
-
-          result[matcher.key] = {
-            used,
-            total,
-            resetAt: parseResetTime(bucket.resetTime),
-            remainingPercentage: remainingFraction * 100,
-            unlimited: false,
-            displayName: matcher.displayName,
-          };
-          break; // first matching bucket per family wins
-        }
-      }
+      const isWeekly = windowType === "weekly" || bucketText.includes("weekly");
+      const isSession = windowType === "5h" || bucketText.includes("five hour") || bucketText.includes("5h") || bucketText.includes("daily") || windowType === "daily";
+      if (!isWeekly && !isSession) continue;
+      const config = GROUP_CONFIGS.find((c) => c.pattern.test(displayName));
+      if (!config) continue;
+      rows.push({ bucket, isWeekly, config });
     }
+  }
+
+  const store = (target, fraction, bucket) => {
+    if (result[target.key]) return;
+    const total = 1000;
+    const remaining = Math.round(total * fraction);
+    result[target.key] = {
+      used: Math.max(0, total - remaining),
+      total,
+      resetAt: parseResetTime(bucket.resetTime),
+      remainingPercentage: fraction * 100,
+      unlimited: false,
+      displayName: target.displayName,
+    };
+  };
+
+  // Pass 1: weekly buckets. A disabled weekly bucket is truly gone.
+  for (const { bucket, isWeekly, config } of rows) {
+    if (!isWeekly || bucket.disabled === true) continue;
+    const fraction = Number(bucket.remainingFraction);
+    if (Number.isFinite(fraction)) store(config.weekly, fraction, bucket);
+  }
+
+  // Pass 2: 5h session buckets. A disabled session bucket only means "weekly was hit"
+  // when the family's weekly row is actually exhausted — it is then shown at 0%. Any
+  // other disabled session bucket (the plan does not include that bucket) is dropped
+  // rather than rendered as a fabricated 0% row.
+  for (const { bucket, isWeekly, config } of rows) {
+    if (isWeekly) continue;
+    if (bucket.disabled === true) {
+      const weekly = result[config.weekly.key];
+      if (!weekly || weekly.remainingPercentage > 0) continue;
+      store(config.session, 0, bucket);
+      continue;
+    }
+    const fraction = Number(bucket.remainingFraction);
+    if (Number.isFinite(fraction)) store(config.session, fraction, bucket);
   }
 
   return result;

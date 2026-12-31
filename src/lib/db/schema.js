@@ -3,7 +3,7 @@
 // pre-change safety backup in migrate.js: when the stored version is lower,
 // one lightweight DB backup is taken before applying schema changes. Forgetting
 // to bump only skips that backup — it does NOT break the additive auto-sync.
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 7;
 
 export const PRAGMA_SQL = `
 PRAGMA journal_mode = WAL;
@@ -100,8 +100,41 @@ export const TABLES = {
       tpmLimit: "INTEGER DEFAULT 0",
       modelPolicy: "TEXT DEFAULT 'off'",
       blockedModels: "TEXT",
+      // Rolling admission windows + in-flight concurrency cap (fork-inspired)
+      perHourLimit: "INTEGER DEFAULT 0",
+      perDayLimit: "INTEGER DEFAULT 0",
+      concurrencyLimit: "INTEGER DEFAULT 0",
+      perDayTokenLimit: "INTEGER DEFAULT 0",
     },
     indexes: ["CREATE INDEX IF NOT EXISTS idx_ak_key ON apiKeys(key)"],
+  },
+  keyActivity: {
+    columns: {
+      id: "INTEGER PRIMARY KEY AUTOINCREMENT",
+      keyId: "TEXT NOT NULL",
+      ts: "TEXT NOT NULL",
+    },
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_ka_key_ts ON keyActivity(keyId, ts)",
+      "CREATE INDEX IF NOT EXISTS idx_ka_ts ON keyActivity(ts)",
+    ],
+  },
+  shareLinks: {
+    columns: {
+      id: "TEXT PRIMARY KEY",
+      apiKeyId: "TEXT NOT NULL",
+      token: "TEXT UNIQUE NOT NULL",
+      tokenHash: "TEXT UNIQUE NOT NULL",
+      note: "TEXT",
+      expiresAt: "TEXT",
+      isActive: "INTEGER DEFAULT 1",
+      createdAt: "TEXT NOT NULL",
+      lastViewedAt: "TEXT",
+    },
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_sl_key ON shareLinks(apiKeyId)",
+      "CREATE INDEX IF NOT EXISTS idx_sl_hash ON shareLinks(tokenHash)",
+    ],
   },
   combos: {
     columns: {

@@ -12,6 +12,8 @@ import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import * as log from "../utils/logger.js";
+import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readBytesBodyWithLimit } from "@/lib/bodyReader.js";
 
 // Video generation is xAI-only today; requests without a provider prefix
 // (bare model id, or multipart bodies we deliberately don't parse) land here.
@@ -44,8 +46,13 @@ async function requireValidApiKey(request) {
  */
 async function readForwardableBody(request) {
   const contentType = request.headers.get("content-type") || "";
+  // Bounded read: reject oversized bodies before/while consuming them.
+  const bodyRead = await readBytesBodyWithLimit(request);
+  if (!bodyRead.ok) {
+    return { error: errorResponse(bodyRead.status, bodyRead.message) };
+  }
   if (contentType.includes("application/json")) {
-    const raw = await request.text();
+    const raw = new TextDecoder().decode(bodyRead.bytes);
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -56,7 +63,7 @@ async function readForwardableBody(request) {
   }
   // Multipart (or any other content type): forward the exact bytes — parsing
   // and re-encoding FormData would change the multipart boundary.
-  const buf = Buffer.from(await request.arrayBuffer());
+  const buf = Buffer.from(bodyRead.bytes);
   return { raw: buf, parsed: null, contentType };
 }
 
@@ -92,6 +99,10 @@ function withConnectionHeader(response, connectionId) {
  * POST /v1/videos/{generations|edits|extensions} — async job creation proxy.
  */
 export async function handleVideoCreate(request, action) {
+  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
+  if (!entryLimit.ok) {
+    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
+  }
   // V3: enforce per-key credit/quota (video jobs are the most expensive).
   const { withKeyBudget } = await import("@/lib/budget.js");
   return withKeyBudget(request, extractApiKey(request), () => handleVideoCreateInner(request, action), {

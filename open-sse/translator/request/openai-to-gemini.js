@@ -24,15 +24,43 @@ import {
   generateRequestId,
   generateSessionId,
   generateProjectId,
-  cleanJSONSchemaForAntigravity
+  cleanJSONSchemaForAntigravity,
+  normalizeGeminiContents,
 } from "../formats/gemini.js";
 import { deriveSessionId, toNumericSessionId } from "../../utils/sessionManager.js";
+import { ANTIGRAVITY_PROMPT_REWRITES } from "../../config/appConstants.js";
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { splitToolCallId } from "../concerns/thoughtSignature.js";
 
 // Sanitize function names for Gemini API.
 // Gemini requires: starts with [a-zA-Z_], followed by [a-zA-Z0-9_.:\-], max 64 chars.
 // Replace any invalid character with '_' and disambiguate with hash suffix on collision or truncation.
+/**
+ * Rewrites duplicate tool_call_ids so every emitted functionCall id is unique.
+ * Gemini validates functionCall id uniqueness across the WHOLE history and
+ * answers 400 INVALID_ARGUMENT otherwise (#4532). Uniqueness is per OCCURRENCE:
+ * two different calls sharing an id must end up with different emitted ids, so
+ * the mapping is consumed in document order. Ids already unique pass through.
+ */
+function createToolCallIdUniquifier() {
+  const used = new Set();
+  return {
+    next(id) {
+      if (!id) return id;
+      if (!used.has(id)) {
+        used.add(id);
+        return id;
+      }
+      let n = 2;
+      let candidate = `${id}-${n}`;
+      // An id may already end in "-2"; keep counting rather than collide again.
+      while (used.has(candidate)) candidate = `${id}-${n++}`;
+      used.add(candidate);
+      return candidate;
+    },
+  };
+}
+
 function sanitizeGeminiFunctionName(name, existingNames = new Set(), toolNameMap = null) {
   if (!name) return "_unknown";
   if (toolNameMap && toolNameMap.has(name)) {
@@ -65,30 +93,24 @@ function sanitizeGeminiFunctionName(name, existingNames = new Set(), toolNameMap
   return finalName;
 }
 
+// Provider-agnostic: the shared OpenAI->Gemini base serves gemini, gemini-cli and
+// vertex too, and their system prompts must arrive verbatim. Antigravity-specific
+// rewrites happen in rewriteAntigravitySystem() on the Antigravity envelope only
+// (and again in the executor, which is what actually ships).
 export function sanitizeAntigravitySystemPrompt(text) {
-  if (typeof text !== "string") return text;
-  return text.replace(
-    "You are Hermes Agent, an intelligent AI assistant created by Nous Research.",
-    "You are Hermes Agent. You are an intelligent AI assistant created by Nous Research."
-  );
+  return text;
 }
 
-function normalizeGeminiContents(contents) {
-  const out = [];
-  for (const c of contents || []) {
-    if (!c?.role || !Array.isArray(c.parts) || c.parts.length === 0) continue;
-    const last = out.at(-1);
-    if (last?.role === c.role) last.parts.push(...c.parts);
-    else out.push({ ...c, parts: [...c.parts] });
+function rewriteAntigravitySystem(envelope) {
+  const parts = envelope?.request?.systemInstruction?.parts;
+  if (!Array.isArray(parts)) return envelope;
+  for (const part of parts) {
+    if (typeof part?.text !== "string") continue;
+    for (const { from, to } of ANTIGRAVITY_PROMPT_REWRITES) {
+      part.text = part.text.replaceAll(from, to);
+    }
   }
-  // Gemini/Antigravity reject a conversation whose final turn belongs to the model:
-  // "Requests ending with a model turn are not supported." Clients that prefill, or agents
-  // that replay a trailing assistant message, hit this every time. Close with a neutral
-  // user turn so the request is accepted; the model still answers the real last question.
-  if (out.at(-1)?.role === GEMINI_ROLE.MODEL) {
-    out.push({ role: GEMINI_ROLE.USER, parts: [{ text: "Continue." }] });
-  }
-  return out;
+  return envelope;
 }
 
 // Core: Convert OpenAI request to Gemini format (base for all variants)
@@ -132,14 +154,20 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
   }
 
   // Build tool responses cache using the raw Gemini call ID.
+  // Queued per id: an OpenAI tool_call_id is only unique within its own assistant
+  // turn, so a long agent session can reuse one id for two results. Each call
+  // consumes the oldest unconsumed result for its id (#4273).
   const toolResponses = {};
   if (body.messages && Array.isArray(body.messages)) {
     for (const msg of body.messages) {
       if (msg.role === ROLE.TOOL && msg.tool_call_id) {
-        toolResponses[splitToolCallId(msg.tool_call_id).rawId] = msg.content;
+        (toolResponses[splitToolCallId(msg.tool_call_id).rawId] ||= []).push(msg.content);
       }
     }
   }
+
+  const toolResponseCursor = {};
+  const toolCallIdUniquifier = createToolCallIdUniquifier();
 
   // Convert messages
   if (body.messages && Array.isArray(body.messages)) {
@@ -189,13 +217,15 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
           const args = tryParseJSON(tc.function?.arguments || "{}");
           const { rawId, thoughtSignature } = splitToolCallId(tc.id);
           // Signature precedence: embedded-in-id (Zen) > session store cache (upstream c08efdb) > first-call fallback
-          const cachedSig = rawId ? getGeminiThoughtSignatureSync(rawId, sessionId) : null;
+          const cachedSig = rawId ? getGeminiThoughtSignatureSync(rawId, sessionId, model) : null;
           const callSig = thoughtSignature || cachedSig || (!firstFunctionCallSeen ? signature : undefined);
           firstFunctionCallSeen = true;
 
+          // Emitted id is uniquified; the signature lookup above stays on rawId.
+          const emitId = toolCallIdUniquifier.next(rawId);
           const part = {
             functionCall: {
-              id: rawId,
+              id: emitId,
               name: sanitizeGeminiFunctionName(tc.function.name, existingToolNames, toolNameMap),
               args: args
             }
@@ -204,7 +234,7 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
             part.thoughtSignature = callSig;
           }
           parts.push(part);
-          toolCallIds.push(rawId);
+          toolCallIds.push({ origId: rawId, emitId, name: tc.function?.name });
           }
 
           if (parts.length > 0) {
@@ -212,24 +242,29 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
           }
 
           // Check if there are actual tool responses in the next messages
-          const hasActualResponses = toolCallIds.some(fid => toolResponses[fid] !== undefined);
+          const hasActualResponses = toolCallIds.some(
+            ({ origId }) => (toolResponseCursor[origId] || 0) < (toolResponses[origId]?.length ?? 0)
+          );
 
           if (hasActualResponses) {
             const toolParts = [];
-            for (const fid of toolCallIds) {
-              if (toolResponses[fid] === undefined) continue;
+            for (const { origId, emitId: responseId, name: callName } of toolCallIds) {
+              const queue = toolResponses[origId];
+              const cursor = toolResponseCursor[origId] || 0;
+              if (!queue || cursor >= queue.length) continue;
+              toolResponseCursor[origId] = cursor + 1;
 
-              let name = tcID2Name[fid];
+              let name = callName || tcID2Name[origId];
               if (!name) {
-                const idParts = fid.split("-");
+                const idParts = origId.split("-");
                 if (idParts.length > 2) {
                   name = idParts.slice(0, -2).join("-");
                 } else {
-                  name = fid;
+                  name = origId;
                 }
               }
 
-              const rawResp = toolResponses[fid] ?? "";
+              const rawResp = queue[cursor] ?? "";
               let parsedResp = tryParseJSON(rawResp);
               if (parsedResp === null || typeof parsedResp !== "object") {
                 parsedResp = { result: rawResp };
@@ -239,7 +274,7 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
 
               toolParts.push({
                 functionResponse: {
-                  id: fid,
+                  id: responseId,
                   name: sanitizeGeminiFunctionName(name, existingToolNames, toolNameMap),
                   response: parsedResp
                 }
@@ -422,7 +457,7 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
           if (block.type === CLAUDE_BLOCK.TEXT) {
             parts.push({ text: block.text });
           } else if (block.type === CLAUDE_BLOCK.TOOL_USE) {
-            const cachedSig = block.id ? getGeminiThoughtSignatureSync(block.id, credentials?._clientSessionId) : null;
+            const cachedSig = block.id ? getGeminiThoughtSignatureSync(block.id, credentials?._clientSessionId, model) : null;
             const callSig = cachedSig || (!firstToolUseSeen ? signature : undefined);
             firstToolUseSeen = true;
 
@@ -538,11 +573,11 @@ function isClaudeModel(model) {
 export function openaiToAntigravityRequest(model, body, stream, credentials = null) {
   if (isClaudeModel(model)) {
     const claudeRequest = openaiToClaudeRequestForAntigravity(model, body, stream);
-    return wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials);
+    return rewriteAntigravitySystem(wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials));
   }
 
   const geminiCLI = openaiToGeminiCLIRequest(model, body, stream);
-  return wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true);
+  return rewriteAntigravitySystem(wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true));
 }
 
 // Register

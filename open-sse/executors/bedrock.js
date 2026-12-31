@@ -1,4 +1,5 @@
 import { BaseExecutor } from "./base.js";
+import { applyProviderOverrides } from "../utils/customHeaders.js";
 import { PROVIDERS } from "../config/providers.js";
 import { AWS_EVENTSTREAM, AWS_SIGV4, BEDROCK } from "../config/awsConstants.js";
 import { FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
@@ -44,14 +45,15 @@ export class BedrockExecutor extends BaseExecutor {
     };
   }
 
-  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null, providerOverrides = null }) {
     // Resolve for every request: profile credentials refresh through the shared cache.
     const resolved = await resolveAwsCredentials(credentials, { log });
     const url = this.buildUrl(model, stream, 0, credentials);
     const transformedBody = this.transformRequest(model, body);
     const payload = JSON.stringify(transformedBody);
+    const requestHeaders = applyProviderOverrides(this.buildHeaders(credentials, stream), providerOverrides);
     const headers = signAwsRequest({
-      method: "POST", url, headers: this.buildHeaders(credentials, stream),
+      method: "POST", url, headers: requestHeaders,
       body: payload, region: resolved.region, service: BEDROCK.service, credentials: resolved,
     });
     const connectCtrl = new AbortController();

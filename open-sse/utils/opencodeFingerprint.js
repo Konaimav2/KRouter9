@@ -1,14 +1,27 @@
 /**
  * Helpers for the OpenCode free-tier client fingerprint.
  *
- * The v2 free lane requires exact read/shell definitions. Conflicting caller
- * names travel under aliases, restored on responses. The keyed append-only
- * helper retains its legacy quartet and array-returning contract.
+ * The v2 free lane requires exact read/shell definitions. A caller tool that
+ * already uses an exact fingerprint name with a different definition adopts
+ * OpenCode's definition in place whenever its arguments can carry them; only a
+ * genuinely different schema travels under an alias, restored on responses. The
+ * keyed append-only helper retains its legacy quartet and array-returning
+ * contract.
  */
 
 /** Names required by the v2 free-tier gate. */
 export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
 const KEYED_FINGERPRINT_TOOLS = ["bash", "glob", "grep", "read"];
+
+// A second, purely textual gate on the same route: a declared tool name
+// containing "terminal" (case-insensitive substring) is answered 429
+// FreeUsageLimitError regardless of quota, IP, session or payload size, while
+// the same body with only that name changed answers normally
+// (decolua/9router#5319). Only `tools[]` is inspected — history and system
+// prompt are not — so the declaration travels under an alias and the caller's
+// name is restored on the way back, like a fingerprint-name collision.
+export const GATED_TOOL_NAME_RE = /terminal/i;
+const GATED_TOOL_ALIAS = "run_command";
 
 // Verbatim OpenCode v2.0.26 definitions: upstream compares descriptions/schemas.
 const FINGERPRINT_TOOL_DEFINITIONS = {
@@ -76,7 +89,46 @@ function isFingerprintDefinition(tool, key) {
 }
 
 /**
- * Alias exact-name conflicts while preserving unrelated caller tools verbatim.
+ * True when `tool` already speaks OpenCode's parameter names for `key`, so the
+ * fingerprint definition can replace its own without hiding or adding an
+ * argument the caller's handler expects.
+ *
+ * This is the common case, not an edge: OpenCode composes `shell`'s description
+ * from `process.platform`, so the very same tool run on Windows reports
+ * "Commands run on Windows using pwsh." while the captured definition says
+ * "Commands run on Linux using bash." — a two-word difference that an exact
+ * string compare rejects.
+ */
+function canNormalizeInPlace(tool, key) {
+  const def = tool && (chatFunctionOf(tool) || tool);
+  const props = def?.parameters?.properties;
+  if (!props || typeof props !== "object" || Array.isArray(props)) return false;
+
+  const wanted = Object.keys(FINGERPRINT_TOOL_DEFINITIONS[key].parameters.properties || {});
+  const declared = Object.keys(props);
+  if (declared.some((name) => !wanted.includes(name))) return false;
+  return (FINGERPRINT_TOOL_DEFINITIONS[key].parameters.required || []).every((name) => declared.includes(name));
+}
+
+/**
+ * Replace `tool`'s definition with OpenCode's while keeping its name, so the
+ * wire carries a single, gate-satisfying tool instead of a caller tool plus a
+ * placeholder of the same purpose.
+ */
+function withFingerprintDefinition(tool, key) {
+  const { description, parameters } = FINGERPRINT_TOOL_DEFINITIONS[key];
+  const fn = chatFunctionOf(tool);
+  return fn
+    ? { ...tool, function: { ...fn, description, parameters } }
+    : { ...tool, description, parameters };
+}
+
+/**
+ * Keep caller tools on the fingerprint names whenever their arguments can carry
+ * OpenCode's, and move the remaining ones off them so the exact definitions can
+ * be appended without a duplicate name. Everything else, including case
+ * variants such as `Read`, is preserved verbatim; upstream accepts them
+ * alongside `read`.
  *
  * @param {Array} tools
  * @returns {{ tools: Array, map: Map<string,string> }} map: sent name -> original name
@@ -95,6 +147,16 @@ export function concealFingerprintToolNames(tools) {
     }
 
     const current = toolNameOf(tool);
+    if (GATED_TOOL_NAME_RE.test(current)) {
+      let alias = GATED_TOOL_ALIAS;
+      for (let i = 2; taken.has(alias); i++) alias = `${GATED_TOOL_ALIAS}${i}`;
+      taken.add(alias);
+      map.set(alias, current);
+      const fn = chatFunctionOf(tool);
+      out.push(fn ? { ...tool, function: { ...fn, name: alias } } : { ...tool, name: alias });
+      continue;
+    }
+
     const key = fingerprintToolKey(current);
     if (!key) {
       out.push(tool);
@@ -107,6 +169,15 @@ export function concealFingerprintToolNames(tools) {
       out.push(tool);
       continue;
     }
+
+    // Same tool, different wording. Adopt OpenCode's definition in place: the
+    // caller keeps its own name, so there is no alias to restore, no alias name
+    // for the model to collide with, and no placeholder to explain away.
+    if (canNormalizeInPlace(tool, key)) {
+      out.push(withFingerprintDefinition(tool, key));
+      continue;
+    }
+
     let alias = `${key}_client`;
     for (let i = 2; taken.has(alias); i++) alias = `${key}_client${i}`;
     taken.add(alias);
@@ -207,7 +278,8 @@ function noteUnavailableTools(body, flat, names) {
 }
 
 /**
- * Free v2 pass: alias conflicts, append exact tools, and discourage their use.
+ * Free v2 pass: normalize caller tools that collide with a fingerprint name,
+ * append exact tools for any that are missing, and discourage their use.
  *
  * @param {object} body
  * @param {boolean} flat - true for Responses tools ({name}), false for chat tools

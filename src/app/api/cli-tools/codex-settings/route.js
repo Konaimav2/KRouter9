@@ -7,6 +7,13 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { parseTOML, stringifyTOML } from "confbox";
+import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskRawConfigText,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
 
 const execAsync = promisify(exec);
 
@@ -89,20 +96,23 @@ export async function GET() {
         installed: false,
         config: null,
         message: "Codex CLI is not installed",
-      });
+      }, { headers: NO_STORE_HEADERS });
     }
 
     const config = await readConfig();
 
     return NextResponse.json({
       installed: true,
-      config,
+      config: maskRawConfigText(config),
       hasKRouter9: hasKRouter9Config(config),
       configPath: getCodexConfigPath(),
-    });
+    }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.log("Error checking codex settings:", error);
-    return NextResponse.json({ error: "Failed to check codex settings" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to check codex settings" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -113,6 +123,16 @@ export async function POST(request) {
     
     if (!baseUrl || !apiKey || !model) {
       return NextResponse.json({ error: "baseUrl, apiKey and model are required" }, { status: 400 });
+    }
+
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+      ["subagentModel", subagentModel],
+    ]);
+    if (invalid) {
+      return NextResponse.json({ error: invalid }, { status: 400 });
     }
 
     const codexDir = getCodexDir();
@@ -135,12 +155,25 @@ export async function POST(request) {
     // Update or create krouter9 provider section (no api_key - Codex reads from auth.json)
     // Ensure /v1 suffix is added only once
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    const existingHeader = parsed?.model_providers?.krouter9?.http_headers?.Authorization
+      ?? parsed?.model_providers?.krouter9?.http_headers?.authorization;
+    const existingKey = typeof existingHeader === "string" && /^Bearer\s+/i.test(existingHeader)
+      ? existingHeader.replace(/^Bearer\s+/i, "")
+      : "";
+    const keyToUse = await resolveCliApiKey(apiKey, existingKey);
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", keyToUse],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json({ error: invalidResolved }, { status: 400 });
+    }
     // Custom providers ignore auth.json - the key must travel as a static header
     setNestedSection(parsed, "model_providers.krouter9", {
       name: "KRouter9",
       base_url: normalizedBaseUrl,
       wire_api: "responses",
-      http_headers: { Authorization: `Bearer ${apiKey}` },
+      http_headers: { Authorization: `Bearer ${keyToUse}` },
     });
 
     // Subagent model is a scalar under [agents]; agents.<role> now means a custom role
@@ -149,7 +182,7 @@ export async function POST(request) {
 
     // Write merged config
     const configContent = stringifyTOML(parsed);
-    await fs.writeFile(configPath, configContent);
+    await writeConfigFile(configPath, configContent);
 
     return NextResponse.json({
       success: true,
@@ -197,7 +230,7 @@ export async function DELETE() {
 
     // Write updated config
     const configContent = stringifyTOML(parsed);
-    await fs.writeFile(configPath, configContent);
+    await writeConfigFile(configPath, configContent);
 
     // Remove OPENAI_API_KEY from auth.json
     const authPath = getCodexAuthPath();
@@ -211,7 +244,7 @@ export async function DELETE() {
       if (Object.keys(authData).length === 0) {
         await fs.unlink(authPath);
       } else {
-        await fs.writeFile(authPath, JSON.stringify(authData, null, 2));
+        await writeConfigFile(authPath, JSON.stringify(authData, null, 2));
       }
     } catch { /* No auth file */ }
 

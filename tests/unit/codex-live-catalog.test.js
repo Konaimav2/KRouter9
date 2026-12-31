@@ -43,8 +43,9 @@ describe("Codex OAuth public model discovery", () => {
     store.customModels = [{ providerAlias: "cx", id: "synthetic-custom" }];
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 503 }));
-    expect(await buildModelsList(["llm"])).toEqual([]);
-    expect(await buildModelsList(["llm"])).toEqual([]);
+    const noCodexModels = (list) => list.filter((m) => m.owned_by !== "oc" && m.owned_by !== "mmf");
+    expect(noCodexModels(await buildModelsList(["llm"]))).toEqual([]);
+    expect(noCodexModels(await buildModelsList(["llm"]))).toEqual([]);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("never advertises static Codex models without an active account", async () => {
@@ -55,7 +56,7 @@ describe("Codex OAuth public model discovery", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (_, opts) => Response.json({ models: [{
       slug: opts.headers["ChatGPT-Account-ID"] ? "synthetic-a" : "synthetic-b", context_window: 12000,
     }] }));
-    expect(await buildModelsList(["llm"])).toEqual([]);
+    expect((await buildModelsList(["llm"])).filter((m) => m.owned_by !== "oc" && m.owned_by !== "mmf")).toEqual([]);
   });
   it("resolves the canonical codex alias to the same metadata as cx", async () => {
     store.connections = [codexConnection()];

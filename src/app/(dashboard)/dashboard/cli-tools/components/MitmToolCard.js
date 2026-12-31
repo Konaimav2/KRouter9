@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
 import { Card, Button, Badge, Input, ModelSelectModal } from "@/shared/components";
 import { TOOL_HOSTS } from "@/shared/constants/mitmToolHosts";
 import Image from "next/image";
@@ -36,6 +36,7 @@ export default function MitmToolCard({
   const [modelMappings, setModelMappings] = useState({});
   const [modalOpen, setModalOpen] = useState(false);
   const [currentEditingAlias, setCurrentEditingAlias] = useState(null);
+  const panelId = useId();
 
   const mitmHosts = TOOL_HOSTS[tool.id] ?? [];
   const canRunWithoutPassword = isWin || hasCachedPassword || needsSudoPassword === false;
@@ -132,24 +133,30 @@ export default function MitmToolCard({
   return (
     <>
       <Card padding="xs" className="overflow-hidden">
-        <div className="flex items-start justify-between gap-3 hover:cursor-pointer sm:items-center" onClick={onToggle}>
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="size-8 flex items-center justify-center shrink-0">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={isExpanded}
+          aria-controls={panelId}
+          className="flex min-h-11 w-full items-start justify-between gap-3 p-0 text-left hover:cursor-pointer sm:items-center"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="size-8 flex items-center justify-center shrink-0">
               <Image
                 src={tool.image}
-                alt={tool.name}
+                alt=""
                 width={32}
                 height={32}
-                className="size-8 object-contain rounded-lg"
+                className="size-8 object-contain rounded-[var(--radius-control)]"
                 sizes="32px"
                 onError={(e) => { e.target.style.display = "none"; }}
               loading="lazy"
               decoding="async"
               />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-medium text-sm">{tool.name}</h3>
+            </span>
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-sm">{tool.name}</span>
                 {!serverRunning ? (
                   <Badge variant="default" size="sm">Server off</Badge>
                 ) : dnsActive ? (
@@ -157,22 +164,22 @@ export default function MitmToolCard({
                 ) : (
                   <Badge variant="warning" size="sm">DNS off</Badge>
                 )}
-              </div>
-              <p className="text-xs text-text-muted sm:truncate">Intercept {tool.name} requests via MITM proxy</p>
-            </div>
-          </div>
-          <Icon name="expand_more" className={`text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`} />
-        </div>
+              </span>
+              <span className="block text-xs text-[var(--text-muted)] sm:truncate">Intercept {tool.name} requests via MITM proxy</span>
+            </span>
+          </span>
+          <Icon name="expand_more" aria-hidden="true" className={`text-[var(--text-muted)] text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+        </button>
 
         {isExpanded && (
-          <div className="mt-4 pt-4 border-t border-border flex flex-col gap-4">
+          <div id={panelId} className="mt-4 pt-4 border-t border-[var(--border)] flex flex-col gap-4">
             {/* Hosts */}
             {mitmHosts.length > 0 && (
-              <div className="mt-2 rounded-md border border-border bg-surface/50 px-2 py-1.5">
-                <p className="text-[10px] font-medium tracking-wide text-text-main/80 mb-1">
+              <div className="mt-2 rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1.5">
+                <p className="text-micro font-medium tracking-wide text-[var(--text-muted)] mb-1">
                   Edit hosts file manually to add the following entries:
                 </p>
-                <ul className="list-none space-y-0.5 font-mono text-[10px] text-text-muted break-all">
+                <ul className="list-none space-y-0.5 font-mono text-micro text-[var(--text-muted)] break-all">
                   {mitmHosts.map((h) => (
                     <li key={h}>127.0.0.1 {h}</li>
                   ))}
@@ -180,11 +187,12 @@ export default function MitmToolCard({
               </div>
             )}
             {/* Info */}
-            <div className="flex flex-col gap-0.5 text-[11px] text-text-muted px-1">
+            <div className="flex flex-col gap-0.5 text-[11px] text-[var(--text-muted)] px-1">
               <p>Toggle DNS to redirect {tool.name} traffic through KRouter9 via MITM.</p>
               {!dnsActive && (
-                <p className="text-amber-600 text-[10px] mt-1">
-                  ⚠️ Enable DNS to edit model mappings
+                <p className="mt-1 inline-flex items-center gap-1.5 text-micro text-[var(--warning)]">
+                  <Icon name="warning" className="text-[14px]" />
+                  <span>Enable DNS to edit model mappings</span>
                 </p>
               )}
             </div>
@@ -194,8 +202,8 @@ export default function MitmToolCard({
               <div className="flex flex-col gap-2">
                 {tool.defaultModels.map((model) => (
                   <div key={model.alias} className="grid grid-cols-1 gap-1.5 sm:grid-cols-[9rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-text-main sm:text-right">{model.name}</span>
-                    <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                    <span className="text-xs font-semibold text-[var(--text)] sm:text-right">{model.name}</span>
+                    <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                     <div className="relative w-full min-w-0">
                       <input
                         type="text"
@@ -204,7 +212,7 @@ export default function MitmToolCard({
                         onBlur={(e) => handleMappingBlur(model.alias, e.target.value)}
                         placeholder="provider/model-id"
                         disabled={!dnsActive}
-                        className={`w-full min-w-0 pl-2 pr-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5 ${!dnsActive ? "opacity-50 cursor-not-allowed" : ""}`}
+                        className={`w-full min-w-0 pl-2 pr-7 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border)] text-xs focus:border-[var(--accent)] sm:py-1.5 ${!dnsActive ? "opacity-50 cursor-not-allowed" : ""}`}
                       />
                       {modelMappings[model.alias] && (
                         <button
@@ -212,7 +220,9 @@ export default function MitmToolCard({
                             handleModelMappingChange(model.alias, "");
                             saveMappings({ ...modelMappings, [model.alias]: "" });
                           }}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
+                          type="button"
+                          aria-label={`Clear mapping for ${model.alias}`}
+                          className="hit-target absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-6 items-center justify-center p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
                           title="Clear"
                         >
                           <Icon name="close" className="text-[14px]" />
@@ -222,7 +232,7 @@ export default function MitmToolCard({
                     <button
                       onClick={() => openModelSelector(model.alias)}
                       disabled={!hasActiveProviders || !dnsActive}
-                      className={`rounded border px-2 py-2 text-xs transition-colors sm:py-1.5 ${hasActiveProviders && dnsActive ? "bg-surface border-border hover:border-primary cursor-pointer" : "opacity-50 cursor-not-allowed border-border"}`}
+                      className={`min-h-11 rounded-[var(--radius-control)] border px-2 py-2 text-xs transition-colors sm:py-1.5 ${hasActiveProviders && dnsActive ? "bg-[var(--surface)] border-[var(--border)] hover:border-[var(--accent)] cursor-pointer" : "opacity-50 cursor-not-allowed border-[var(--border)]"}`}
                     >
                       Select
                     </button>
@@ -232,7 +242,7 @@ export default function MitmToolCard({
             )}
 
             {tool.defaultModels?.length === 0 && (
-              <p className="text-xs text-text-muted px-1">Model mappings will be available soon.</p>
+              <p className="text-xs text-[var(--text-muted)] px-1">Model mappings will be available soon.</p>
             )}
 
             {/* Start / Stop DNS button */}
@@ -241,7 +251,7 @@ export default function MitmToolCard({
                 <button
                   onClick={handleDnsToggle}
                   disabled={!serverRunning || loading}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
+                  className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-wash)] px-4 py-2 text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-wash)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
                 >
                   <Icon name="stop_circle" className="text-[16px]" />
                   Stop DNS
@@ -250,7 +260,7 @@ export default function MitmToolCard({
                 <button
                   onClick={handleDnsToggle}
                   disabled={!serverRunning || loading}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
+                  className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-wash)] px-4 py-2 text-xs font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent-wash)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
                 >
                   <Icon name="play_circle" className="text-[16px]" />
                   Start DNS
@@ -259,7 +269,7 @@ export default function MitmToolCard({
 
               {/* Warning below button */}
               {warning && (
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs text-amber-500">
+                <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs text-[var(--warning)]">
                   <Icon name="warning" className="text-[14px]" />
                   <span>{warning}</span>
                 </div>
@@ -271,12 +281,12 @@ export default function MitmToolCard({
 
       {/* Password Modal */}
       {showPasswordModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-xl sm:p-6">
-            <h3 className="font-semibold text-text-main">Sudo Password Required</h3>
-            <div className="flex items-start gap-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-              <Icon name="warning" className="text-yellow-500 text-[20px]" />
-              <p className="text-xs text-text-muted">Required to modify /etc/hosts and flush DNS cache</p>
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--overlay)] p-4">
+          <div className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-modal)] sm:p-6">
+            <h3 className="font-semibold text-[var(--text)]">Sudo Password Required</h3>
+            <div className="flex items-start gap-3 p-3 bg-[var(--warning-wash)] border border-[var(--warning)] rounded-[var(--radius-control)]">
+              <Icon name="warning" className="text-[var(--warning)] text-[20px]" />
+              <p className="text-xs text-[var(--text-muted)]">Required to modify /etc/hosts and flush DNS cache</p>
             </div>
             <Input
               type="password"
@@ -286,7 +296,7 @@ export default function MitmToolCard({
               onKeyDown={(e) => { if (e.key === "Enter" && !loading) handleConfirmPassword(); }}
             />
             {modalError && (
-              <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600">
+              <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--danger-wash)] text-[var(--danger)]">
                 <Icon name="error" className="text-[14px]" />
                 <span>{modalError}</span>
               </div>

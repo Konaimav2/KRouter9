@@ -1,0 +1,273 @@
+"use server";
+
+import { NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
+import os from "os";
+import { exec } from "child_process";
+import { promisify } from "util";
+import { resolveCliApiKey } from "../resolveApiKey.js";
+import {
+  NO_STORE_HEADERS,
+  firstUnsafeConfigValue,
+  maskToolConfig,
+  writeConfigFile,
+} from "@/lib/cliToolConfig.js";
+
+const execAsync = promisify(exec);
+
+const getPiModelsJsonPath = () => {
+  const agentPath = path.join(os.homedir(), ".pi", "agent", "models.json");
+  return agentPath;
+};
+
+const getPiDir = () => path.dirname(getPiModelsJsonPath());
+
+const checkPiInstalled = async () => {
+  const isWindows = os.platform() === "win32";
+  try {
+    const command = isWindows ? "where pi" : "which pi";
+    await execAsync(command, { windowsHide: true });
+    return true;
+  } catch {
+    try {
+      await fs.access(getPiModelsJsonPath());
+      return true;
+    } catch {
+      try {
+        await fs.access(path.join(os.homedir(), ".pi", "models.json"));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+};
+
+const hasKRouter9Config = (settings) => {
+  if (!settings || !settings.providers) return false;
+  const p = settings.providers["krouter9"];
+  if (p && p.baseUrl) return true;
+  for (const prov of Object.values(settings.providers)) {
+    if (prov.baseUrl && prov.baseUrl.includes("20128")) return true;
+  }
+  return false;
+};
+
+const resolveModelsJsonPath = async () => {
+  const agentPath = path.join(os.homedir(), ".pi", "agent", "models.json");
+  const rootPath = path.join(os.homedir(), ".pi", "models.json");
+  try {
+    await fs.access(agentPath);
+    return agentPath;
+  } catch {
+    try {
+      await fs.access(rootPath);
+      return rootPath;
+    } catch {
+      return agentPath;
+    }
+  }
+};
+
+const readConfig = async () => {
+  try {
+    const targetPath = await resolveModelsJsonPath();
+    const content = await fs.readFile(targetPath, "utf-8");
+    return JSON.parse(content);
+  } catch {
+    return null;
+  }
+};
+
+export async function GET() {
+  try {
+    const installed = await checkPiInstalled();
+    if (!installed) {
+      return NextResponse.json({
+        installed: false,
+        config: null,
+        message: "Pi CLI is not installed",
+      }, { headers: NO_STORE_HEADERS });
+    }
+
+    const config = await readConfig();
+    const configPath = await resolveModelsJsonPath();
+
+    return NextResponse.json({
+      installed: true,
+      config: maskToolConfig(config),
+      hasKRouter9: hasKRouter9Config(config),
+      configPath,
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to read Pi settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}
+
+export async function POST(request) {
+  let rawBody;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Invalid JSON body" } },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  try {
+    const { baseUrl, apiKey, model } = rawBody || {};
+    if (!baseUrl) {
+      return NextResponse.json(
+        { error: { message: "baseUrl is required" } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    const invalid = firstUnsafeConfigValue([
+      ["baseUrl", baseUrl],
+      ["apiKey", apiKey],
+      ["model", model],
+    ]);
+    if (invalid) {
+      return NextResponse.json(
+        { error: { message: invalid } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (Array.isArray(rawBody.models)) {
+      for (const m of rawBody.models) {
+        const fields = typeof m === "string"
+          ? [["models", m]]
+          : [["models.id", m?.id], ["models.name", m?.name]];
+        const badModel = firstUnsafeConfigValue(fields);
+        if (badModel) {
+          return NextResponse.json(
+            { error: { message: badModel } },
+            { status: 400, headers: NO_STORE_HEADERS }
+          );
+        }
+      }
+    }
+
+    const configPath = await resolveModelsJsonPath();
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+
+    let existing = {};
+    try {
+      const raw = await fs.readFile(configPath, "utf-8");
+      existing = JSON.parse(raw);
+    } catch {
+      /* No existing config */
+    }
+
+    if (!existing.providers) existing.providers = {};
+
+    const existingProvider = existing.providers["krouter9"] || {};
+    const prevModels = new Map(
+      (Array.isArray(existingProvider.models) ? existingProvider.models : [])
+        .map((m) => (typeof m === "string" ? { id: m } : m))
+        .filter((m) => m?.id)
+        .map((m) => [m.id, m])
+    );
+
+    const cap = (v, fallback, max) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 && n <= max ? n : fallback;
+    };
+
+    const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    const withDefaults = (m) => {
+      const prev = prevModels.get(m.id) || {};
+      return {
+        ...prev,
+        ...m,
+        // The card always sends name === id, so treat that as "unset" and keep
+        // a display name the user set by hand in models.json.
+        name: m.name && m.name !== m.id ? m.name : (prev.name || m.id),
+        contextWindow: cap(m.contextWindow ?? prev.contextWindow, 200000, 2000000),
+        maxTokens: cap(m.maxTokens ?? prev.maxTokens, 64000, 200000),
+      };
+    };
+
+    let modelList = [];
+    if (Array.isArray(rawBody.models) && rawBody.models.length > 0) {
+      modelList = rawBody.models.map((m) =>
+        typeof m === "string"
+          ? withDefaults({ id: m })
+          : withDefaults({ ...m, id: m.id || "provider/model-id" })
+      );
+    } else {
+      const modelId = model || "provider/model-id";
+      modelList = [withDefaults({ id: modelId })];
+    }
+
+    const keyToUse = await resolveCliApiKey(apiKey, existingProvider.apiKey || "");
+    const invalidResolved = firstUnsafeConfigValue([
+      ["baseUrl", normalizedBaseUrl],
+      ["apiKey", keyToUse],
+    ]);
+    if (invalidResolved) {
+      return NextResponse.json(
+        { error: { message: invalidResolved } },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    existing.providers["krouter9"] = {
+      ...existingProvider,
+      baseUrl: normalizedBaseUrl,
+      apiKey: keyToUse,
+      api: "openai-completions",
+      models: modelList,
+    };
+
+    await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+
+    return NextResponse.json({
+      success: true,
+      message: "Pi settings applied! Use /model in Pi to select the KRouter9 model.",
+      configPath,
+    }, { headers: NO_STORE_HEADERS });
+  } catch {
+    return NextResponse.json(
+      { error: { message: "Failed to update Pi settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}
+
+export async function DELETE() {
+  try {
+    const configPath = await resolveModelsJsonPath();
+    let existing = {};
+    try {
+      const raw = await fs.readFile(configPath, "utf-8");
+      existing = JSON.parse(raw);
+    } catch {
+      return NextResponse.json(
+        { success: true, message: "No config file to reset" },
+        { headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (existing.providers && existing.providers["krouter9"]) {
+      delete existing.providers["krouter9"];
+      if (Object.keys(existing.providers).length === 0) delete existing.providers;
+      await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+    }
+
+    return NextResponse.json(
+      { success: true, message: "KRouter9 removed from Pi" },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      { error: { message: "Failed to reset Pi settings" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}

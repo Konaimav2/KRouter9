@@ -83,7 +83,7 @@ describe("create API expiry input validation", () => {
   beforeEach(async () => {
     vi.resetModules();
     create = vi.fn(async (name, machineId, expiresAt) => ({ name, machineId, expiresAt, id: "fixture-id", key: "fixture-key" }));
-    vi.doMock("@/lib/localDb", () => ({ getApiKeys: async () => [], createApiKey: create, sanitizeApiKeyRow: value => value }));
+    vi.doMock("@/lib/localDb", () => ({ getApiKeys: async () => [], createApiKey: create, getSettings: async () => ({ requireLogin: true }), sanitizeApiKeyRow: value => value }));
     vi.doMock("@/shared/utils/machineId", () => ({ getConsistentMachineId: async () => "synthetic-machine" }));
     vi.doMock("@/lib/proxyRevealGuard.js", () => ({ hasValidDashboardSession: async () => true, REVEAL_NO_STORE_HEADERS: { "Cache-Control": "no-store" } }));
     vi.doMock("@/lib/auth/loginLimiter.js", () => ({ getClientIp: () => "127.0.0.1" }));

@@ -10,11 +10,12 @@ export default function NineRemoteButton() {
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
         title="9Remote"
       >
-        <Icon name="computer" className="text-[18px]" />
+        <Icon name="computer" size={18} />
         <span className="text-xs font-medium">Remote</span>
       </button>
 

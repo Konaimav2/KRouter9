@@ -9,6 +9,8 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
+import { resolveOpenCodeAuth } from "./opencode-auth.js";
+import { errorResponse } from "../utils/error.js";
 
 const OPENCODE_UA = "opencode/latest/2.0.26/cli";
 
@@ -26,10 +28,11 @@ function hasValidOpencodeVersion(ua) {
 }
 
 // Models served by /inference/v1/responses; others stay on /chat/completions.
-const RESPONSES_MODELS = new Set([
-  "muse-spark-1.2-contributor-free",
-  "muse-spark-1.3-contributor-free",
-]);
+// The two Muse Spark contributor IDs that used to live here were retired upstream
+// (verified 2026-10-25). isMuseSparkModel() still routes the family by pattern, so a
+// future muse model keeps using the responses endpoint without a static entry.
+const RESPONSES_MODELS = new Set();
+const MESSAGES_MODELS = new Set(["union-alpha"]);
 
 let lastTimestamp = 0;
 let counter = 0;
@@ -43,6 +46,14 @@ function unstableRandom() {
   return randomPart;
 }
 
+function invertedTimestampHex(value) {
+  return Array.from({ length: 6 }, (_, index) =>
+    Number((value >> BigInt(40 - 8 * index)) & 0xffn)
+      .toString(16)
+      .padStart(2, "0")
+  ).join("");
+}
+
 export function generateSessionId(timestamp = Date.now()) {
   if (timestamp !== lastTimestamp) {
     lastTimestamp = timestamp;
@@ -51,13 +62,7 @@ export function generateSessionId(timestamp = Date.now()) {
   counter++;
 
   const current = BigInt(timestamp) * 0x1000n + BigInt(counter);
-  const value = ~current;
-  const time = Array.from({ length: 6 }, (_, index) =>
-    Number((value >> BigInt(40 - 8 * index)) & 0xffn)
-      .toString(16)
-      .padStart(2, "0")
-  ).join("");
-  return `ses_${time}${unstableRandom()}`;
+  return `ses_${invertedTimestampHex(~current)}${unstableRandom()}`;
 }
 
 export function generateRequestId(timestamp = Date.now()) {
@@ -71,22 +76,37 @@ export function generateRequestId(timestamp = Date.now()) {
   return `msg_${time}${unstableRandom()}`;
 }
 
+const translatedOpencodeSessions = new Map();
+const MAX_TRANSLATED_SESSIONS = 1000;
+const translatedSessionCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of translatedOpencodeSessions) {
+    if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) {
+      translatedOpencodeSessions.delete(key);
+    }
+  }
+}, MEMORY_CONFIG.sessionCleanupIntervalMs);
+if (translatedSessionCleanup.unref) translatedSessionCleanup.unref();
+
 export function translateSessionId(sessionId, clientTool = "") {
   if (typeof sessionId === "string" && OPENCODE_SESSION_RE.test(sessionId.trim())) {
     return sessionId.trim();
   }
-  const digest = crypto
-    .createHash("sha256")
-    .update(`opencode\0${clientTool || "generic"}\0${sessionId || ""}`)
-    .digest();
-  // Match the CLI's descending timestamp with a real, small counter (1).
-  const time = BigInt(`0x${digest.subarray(0, 5).toString("hex")}`) & ((1n << 36n) - 1n);
-  const timeHex = (~(time * 0x1000n + 1n) & ((1n << 48n) - 1n)).toString(16).padStart(12, "0");
-  let randomPart = "";
-  for (let i = 6; i < 20; i++) {
-    randomPart += BASE62_CHARS[digest[i] % 62];
+  const key = `opencode:ses:${clientTool || "generic"}:${sessionId || ""}`;
+  const existing = translatedOpencodeSessions.get(key);
+  if (existing) {
+    existing.lastUsed = Date.now();
+    translatedOpencodeSessions.delete(key);
+    translatedOpencodeSessions.set(key, existing);
+    return existing.sessionId;
   }
-  return `ses_${timeHex}${randomPart}`;
+  const current = BigInt(Date.now()) * 0x1000n + 1n;
+  const id = `ses_${invertedTimestampHex(~current)}${unstableRandom()}`;
+  if (translatedOpencodeSessions.size >= MAX_TRANSLATED_SESSIONS) {
+    translatedOpencodeSessions.delete(translatedOpencodeSessions.keys().next().value);
+  }
+  translatedOpencodeSessions.set(key, { sessionId: id, lastUsed: Date.now() });
+  return id;
 }
 
 function normalizeSession(value) {
@@ -244,6 +264,10 @@ function isResponsesModel(model) {
   return RESPONSES_MODELS.has(base) || isMuseSparkModel(base);
 }
 
+function isMessagesModel(model) {
+  return MESSAGES_MODELS.has(baseModelId(model));
+}
+
 function resolveOpencodeSession(body, credentials, providerSessionId, clientTool) {
   const headers = credentials?.rawHeaders || {};
   const native = nativeSession(headers);
@@ -311,8 +335,9 @@ export class OpenCodeExecutor extends BaseExecutor {
   transformRequest(model, body, stream, credentials) {
     if (body && typeof body === "object" && model && !body.model) body.model = model;
     if (isResponsesModel(model) && body && typeof body === "object") {
-      // Upstream free-tier gate: only muse-spark-1.3-contributor-free is confirmed
-      // auto-only. Demote named/required/none to "auto"; widen the allowlist only
+      // Upstream free-tier gate: the Muse Spark contributor models were retired
+      // (2026-10-25), so no model is auto-only today. Keep the mechanism so a future
+      // upstream-confirmed model can be allowlisted without code changes; widen only
       // with upstream evidence (ported from #4146/7b56f179 tool_choice check).
       if ("tool_choice" in body && body.tool_choice !== "auto"
         && this.config.quirks?.forceAutoToolChoiceModels?.includes(baseModelId(model))) {
@@ -335,18 +360,38 @@ export class OpenCodeExecutor extends BaseExecutor {
     return injectReasoningContent({ provider: this.provider, model, body });
   }
 
+  async authHeaders(options = {}) {
+    return resolveOpenCodeAuth(options);
+  }
+
   async execute(args) {
-    return super.execute({ ...args, credentials: this.prepareRequestCredentials(args) });
+    let auth;
+    try {
+      auth = await resolveOpenCodeAuth();
+    } catch (error) {
+      const status = Number(error?.status) || 500;
+      return {
+        response: errorResponse(status, error?.message || "OpenCode authentication failed"),
+        url: this.buildUrl(args.model, args.stream, 0, args.credentials),
+        headers: {},
+        transformedBody: args.body,
+      };
+    }
+    const prepared = {
+      ...this.prepareRequestCredentials(args),
+      _opencodeAuth: auth,
+    };
+    return super.execute({ ...args, credentials: prepared });
   }
 
   buildUrl(model) {
     const base = this.config.baseUrl;
-    return isResponsesModel(model)
-      ? `${base}/inference/v1/responses`
-      : `${base}/inference/v1/chat/completions`;
+    if (isResponsesModel(model)) return `${base}/inference/v1/responses`;
+    if (isMessagesModel(model)) return `${base}/inference/v1/messages`;
+    return `${base}/inference/v1/chat/completions`;
   }
 
-  buildHeaders(credentials, stream = true) {
+  buildHeaders(credentials, stream = true, url = "") {
     const raw = credentials?.rawHeaders || {};
     const lower = {};
     for (const [k, v] of Object.entries(raw)) lower[k.toLowerCase()] = v;
@@ -356,9 +401,10 @@ export class OpenCodeExecutor extends BaseExecutor {
 
     const session = credentials?.[SESSION_FIELD] || this.prepareRequestCredentials({ credentials })[SESSION_FIELD];
 
+    const auth = credentials?._opencodeAuth;
     const headers = {
       "Content-Type": "application/json",
-      "Authorization": "Bearer public",
+      "Authorization": auth?.authorization || "Bearer public",
       "User-Agent": isOpencodeDownstream ? downstreamUa : OPENCODE_UA,
       "x-opencode-client": lower["x-opencode-client"] || "cli",
       "x-opencode-session": session,
@@ -368,6 +414,11 @@ export class OpenCodeExecutor extends BaseExecutor {
       "x-opencode-project": lower["x-opencode-project"] || "global",
       "Accept": stream ? "text/event-stream" : "*/*",
     };
+    if (auth?.orgId) {
+      headers["x-org-id"] = auth.orgId;
+      headers["x-opencode-org-id"] = auth.orgId;
+    }
+    if (url.endsWith("/messages")) headers["anthropic-version"] = ANTHROPIC_API_VERSION;
     return headers;
   }
 }

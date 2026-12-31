@@ -80,6 +80,20 @@ async function initAdapter() {
 
   const { runMigrationOnce } = await import("./migrate.js");
   await runMigrationOnce(adapter);
+
+  // A key whose route billed nothing kept its usage counters at zero while
+  // usageHistory already held its tokens, so the counters are repaired from
+  // the log on boot. Best-effort like the log itself: a failure must not stop
+  // boot, because the request path settles usage correctly either way.
+  try {
+    const { reconcileUsageFromLogs } = await import("./repos/apiKeysRepo.js");
+    const raised = await reconcileUsageFromLogs(adapter);
+    if (raised > 0) {
+      console.log(`[DB] raised API-key usage to the request-log totals for ${raised} key${raised === 1 ? "" : "s"}`);
+    }
+  } catch (error) {
+    console.warn(`[DB] could not reconcile API-key usage: ${error?.message || error}`);
+  }
   return adapter;
 }
 

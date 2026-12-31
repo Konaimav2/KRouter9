@@ -8,57 +8,63 @@ function getStatus(status, tool) {
   if (tool?.configType === "guide")
     return {
       label: "Installation guide",
-      glyph: "◇",
-      tone: "text-[var(--color-info)]",
+      tone: "info",
     };
   if (!status)
     return {
       label: "Unknown",
-      glyph: "○",
-      tone: "text-[var(--color-text-muted)]",
+      tone: "muted",
     };
   if (!status.installed)
     return {
       label: "Not installed",
-      glyph: "◇",
-      tone: "text-[var(--color-warning)]",
+      tone: "warning",
     };
   if (status.has9Router)
     return {
       label: "Connected",
-      glyph: "●",
-      tone: "text-[var(--color-success)]",
+      tone: "success",
     };
   return {
     label: "Not configured",
-    glyph: "◇",
-    tone: "text-[var(--color-warning)]",
+    tone: "warning",
   };
 }
 
-export default function ToolSummaryCard({ toolId, tool, status, rowNumber }) {
+export default function ToolSummaryCard({ toolId, tool, status }) {
   const state = getStatus(status, tool);
   const endpoint =
     status?.baseUrl ||
     status?.endpoint ||
     status?.model ||
     tool.settingsFile ||
-    tool.description;
+    "";
+  const showEndpoint = endpoint && endpoint !== tool.description;
+  const pillClass =
+    state.tone === "success"
+      ? "cli-status-pill cli-status-pill--success"
+      : state.tone === "warning"
+        ? "cli-status-pill cli-status-pill--warning"
+        : state.tone === "info"
+          ? "cli-status-pill cli-status-pill--info"
+          : "cli-status-pill";
 
   return (
-    <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-b-0 hover:bg-[var(--color-surface-hover)] grid gap-3 px-4 py-3 sm:grid-cols-[2.5rem_minmax(12rem,1fr)_minmax(12rem,1fr)_auto] sm:items-center">
-      <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">
-        {String(rowNumber).padStart(2, "0")}
-      </span>
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="grid size-8 shrink-0 place-items-center">
+    <Link
+      id={"tool-" + toolId}
+      href={`/dashboard/cli-tools/${toolId}`}
+      aria-label={`${tool.name} setup guide`}
+      className="cli-tool-row cli-tool-row--link group scroll-mt-24 no-underline sm:grid-cols-[minmax(0,1fr)_minmax(7rem,11rem)_1.5rem] sm:items-center"
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-compact)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
           {tool.image ? (
             <Image
               src={tool.image}
               alt=""
               width={32}
               height={32}
-              className="size-8 object-contain"
+              className="size-8 object-contain rounded-[var(--radius-compact)]"
               sizes="32px"
               onError={(event) => {
                 event.currentTarget.style.display = "none";
@@ -70,28 +76,27 @@ export default function ToolSummaryCard({ toolId, tool, status, rowNumber }) {
             <Icon name={tool.icon || "terminal"} />
           )}
         </span>
-        <div className="min-w-0">
-          <h3 className="text-sm font-medium">{tool.name}</h3>
-          <p className="text-xs text-[var(--color-text-muted)]">
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent)]">{tool.name}</span>
+          <span className="block truncate text-xs text-[var(--text-muted)]">
             {tool.description}
-          </p>
-        </div>
-      </div>
-      <div className="min-w-0">
-        <p className={`flex items-center gap-2 text-sm ${state.tone}`}>
-          <span aria-hidden="true">{state.glyph}</span>
+          </span>
+        </span>
+      </span>
+      <span className="flex min-w-0 flex-col items-start gap-1 sm:items-center">
+        <span className={pillClass}>
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
           <span>{state.label}</span>
-        </p>
-        <p className="data-text mt-1 truncate text-xs text-[var(--color-text-muted)]">
-          {endpoint}
-        </p>
-      </div>
-      <Link
-        href={`/dashboard/cli-tools/${toolId}`}
-        className="inline-flex min-h-11 items-center justify-center gap-2 border border-[var(--color-border)] px-3 text-sm hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-      >
-        Configure <Icon name="chevron_right" size={16} />
-      </Link>
-    </div>
+        </span>
+        {showEndpoint && (
+          <span className="data-text block max-w-full truncate text-xs text-[var(--text-muted)]">
+            {endpoint}
+          </span>
+        )}
+      </span>
+      <span className="hidden justify-self-end text-[var(--text-muted)] group-hover:text-[var(--accent)] sm:inline-flex" aria-hidden="true">
+        <Icon name="chevron_right" size={18} />
+      </span>
+    </Link>
   );
 }

@@ -13,10 +13,10 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const isOllamaLocal = provider === "ollama-local";
   const isCookie = authType === "cookie";
   const isXaiApiKey = provider === "xai" && !isCookie;
-  const credentialLabel = isCookie ? "Cookie Value" : provider === "qoder" ? "Personal Access Token (PAT)" : "API Key";
+  const credentialLabel = isCookie ? "Cookie Value" : provider === "qoder" || provider === "qoder-cn" ? "Personal Access Token (PAT)" : "API Key";
   const credentialPlaceholder = isCookie
     ? (provider === "grok-web" ? "sso=xxxxx... or just the raw value" : "eyJhbGciOi...")
-    : (isXaiApiKey ? "xai-..." : provider === "qoder" ? "pt-..." : "");
+    : (isXaiApiKey ? "xai-..." : provider === "qoder" || provider === "qoder-cn" ? "pt-..." : "");
 
   const isAzure = provider === "azure";
   const isCloudflareAi = provider === "cloudflare-ai";
@@ -47,9 +47,34 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [cliDetecting, setCliDetecting] = useState(false);
+  const [cliDetectError, setCliDetectError] = useState(null);
+
+  const handleCommandCodeAutoImport = async () => {
+    setCliDetecting(true);
+    setCliDetectError(null);
+    try {
+      const res = await fetch("/api/oauth/commandcode/auto-import");
+      const data = await res.json();
+      if (data.found && data.apiKey) {
+        setFormData((prev) => ({
+          ...prev,
+          name: prev.name || data.userName || data.keyName || "CommandCode CLI",
+          apiKey: data.apiKey,
+        }));
+      } else {
+        setCliDetectError(data.error || "Could not find Command Code credentials");
+      }
+    } catch {
+      setCliDetectError("Failed to auto-import from Command Code CLI");
+    } finally {
+      setCliDetecting(false);
+    }
+  };
+
   const bulkPlaceholder = isCloudflareAi
     ? `name1|sk-key1|acc123456\nname2|sk-key2|def789012\nsk-key-only-auto-named`
-    : provider === "qoder"
+    : provider === "qoder" || provider === "qoder-cn"
       ? `name1|pt-xxxxx\nname2|pt-yyyyy\npt-only-auto-named`
       : BULK_PLACEHOLDER;
 
@@ -234,22 +259,23 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
         {mode === "bulk" && !usesAwsCredentialForm && (
           <div className="flex flex-col gap-3">
-            <p className="text-xs text-text-muted">
+            <p className="text-xs text-[var(--text-muted)]">
               {isCloudflareAi
                 ? <>One key per line. Format: <code>name|apiKey|accountId</code> or just <code>apiKey</code> (auto-named by index).</>
-                : provider === "qoder"
+                : provider === "qoder" || provider === "qoder-cn"
                   ? <>One PAT per line. Format: <code>name|pt-...</code> or just <code>pt-...</code> (auto-named by index).</>
                   : <>One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).</>
               }
             </p>
             <textarea
-              className="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] focus:outline-none focus:ring-1 focus:ring-primary"
+              aria-label="Bulk keys"
+              className="provider-field provider-field--code min-h-[140px] w-full resize-y"
               placeholder={bulkPlaceholder}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
             />
             {bulkResult && (
-              <div className={`text-sm font-medium ${bulkResult.failed > 0 ? "text-yellow-400" : "text-green-400"}`}>
+              <div role="status" className={`text-sm font-medium ${bulkResult.failed > 0 ? "text-[var(--warning)]" : "text-[var(--success)]"}`}>
                 ✓ {bulkResult.success} added{bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ""}
               </div>
             )}
@@ -270,7 +296,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           placeholder={isOllamaLocal ? "Ollama Local" : "Production Key"}
         />
         {isOllamaLocal && (
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Input
               label="Ollama Host URL"
               value={formData.ollamaHostUrl}
@@ -278,15 +304,30 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               placeholder="http://localhost:11434"
               className="flex-1"
             />
-            <div className="pt-6">
-              <Button onClick={handleValidate} disabled={validating || saving} variant="secondary">
-                {validating ? "Checking..." : "Check"}
-              </Button>
+            <Button onClick={handleValidate} disabled={validating || saving} variant="secondary">
+              {validating ? "Checking..." : "Check"}
+            </Button>
+          </div>
+        )}
+        {provider === "commandcode" && (
+          <div className="provider-notice items-start justify-between sm:items-center">
+            <div>
+              <div className="text-xs font-medium text-[var(--text)]">Command Code CLI detected?</div>
+              <div className="text-xs text-[var(--text-muted)]">Import API key directly from ~/.commandcode/auth.json</div>
+              {cliDetectError && <div role="alert" className="mt-1 text-xs text-[var(--danger)]">{cliDetectError}</div>}
             </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={handleCommandCodeAutoImport}
+              disabled={cliDetecting || saving}
+            >
+              {cliDetecting ? "Importing..." : "Import from CLI"}
+            </Button>
           </div>
         )}
         {!isOllamaLocal && (
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Input
               label={credentialLabel}
               type={isCookie ? "text" : "password"}
@@ -295,25 +336,23 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               placeholder={credentialPlaceholder}
               className="flex-1"
             />
-            <div className="pt-6">
-              <Button onClick={handleValidate} disabled={!apiKeySatisfied() || validating || saving} variant="secondary">
-                {validating ? "Checking..." : "Check"}
-              </Button>
-            </div>
+            <Button onClick={handleValidate} disabled={!apiKeySatisfied() || validating || saving} variant="secondary">
+              {validating ? "Checking..." : "Check"}
+            </Button>
           </div>
         )}
         {isXaiApiKey && (
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-[var(--text-muted)]">
             Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
           </p>
         )}
         {isCookie && authHint && (
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-[var(--text-muted)]">
             {authHint}
             {website && (
               <>
                 {" "}
-                <a href={website} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                <a href={website} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] underline">
                   Open {website.replace(/^https?:\/\//, "")}
                 </a>
               </>
@@ -337,7 +376,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           />
         )}
         {isOllamaLocal && (
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-[var(--text-muted)]">
             Leave blank to use <code>http://localhost:11434</code>. For remote Ollama, enter the full host URL (e.g. <code>http://192.168.1.10:11434</code>).
           </p>
         )}
@@ -347,33 +386,33 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           </Badge>
         )}
         {error && (
-          <p className="text-xs text-red-500 break-words">{error}</p>
+          <p role="alert" className="break-words text-xs text-[var(--danger)]">{error}</p>
         )}
         {isCompatible && (
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-[var(--text-muted)]">
             Enter the model ID exactly as your compatible endpoint expects it. This model will be saved as the connection default.
           </p>
         )}
         {isCloudflareAi && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Cloudflare Workers AI</h3>
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Cloudflare Workers AI</h3>
             <Input
               label="Account ID"
               value={cloudflareData.accountId}
               onChange={(e) => setCloudflareData({ ...cloudflareData, accountId: e.target.value })}
               placeholder="abc123def456..."
             />
-            <p className="text-xs text-text-muted mt-2">
-              Find your Account ID in the right sidebar of <a href="https://dash.cloudflare.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">dash.cloudflare.com</a>
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
+              Find your Account ID in the right sidebar of <a href="https://dash.cloudflare.com" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] underline">dash.cloudflare.com</a>
             </p>
           </div>
         )}
         {usesAwsCredentialForm && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">AWS Bedrock Credentials</h3>
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">AWS Bedrock Credentials</h3>
             <div className="flex flex-col gap-3">
               <Input
-                label="AWS Profile (SSO — recommended)"
+                label="AWS Profile (SSO, recommended)"
                 value={bedrockData.profile}
                 onChange={(e) => setBedrockData({ ...bedrockData, profile: e.target.value })}
                 placeholder="my-sso-profile"
@@ -385,7 +424,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 placeholder="us-east-1"
               />
             </div>
-            <p className="text-xs text-text-muted mt-2">
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
               Set a profile from <code>~/.aws/config</code> on the gateway host and leave the API key empty, then run
               {" "}<code>aws sso login --profile {bedrockData.profile || "my-sso-profile"}</code> there.
               Credentials refresh automatically. Profile mode requires the optional AWS credential provider package.
@@ -398,22 +437,22 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 placeholder="AKIA..."
               />
               <Input
-                label="Session Token (only for temporary ASIA… keys)"
+                label="Session Token (only for temporary ASIA... keys)"
                 type="password"
                 value={bedrockData.sessionToken}
                 onChange={(e) => setBedrockData({ ...bedrockData, sessionToken: e.target.value })}
                 placeholder="FwoGZXIvYXdz..."
               />
             </div>
-            <p className="text-xs text-text-muted mt-2">
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
               For static keys instead: put the AWS <strong>secret</strong> access key in the API Key
               field above and the access key id here. A profile, if set, takes precedence.
             </p>
           </div>
         )}
         {isAzure && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Azure OpenAI Configuration</h3>
             <div className="flex flex-col gap-3">
               <Input
                 label="Azure Endpoint"
@@ -462,12 +501,12 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         />
 
         {(proxyPools || []).length === 0 && (
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-[var(--text-muted)]">
             No active proxy pools available. Create one in Proxy Pools page first.
           </p>
         )}
 
-        {/* U1/U2: no per-key User-Agent — keys inherit the provider-level UA
+        {/* U1/U2: no per-key User-Agent; keys inherit the provider-level UA
             set on the provider/node. See EditCompatibleNodeModal. */}
 
         <Input
@@ -476,13 +515,13 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           onChange={(e) => setCustomHeadersText(e.target.value)}
           placeholder='{"X-Title": "myapp", "HTTP-Referer": "https://my.app"}'
         />
-        {headersError && <p className="text-xs text-error">{headersError}</p>}
+        {headersError && <p role="alert" className="text-xs text-[var(--danger)]">{headersError}</p>}
 
-        <p className="text-xs text-text-muted">
+        <p className="text-xs text-[var(--text-muted)]">
           Sent with every upstream request from this connection; overrides defaults.
         </p>
 
-        <p className="text-xs text-text-muted">
+        <p className="text-xs text-[var(--text-muted)]">
           Legacy manual proxy fields are still accepted by API for backward compatibility.
         </p>
 

@@ -5,12 +5,31 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { DATA_DIR } from "@/lib/dataDir";
 import { getSettings } from "@/lib/localDb";
+import { hasValidCliToken } from "@/lib/auth/cliToken";
+
+export { hasValidCliToken };
 
 const DEFAULT_PASSWORD = "123456";
 const SESSION_MAX_AGE_SEC = 24 * 60 * 60;
 
+// Values that shipped in docker-compose.yml / docs. A secret everyone can read is
+// not a secret: it would let anyone mint a valid auth_token offline.
+const PUBLISHED_JWT_SECRETS = new Set([
+  "change-me",
+  "change-me-to-a-long-random-secret",
+  "changeme",
+  "secret",
+  "jwt-secret",
+]);
+
 function loadJwtSecret() {
-  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  const fromEnv = process.env.JWT_SECRET?.trim();
+  if (fromEnv && !PUBLISHED_JWT_SECRETS.has(fromEnv)) return fromEnv;
+  if (fromEnv) {
+    console.warn(
+      "[auth] JWT_SECRET is a published placeholder value. Generating a private secret instead — set JWT_SECRET to a random value (e.g. `openssl rand -hex 32`)."
+    );
+  }
   const file = path.join(DATA_DIR, "jwt-secret");
   try {
     return fs.readFileSync(file, "utf8").trim();
@@ -81,4 +100,46 @@ export async function verifyDashboardPassword(password) {
   if (storedHash) return bcrypt.compare(password, storedHash);
   const initialPassword = process.env.INITIAL_PASSWORD || DEFAULT_PASSWORD;
   return password === initialPassword;
+}
+
+function getAuthTokenCookie(request) {
+  const fromCookies = request?.cookies?.get?.("auth_token")?.value;
+  if (typeof fromCookies === "string" && fromCookies) return fromCookies;
+  const cookieHeader = request?.headers?.get?.("cookie");
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === "auth_token") {
+      const value = part.slice(idx + 1).trim();
+      if (!value) return null;
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    }
+  }
+  return null;
+}
+
+export async function hasValidDashboardSession(request) {
+  return verifyDashboardAuthToken(getAuthTokenCookie(request));
+}
+
+// Route-level authorization for dashboard management endpoints. Defaults to
+// matching dashboardGuard's PROTECTED_API_PATHS semantics (requireLogin=false
+// lets requests through). Sensitive routes must pass allowDisabledLogin:false.
+export async function isDashboardRequestAuthorized(request, { allowDisabledLogin = true } = {}) {
+  if (await hasValidCliToken(request)) return true;
+  if (await hasValidDashboardSession(request)) return true;
+  if (allowDisabledLogin) {
+    try {
+      const settings = await getSettings();
+      if (settings && settings.requireLogin === false) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

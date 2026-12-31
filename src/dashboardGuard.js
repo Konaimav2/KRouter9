@@ -1,24 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSettings, validateApiKey } from "@/lib/localDb";
-import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
+import { hasValidCliToken } from "@/lib/auth/cliToken";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { extractApiKey as extractRequestApiKey } from "@/lib/apiKeyCredentials.js";
-
-const CLI_TOKEN_HEADER = "x-9r-cli-token";
-const CLI_TOKEN_SALT = "9r-cli-auth";
-
-let cachedCliToken = null;
-async function getCliToken() {
-  if (!cachedCliToken) cachedCliToken = await getConsistentMachineId(CLI_TOKEN_SALT);
-  return cachedCliToken;
-}
-
-async function hasValidCliToken(request) {
-  const token = request.headers.get(CLI_TOKEN_HEADER);
-  if (!token) return false;
-  return token === await getCliToken();
-}
 
 // Public API paths — no auth required (LLM API has its own key auth inside handler).
 const PUBLIC_API_PATHS = [
@@ -34,6 +19,16 @@ const PUBLIC_API_PATHS = [
   "/api/settings/require-login",
   // Public API documentation (spec + reference page).
   "/api/docs",
+  // Command Code sign-in hand-off: the studio posts the key from its own origin
+  // without a session cookie, and the relay script is fetched by `curl | node`.
+  "/api/oauth/commandcode/callback",
+  "/api/oauth/commandcode/relay.mjs",
+  // Signed ammail inbox webhook — external worker authenticates with the
+  // configured HMAC secret inside the route, not a dashboard cookie.
+  "/api/automation/ammail/webhook",
+  // Public handoff share links — unguessable token is the capability; returns
+  // only the shared key's own metadata/secret, never provider credentials.
+  "/api/share",
 ];
 
 // Public top-level prefixes (LLM API endpoints with their own API key auth).
@@ -48,12 +43,37 @@ const ALWAYS_PROTECTED = [
   "/api/version/update",
   "/api/oauth/cursor/auto-import",
   "/api/oauth/kiro/auto-import",
+  "/api/oauth/commandcode/auto-import",
+  "/api/oauth/zed/auto-import",
   // Dashboard playground runs inference with the server's own provider
   // credentials and skips the end-user API-key requirement. It MUST require a
   // real dashboard session/CLI token even when requireLogin is disabled,
   // otherwise an internet-exposed instance becomes free inference.
   "/api/dashboard/chat/completions",
+  // Playground session history contains private chat transcripts; require a
+  // real dashboard session/CLI token even when login is disabled.
+  "/api/dashboard/playground",
+  // Model ping route runs inference/embeddings/images/STT through the internal
+  // /v1 endpoints with the first active gateway key. Same threat as the
+  // playground: require a real dashboard session/CLI token regardless of
+  // requireLogin so a login-disabled instance cannot be used as free inference.
+  "/api/models/test",
+  // Batch provider test runs stored-credential probes and mutates testStatus /
+  // refreshed tokens in the DB. Same threat as the provider-scoped test routes.
+  "/api/providers/test-batch",
 ];
+
+// Dynamic always-protected routes (provider-scoped test routes also call the
+// internal inference endpoints / stored upstream credentials).
+const ALWAYS_PROTECTED_PATTERNS = [
+  /^\/api\/providers\/[^/]+\/test$/,
+  /^\/api\/providers\/[^/]+\/test-models$/,
+];
+
+function isAlwaysProtected(pathname) {
+  if (ALWAYS_PROTECTED.some((p) => pathname.startsWith(p))) return true;
+  return ALWAYS_PROTECTED_PATTERNS.some((re) => re.test(pathname));
+}
 
 // Require auth, but allow through if requireLogin is disabled
 const PROTECTED_API_PATHS = [
@@ -89,10 +109,18 @@ const LOCAL_ONLY_PATHS = [
   "/api/tunnel/disable",
   "/api/oauth/cursor/auto-import",
   "/api/oauth/kiro/auto-import",
+  "/api/oauth/commandcode/auto-import",
+  "/api/oauth/zed/auto-import",
   "/api/auth/reset-password",
   "/api/headroom/start",
   "/api/headroom/stop",
   "/api/headroom/proxy",
+  "/api/headroom/restart",
+  "/api/headroom/extras",
+  // PXPIPE install/start/restart spawn package installs and host processes.
+  "/api/pxpipe/",
+  // CodeBuddy automation spawns Python browser processes (and test-proxy is spawnSync).
+  "/api/automation/codebuddy",
 ];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -160,10 +188,13 @@ async function canAccessPublicLlmApi(request) {
   return await hasValidApiKey(request);
 }
 
-async function canAccessLocalOnlyRoute(request) {
+async function canAccessLocalOnlyRoute(request, { requireSession = false } = {}) {
   if (await hasValidCliToken(request)) return true;
   // Browser on host: loopback Host + Origin (blocks tunnel/CSRF) + auth (JWT or requireLogin=false)
-  if (isLocalRequest(request) && await isAuthenticated(request)) return true;
+  if (isLocalRequest(request)) {
+    if (requireSession) return await hasValidToken(request);
+    if (await isAuthenticated(request)) return true;
+  }
   return false;
 }
 
@@ -199,6 +230,7 @@ export const __test__ = {
   extractApiKey,
   canAccessPublicLlmApi,
   canAccessLocalOnlyRoute,
+  isAlwaysProtected,
 };
 
 export async function proxy(request) {
@@ -206,13 +238,17 @@ export async function proxy(request) {
 
   // Local-only gate for spawn-capable / host-secret routes.
   if (LOCAL_ONLY_PATHS.some((p) => pathname.startsWith(p))) {
-    if (!(await canAccessLocalOnlyRoute(request))) {
+    // Password reset clears the stored hash: require a real CLI token or JWT
+    // even when requireLogin=false (a localhost browser without a session must
+    // not be able to downgrade the dashboard to the default password).
+    const requireSession = pathname.startsWith("/api/auth/reset-password");
+    if (!(await canAccessLocalOnlyRoute(request, { requireSession }))) {
       return NextResponse.json({ error: "Local only: CLI token required" }, { status: 403 });
     }
   }
 
   // Always protected - require valid JWT or local CLI token (machineId-based)
-  if (ALWAYS_PROTECTED.some((p) => pathname.startsWith(p))) {
+  if (isAlwaysProtected(pathname)) {
     if (await hasValidCliToken(request) || await hasValidToken(request))
       return NextResponse.next();
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

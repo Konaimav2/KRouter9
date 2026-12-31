@@ -41,19 +41,18 @@ const moduleMocks = {
   react: testReact,
   "lucide-react": {
     Check: Icon,
-    ChevronDown: Icon,
     Clipboard: Icon,
     Trash2: Icon,
   },
   "@/shared/components/overlays": {
     ConfirmDialog: ({ open, title }) => open ? React.createElement("div", { role: "dialog" }, title) : null,
-    PopoverMenu: ({ open, label, children }) => open
-      ? React.createElement("div", { role: "menu", "aria-label": label }, children)
-      : null,
   },
   "@/shared/constants/config": { CONSOLE_LOG_CONFIG: { maxLines: 500 } },
   "./tokenRefreshSpam": { filterTokenRefreshSpam },
   "@/lib/proxyMask.js": { redactSensitiveText },
+  "@/shared/components/LoadFailedState": function LoadFailedState({ title, message }) {
+    return React.createElement("div", { role: "alert" }, title, message);
+  },
 };
 
 const clientModule = { exports: {} };
@@ -92,6 +91,28 @@ function clientTree() {
   return ConsoleLogClient();
 }
 
+const LEVELS = ["ERROR", "WARN", "INFO", "LOG", "DEBUG"];
+
+function levelChip(level) {
+  return findElement(
+    clientTree(),
+    (node) =>
+      node.type === "button" &&
+      typeof node.props["aria-pressed"] === "boolean" &&
+      React.Children.toArray(node.props.children).includes(level),
+  );
+}
+
+function chipCount(level) {
+  const chip = levelChip(level);
+  const countSpan = findElement(chip, (node) => node.type === "span");
+  return React.Children.toArray(countSpan.props.children).join("");
+}
+
+function pressedLevels() {
+  return LEVELS.filter((level) => levelChip(level).props["aria-pressed"] === true);
+}
+
 describe("Wave C console levels affordance", () => {
   beforeEach(() => {
     hookHarness.cursor = 0;
@@ -102,22 +123,43 @@ describe("Wave C console levels affordance", () => {
     ];
   });
 
-  it("shows all, subset, and zero selected counts on the Levels button", () => {
-    expect(renderClient()).toContain("Levels (5/5)");
-    const toggle = findElement(clientTree(), (n) => n.type === "button" && n.props["aria-haspopup"] === "menu");
-    toggle.props.onClick();
+  it("toggles visible level chips through all, subset, zero, and restored counts", () => {
+    const initial = renderClient();
+    expect(initial).toContain("request accepted");
+    expect(initial).toContain("request failed");
+    expect(initial).toContain("2 visible / 2 retained");
+    expect(pressedLevels()).toEqual(LEVELS);
+    expect(chipCount("ERROR")).toBe("1");
+    expect(chipCount("INFO")).toBe("1");
+    expect(chipCount("WARN")).toBe("0");
+    expect(chipCount("LOG")).toBe("0");
+    expect(chipCount("DEBUG")).toBe("0");
+
     for (const level of ["INFO", "LOG", "DEBUG"]) {
-      const label = findElement(clientTree(), (n) => n.type === "label" && n.props.role === "menuitemcheckbox" && React.Children.toArray(n.props.children).includes(level));
-      findElement(label, (n) => n.type === "input").props.onChange();
+      levelChip(level).props.onClick();
     }
-    expect(renderClient()).toContain("Levels (2/5)");
-    expect(renderClient()).toContain("request failed");
-    expect(renderClient()).not.toContain("request accepted");
+    const subset = renderClient();
+    expect(pressedLevels()).toEqual(["ERROR", "WARN"]);
+    expect(subset).toContain("request failed");
+    expect(subset).not.toContain("request accepted");
+    expect(subset).toContain("1 visible / 2 retained");
+
     for (const level of ["ERROR", "WARN"]) {
-      const label = findElement(clientTree(), (n) => n.type === "label" && n.props.role === "menuitemcheckbox" && React.Children.toArray(n.props.children).includes(level));
-      findElement(label, (n) => n.type === "input").props.onChange();
+      levelChip(level).props.onClick();
     }
-    expect(renderClient()).toContain("Levels (0/5)");
-    expect(renderClient()).toContain("No logs match these filters.");
+    const empty = renderClient();
+    expect(pressedLevels()).toEqual([]);
+    expect(empty).toContain("No logs match these filters.");
+    expect(empty).toContain("0 visible / 2 retained");
+
+    for (const level of LEVELS) {
+      levelChip(level).props.onClick();
+    }
+    const restored = renderClient();
+    expect(pressedLevels()).toEqual(LEVELS);
+    expect(restored).toContain("request accepted");
+    expect(restored).toContain("request failed");
+    expect(restored).toContain("2 visible / 2 retained");
+    expect(restored).not.toContain("No logs match these filters.");
   });
 });

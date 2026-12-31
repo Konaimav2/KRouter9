@@ -1,10 +1,11 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { LOCALES, LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
 import { reloadTranslations } from "@/i18n/runtime";
+import { useOverlayLayer } from "@/shared/components/Modal";
 
 function getLocaleFromCookie() {
   if (typeof document === "undefined") return "en";
@@ -62,6 +63,7 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
   const [isPending, setIsPending] = useState(false);
   const [internalOpen, setInternalOpen] = useState(false);
   const modalRef = useRef(null);
+  const headingId = useId();
 
   const isControlled = typeof controlledOpen === "boolean";
   const isOpen = isControlled ? controlledOpen : internalOpen;
@@ -72,6 +74,15 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
       setInternalOpen(value);
     }
   };
+  const handleClose = useCallback(() => {
+    if (isControlled) {
+      if (onClose) onClose(locale);
+    } else {
+      setInternalOpen(false);
+    }
+  }, [isControlled, onClose, locale]);
+
+  useOverlayLayer({ isOpen, onClose: handleClose, panelRef: modalRef });
 
   useEffect(() => {
     setLocale(getLocaleFromCookie());
@@ -117,46 +128,55 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
       {/* Trigger button */}
       {!hideTrigger && (
         <button
+          type="button"
           onClick={() => setIsOpen(!isOpen)}
           disabled={isPending}
-          className="flex items-center gap-2 px-3 py-2 rounded-lg text-text-muted hover:text-text-main hover:bg-surface/60 transition-colors"
+          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-wait disabled:opacity-70"
           title="Language"
           data-i18n-skip="true"
         >
-          <Icon name="language" className="text-[20px]" />
+          <Icon name="language" size={20} />
           <span className="text-sm font-medium">{getLocaleInfo(locale).name}</span>
-          <span className="text-lg">{getLocaleInfo(locale).flag}</span>
+          <span className="text-lg" aria-hidden="true">{getLocaleInfo(locale).flag}</span>
         </button>
       )}
 
       {/* Portal modal - renders at document.body to avoid parent layout constraints */}
       {isOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" data-i18n-skip="true">
+        <div className="wr-language-overlay fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4" data-i18n-skip="true">
           {/* Overlay */}
-          <div
-            className="absolute inset-0 bg-black/30 backdrop-blur-sm"
-            onClick={() => setIsOpen(false)}
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Close dialog"
+            className="wr-overlay-scrim absolute inset-0 bg-[var(--overlay)]"
+            onClick={handleClose}
           />
 
           {/* Modal content */}
           <div
             ref={modalRef}
-            className="relative w-full bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-w-2xl flex flex-col max-h-[80vh]"
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={headingId}
+            className="wr-language-modal relative flex max-h-[80vh] w-full max-w-[640px] flex-col overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text)] shadow-[var(--shadow-modal)] focus:outline-none"
           >
             {/* Modal header */}
-            <div className="flex items-center justify-between p-3 border-b border-black/5 dark:border-white/5">
-              <h2 className="text-lg font-semibold text-text-main">Select Language</h2>
+            <div className="flex min-h-[60px] items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-3 py-2">
+              <h2 id={headingId} className="text-lg font-semibold text-[var(--text)]">Select Language</h2>
               <button
-                onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg text-text-muted hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                type="button"
+                onClick={handleClose}
+                className="inline-flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
                 aria-label="Close"
               >
-                <Icon name="close" className="text-[20px]" />
+                <Icon name="close" size={20} />
               </button>
             </div>
 
             {/* Modal body - fixed grid columns, equal sizing */}
-            <div className="p-6 overflow-y-auto flex-1">
+            <div className="flex-1 overflow-y-auto p-6">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-2">
                 {LOCALES.map((item) => {
                   const active = locale === item;
@@ -164,20 +184,22 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
                   return (
                     <button
                       key={item}
+                      type="button"
                       onClick={() => handleSetLocale(item)}
                       disabled={isPending}
-                      className={`flex flex-col items-center justify-start gap-1 px-2 py-3 rounded-lg text-xs font-medium transition-colors w-full ${
+                      aria-pressed={active}
+                      className={`wr-language-option flex min-h-11 w-full flex-col items-center justify-start gap-1 rounded-[var(--radius-control)] border px-2 py-3 text-xs font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${
                         active
-                          ? "bg-primary/15 text-primary ring-2 ring-primary"
-                          : "text-text-main hover:bg-black/5 dark:hover:bg-white/5"
-                      } ${isPending ? "opacity-70 cursor-wait" : ""}`}
+                          ? "border-[var(--accent)] bg-[var(--accent-pill-bg)] text-[var(--accent)]"
+                          : "border-transparent text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                      } ${isPending ? "cursor-wait opacity-70" : ""}`}
                       title={info.name}
                     >
-                      <span className="text-2xl">{info.flag}</span>
-                      {/* Fixed 2-line height so all cards are uniform */}
-                      <span className="text-center leading-tight line-clamp-2 h-8 flex items-center">{info.name}</span>
+                      <span className="text-2xl" aria-hidden="true">{info.flag}</span>
+                      {/* 2-line min height so all cards are uniform and can wrap */}
+                      <span className="flex min-h-8 items-center text-center leading-tight line-clamp-2">{info.name}</span>
                       {active && (
-                        <Icon name="check" className="text-sm" />
+                        <Icon name="check" size={14} />
                       )}
                     </button>
                   );

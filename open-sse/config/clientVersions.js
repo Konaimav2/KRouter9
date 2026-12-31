@@ -36,8 +36,9 @@
 import { platform, arch } from "os";
 
 // ─── Claude Code (claude-cli) ──────────────────────────────────────────
-// 2.1.258 (2026-09-02) — latest release; supports Fable 5.1 and updated flags.
-export const CLAUDE_CODE_VERSION = "2.1.258";
+// 2.1.322 — floor for the claude-cli fingerprint; the live value follows npm
+// (utils/claudeCliVersion.js) and outbound headers are rewritten in proxyAwareFetch.
+export const CLAUDE_CODE_VERSION = "2.1.322";
 export const CLAUDE_CLI_USER_AGENT = `claude-cli/${CLAUDE_CODE_VERSION} (external, sdk-cli)`;
 
 // Anthropic-Beta flag set — Anthropic adds/removes flags per release. We
@@ -74,8 +75,8 @@ export const CLAUDE_STAINLESS = {
 // 0.149.1 (2026-08-24). Two surfaces:
 //   - codex_cli_rs/<v>  → User-Agent header on /responses, /chat, /v1/chat
 //   - ?client_version=  → query param on /backend-api/codex/models (gating)
-export const CODEX_CLI_VERSION = "0.149.1";
-export const CODEX_USER_AGENT = `codex_cli_rs/${CODEX_CLI_VERSION}`;
+import { CODEX_CLI_VERSION, CODEX_USER_AGENT } from "./codexIdentity.js";
+export { CODEX_CLI_VERSION, CODEX_USER_AGENT };
 // Antigravity-style codex_cli_rs gating is identical.
 export const CODEX_MODELS_CLIENT_VERSION = CODEX_CLI_VERSION;
 
@@ -99,9 +100,9 @@ export const CURSOR_VERSION = "3.17.8";
 export const CURSOR_CONNECT_ES_VERSION = "1.6.1";
 
 // ─── Antigravity ───────────────────────────────────────────────────────
-// Antigravity IDE Desktop 2.11.0 (2026-08-28: Gemini 3.8 Flash support, daily host quota).
-// Antigravity CLI is on a separate line (1.1.20, released 2026-08-25) — the IDE is what we impersonate.
-export const ANTIGRAVITY_IDE_VERSION = "2.11.0";
+// Antigravity Hub Desktop 2.33.0. The version mirrors src/mitm/antigravityIdeVersion.js
+// (one source, checked by the node-UA sync test); the CLI is a separate line.
+export const ANTIGRAVITY_IDE_VERSION = "2.33.0";
 export const ANTIGRAVITY_IDE_USER_AGENT = (() => {
   // macOS arm64 is the official captured fingerprint; we keep the
   // platform stable even when zenrouter runs on Linux/Windows because
@@ -113,7 +114,7 @@ export const ANTIGRAVITY_IDE_USER_AGENT = (() => {
     : os === "win32"
       ? (a === "arm64" ? "windows/arm64" : "windows/x64")
       : (a === "arm64" ? "linux/arm64" : "linux/x64");
-  return `antigravity/ide/${ANTIGRAVITY_IDE_VERSION} ${osToken}`;
+  return `antigravity/hub/${ANTIGRAVITY_IDE_VERSION} ${osToken}`;
 })();
 
 // Antigravity MITM override is now opt-in. Default OFF — upstream

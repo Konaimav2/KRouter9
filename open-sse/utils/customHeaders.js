@@ -7,13 +7,20 @@ const MAX_HEADERS = 50;
 const MAX_NAME_LEN = 128;
 const MAX_VALUE_LEN = 8192;
 const TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
-const RESERVED = new Set([
+// Shared reserved set: request-structure / auth / hop-by-hop headers that
+// neither per-connection customHeaders nor provider header overrides may set.
+// The provider overrides API route imports this same set (single source of truth).
+export const RESERVED_CUSTOM_HEADERS = new Set([
   "authorization",
+  "proxy-authorization",
   "cookie",
   "set-cookie",
   "host",
   "content-length",
   "content-type",
+  "connection",
+  "transfer-encoding",
+  "upgrade",
   "x-api-key",
   "api-key",
   "x-goog-api-key",
@@ -34,9 +41,34 @@ export function applyCustomHeaders(target, customHeaders) {
     if (!name || name.length > MAX_NAME_LEN) continue;
     if (!TOKEN_RE.test(name)) continue;
     if (/[\r\n]/.test(val)) continue;
-    if (RESERVED.has(name)) continue;
+    if (RESERVED_CUSTOM_HEADERS.has(name)) continue;
     target[name] = val.slice(0, MAX_VALUE_LEN);
     applied++;
+  }
+  return target;
+}
+
+/**
+ * Apply per-provider header overrides (settings.providerOverrides[provider]) to
+ * a ready request-header object, in place. Uses the same sanitizer as per-
+ * connection custom headers, so reserved auth/host names can never be
+ * overridden. Preserves the override's original header-name casing when it
+ * replaces an existing header (e.g. registry "User-Agent").
+ */
+export function applyProviderOverrides(target, providerOverrides) {
+  const headers = providerOverrides?.headers ?? providerOverrides;
+  if (!headers || typeof headers !== "object" || Array.isArray(headers)) return target;
+  const sanitized = applyCustomHeaders({}, headers);
+  const originalNames = new Map();
+  for (const key of Object.keys(headers)) {
+    originalNames.set(String(key).trim().toLowerCase(), String(key).trim());
+  }
+  for (const [lowerName, value] of Object.entries(sanitized)) {
+    const name = originalNames.get(lowerName) || lowerName;
+    for (const existing of Object.keys(target)) {
+      if (existing !== name && existing.toLowerCase() === lowerName) delete target[existing];
+    }
+    target[name] = value;
   }
   return target;
 }

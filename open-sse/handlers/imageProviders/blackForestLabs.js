@@ -1,6 +1,8 @@
 // Black Forest Labs (FLUX) — async submit + polling_url
 import { sleep, nowSec, POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
+import { FETCH_CONNECT_TIMEOUT_MS } from "../../config/runtimeConfig.js";
+import { buildTimeoutSignal } from "../../utils/fetchTimeout.js";
 
 const BASE_URL = PROVIDER_MEDIA["black-forest-labs"]?.imageConfig?.baseUrl;
 
@@ -21,14 +23,18 @@ export default {
     if (body.image) req.image_prompt = body.image;
     return req;
   },
-  async parseResponse(response, { headers }) {
+  async parseResponse(response, { headers, signal } = { headers: {} }) {
     const data = await response.json();
     const pollingUrl = data.polling_url;
     if (!pollingUrl) throw new Error("BFL: no polling_url returned");
     const deadline = Date.now() + POLL_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await sleep(POLL_INTERVAL_MS);
-      const r = await fetch(pollingUrl, { headers: { "x-key": headers["x-key"], "Accept": "application/json" } });
+      const pollSignal = buildTimeoutSignal(FETCH_CONNECT_TIMEOUT_MS, signal);
+      const r = await fetch(pollingUrl, {
+        headers: { "x-key": headers["x-key"], "Accept": "application/json" },
+        ...(pollSignal ? { signal: pollSignal } : {}),
+      });
       if (!r.ok) throw new Error(`BFL status ${r.status}`);
       const s = await r.json();
       if (s.status === "Ready") return s;

@@ -15,6 +15,7 @@ export function parseDataUri(url) {
 import { lookup } from "node:dns/promises";
 import { Agent } from "undici";
 import { MAX_IMAGE_BYTES, FETCH_TIMEOUT_MS, IMAGE_SIGNATURES, BLOCKED_HOSTS } from "../../config/mediaConfig.js";
+import { buildTimeoutSignal } from "../../utils/fetchTimeout.js";
 
 // True if an IPv4/IPv6 address is private/reserved (SSRF target).
 function isPrivateIp(ip) {
@@ -84,9 +85,7 @@ export async function fetchImageAsBase64(imageUrl, options = {}) {
   const pinnedIps = await resolvePinnedIps(url.hostname);
   if (!pinnedIps) return null;
 
-  const controller = new AbortController();
-  const timeout = signal ? null : setTimeout(() => controller.abort(), timeoutMs);
-  const fetchSignal = signal || controller.signal;
+  const fetchSignal = buildTimeoutSignal(timeoutMs, signal);
 
   // Pin connect to the validated IP so no second DNS resolution can rebind (TOCTOU fix).
   const dispatcher = new Agent({
@@ -95,7 +94,11 @@ export async function fetchImageAsBase64(imageUrl, options = {}) {
 
   try {
     // redirect:"manual" prevents a public URL redirecting to a private one (SSRF bypass).
-    const response = await fetch(imageUrl, { signal: fetchSignal, redirect: "manual", dispatcher });
+    const response = await fetch(imageUrl, {
+      ...(fetchSignal ? { signal: fetchSignal } : {}),
+      redirect: "manual",
+      dispatcher,
+    });
     if (!response.ok || !response.body) return null;
 
     // Stream-read with a hard byte cap to avoid loading huge payloads into memory.
@@ -118,7 +121,6 @@ export async function fetchImageAsBase64(imageUrl, options = {}) {
   } catch {
     return null;
   } finally {
-    if (timeout) clearTimeout(timeout);
     dispatcher.close().catch(() => {});
   }
 }

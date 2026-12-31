@@ -94,16 +94,33 @@ import Save from "lucide-react/dist/esm/icons/save";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check";
 import Star from "lucide-react/dist/esm/icons/star";
 
+import CircleHelp from "lucide-react/dist/esm/icons/circle-help";
+import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal";
+import Globe from "lucide-react/dist/esm/icons/globe";
+import Users from "lucide-react/dist/esm/icons/users";
+import ListPlus from "lucide-react/dist/esm/icons/list-plus";
+import Cast from "lucide-react/dist/esm/icons/cast";
+import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
+import ScanLine from "lucide-react/dist/esm/icons/scan-line";
+import WifiOff from "lucide-react/dist/esm/icons/wifi-off";
+import MonitorSmartphone from "lucide-react/dist/esm/icons/monitor-smartphone";
+import Brain from "lucide-react/dist/esm/icons/brain";
+import Brackets from "lucide-react/dist/esm/icons/brackets";
+import Brush from "lucide-react/dist/esm/icons/brush";
+import Mic from "lucide-react/dist/esm/icons/mic";
+import Clapperboard from "lucide-react/dist/esm/icons/clapperboard";
+import Music from "lucide-react/dist/esm/icons/music";
+import Package from "lucide-react/dist/esm/icons/package";
 
 const ICONS = {
-  add: Plus, api: Link2, account_circle: User, account_tree: GitBranch, arrow_downward: ArrowDown,
+  add: Plus, api: Link2, link: Link2, account_circle: User, account_tree: GitBranch, arrow_downward: ArrowDown,
   arrow_upward: ArrowUp, arrow_back: ArrowLeft, arrow_forward: ArrowRight,
   bar_chart: BarChart3, bolt: Bolt, business: Building2, cancel: XCircle, check: Check, check_circle: CheckCircle2,
   chevron_down: ChevronDown, chevron_left: ChevronLeft, chevron_right: ChevronRight,
   close: X, code: Code2, computer: Monitor, content_copy: Copy, copy: Copy, data_object: Braces, data_usage: Gauge, delete: Trash2,
   cookie: Cookie, description: FileText, dns: Database, edit: Settings, error: AlertCircle,
   download: Download, expand_more: ChevronDown, extension: Zap, file_upload: FileUp, gavel: Gavel, graphic_eq: Activity,
-  grid_view: Layers3, history: PanelLeft, image: Image, info: AlertCircle,
+  grid_view: Layers3, history: PanelLeft, image: Image, info: AlertCircle, inventory_2: Package, package: Package,
   hub: Network, key: KeyRound, language: Languages, layers: Layers3, lan: Network,
   link_off: Link2Off, lock: Lock, lock_open: LockOpen, logout: LogOut, menu: Menu, menu_book: BookOpen, moon: Moon,
   monitor_heart: HeartPulse, more_horiz: MoreHorizontal, open_in_new: ExternalLink, pause: Pause, pause_circle: CirclePause,
@@ -115,8 +132,11 @@ const ICONS = {
   warning: AlertTriangle, chat: MessageSquare, smart_toy: Bot, sun: Sun,
   apps: AppWindow, block: Ban, checklist: ListChecks, cloud: Cloud, cloud_off: CloudOff,
   cloud_upload: Cloud, expand_less: ChevronDown, filter_alt_off: FilterX, health_and_safety: HeartPulse,
-  hourglass_top: Hourglass, restart_alt: RotateCcw, rocket_launch: Rocket, schedule: Clock3,
+  hourglass_top: Hourglass, restart_alt: RotateCcw, rocket_launch: Rocket, schedule: Clock3, timer: Clock3,
   toggle_off: Square, toggle_on: CheckCircle2, triangle: Triangle, verified_user: BadgeCheck, volunteer_activism: Heart, wifi_tethering: RadioTower,
+  stop_circle: StopCircle, help: CircleHelp, tune: SlidersHorizontal, public: Globe, group: Users, sync: RefreshCw, playlist_add: ListPlus,
+  vpn_key: KeyRound, monitor: Monitor, cast: Cast, folder_open: FolderOpen, qr_code_scanner: ScanLine, wifi_off: WifiOff, devices: MonitorSmartphone,
+  neurology: Brain, data_array: Brackets, brush: Brush, image_search: Image, record_voice_over: Mic, mic: Mic, travel_explore: Globe, movie: Clapperboard, music_note: Music,
 };
 
 export default function Icon({ name, size = 18, strokeWidth = 1.75, className = "", ...props }) {

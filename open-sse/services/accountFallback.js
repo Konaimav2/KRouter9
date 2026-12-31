@@ -1,7 +1,13 @@
 import { ERROR_RULES, MODEL_SCOPED_ERROR_TEXTS, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, CONTENT_POLICY_REFUSAL_TEXTS, PERSISTENT_FORBIDDEN_TEXTS } from "../config/errorConfig.js";
 
+const URL_IN_ERROR = /https?:\/\/[^\s"'<>]+/gi;
+
 export function isContentPolicyRefusal(errorText) {
-  const lower = (typeof errorText === "string" ? errorText : JSON.stringify(errorText) || "").toLowerCase();
+  // Strip URLs first: OpenCode's FreeUsageLimitError carries
+  // `utm_medium=refusal` in its help URL, which must not turn a 429 quota
+  // error into a non-retryable content-policy refusal.
+  const raw = typeof errorText === "string" ? errorText : JSON.stringify(errorText) || "";
+  const lower = raw.replace(URL_IN_ERROR, " ").toLowerCase();
   return CONTENT_POLICY_REFUSAL_TEXTS.some((text) => lower.includes(text));
 }
 
@@ -96,18 +102,12 @@ export function isClientFault(status, errorText) {
  * @param {number} backoffLevel - Current backoff level for exponential backoff
  * @returns {{ shouldFallback: boolean, cooldownMs: number, newBackoffLevel?: number }}
  */
-export function checkFallbackError(status, errorText, backoffLevel = 0) {
-  // Client faults never fall back: retrying another account/model with the
-  // same bad request cannot succeed (e.g. 413 payload too large).
-  if (isClientFault(status, errorText)) {
-    return { shouldFallback: false, cooldownMs: 0 };
-  }
-
+export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null) {
   const lowerError = errorText
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
 
-  for (const rule of ERROR_RULES) {
+  const matchRule = (rule) => {
     // Text-based rule: match substring in error message
     if (rule.text && lowerError && lowerError.includes(rule.text)) {
       if (rule.backoff) {
@@ -125,6 +125,27 @@ export function checkFallbackError(status, errorText, backoffLevel = 0) {
       }
       return { shouldFallback: true, cooldownMs: rule.cooldownMs };
     }
+    return null;
+  };
+
+  // Provider-scoped rules are explicit account faults and win over the generic
+  // client-fault classification (e.g. CodeBuddy Intl gateway blocks).
+  for (const rule of ERROR_RULES) {
+    if (!rule.provider || rule.provider !== provider) continue;
+    const matched = matchRule(rule);
+    if (matched) return matched;
+  }
+
+  // Client faults never fall back: retrying another account/model with the
+  // same bad request cannot succeed (e.g. 413 payload too large).
+  if (isClientFault(status, errorText)) {
+    return { shouldFallback: false, cooldownMs: 0 };
+  }
+
+  for (const rule of ERROR_RULES) {
+    if (rule.provider) continue;
+    const matched = matchRule(rule);
+    if (matched) return matched;
   }
 
   // Request-scoped client errors that matched no rule above: a 400 caused by the
@@ -138,7 +159,9 @@ export function checkFallbackError(status, errorText, backoffLevel = 0) {
   // Account-scoped statuses keep their rules above (401/402/403/404/429), and the
   // text rules still win for rate-limit / quota / capacity wording.
   if (status >= 400 && status < 500 && status !== 401 && status !== 402 && status !== 403 && status !== 429) {
-    return { shouldFallback: false, cooldownMs: 0 };
+    // `requestScoped` names the same fact combo rotation already acts on via
+    // isModelScopedError: the request (not the credential) is what failed.
+    return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
   }
 
   // Default: transient cooldown for any unmatched error

@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button, Input } from "@/shared/components";
 
@@ -17,6 +17,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   const [autoDetecting, setAutoDetecting] = useState(false);
   const [autoDetected, setAutoDetected] = useState(false);
   const [windowsManual, setWindowsManual] = useState(false);
+  const accessTokenId = useId();
 
   const runAutoDetect = async () => {
     setAutoDetecting(true);
@@ -94,12 +95,12 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
       <div className="flex flex-col gap-4">
         {/* Auto-detecting state */}
         {autoDetecting && (
-          <div className="text-center py-6">
-            <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-              <Icon name="progress_activity" size={30} className="text-primary animate-spin" />
+          <div className="flex flex-col items-center py-6 text-center" role="status" aria-live="polite">
+            <div className="mb-4 flex size-16 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--accent-pill-bg)]">
+              <Icon name="progress_activity" size={28} className="wr-spinner text-[var(--accent)] motion-reduce:hidden" />
             </div>
-            <h3 className="text-lg font-semibold mb-2">Auto-detecting tokens...</h3>
-            <p className="text-sm text-text-muted">
+            <h3 className="mb-2 text-lg font-semibold text-[var(--text)]">Auto-detecting tokens...</h3>
+            <p className="text-sm text-[var(--text-muted)]">
               Reading from Cursor IDE database
             </p>
           </div>
@@ -110,10 +111,10 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
           <>
             {/* Success message if auto-detected */}
             {autoDetected && (
-              <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
+              <div className="rounded-[var(--radius-control)] border border-[var(--success)] bg-[var(--success-pill-bg)] p-3">
                 <div className="flex gap-2">
-                  <Icon name="check_circle" className="text-green-600 dark:text-green-400" />
-                  <p className="text-sm text-green-800 dark:text-green-200">
+                  <Icon name="check_circle" className="shrink-0 text-[var(--success)]" />
+                  <p className="min-w-0 text-sm text-[var(--text)]">
                     Tokens auto-detected from Cursor IDE successfully!
                   </p>
                 </div>
@@ -122,17 +123,17 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
 
             {/* Windows manual instructions */}
             {windowsManual && (
-              <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg border border-amber-200 dark:border-amber-800 flex flex-col gap-2">
-                <div className="flex gap-2 items-center">
-                  <Icon name="info" className="text-amber-600 dark:text-amber-400" />
-                  <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+              <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-pill-bg)] p-3">
+                <div className="flex items-center gap-2">
+                  <Icon name="info" className="shrink-0 text-[var(--warning)]" />
+                  <p className="min-w-0 text-sm font-medium text-[var(--text)]">
                     Could not read Cursor database automatically.
                   </p>
                 </div>
-                <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Make sure Cursor IDE has been opened at least once, then click <strong>Retry</strong>. If the problem persists, paste your tokens manually below.
+                <p className="text-xs leading-5 text-[var(--text-muted)]">
+                  Make sure Cursor IDE has been opened at least once, then click <strong className="font-semibold text-[var(--text)]">Retry</strong>. If the problem persists, paste your tokens manually below.
                 </p>
-                <Button onClick={runAutoDetect} variant="outline" fullWidth>
+                <Button onClick={runAutoDetect} variant="secondary" fullWidth>
                   Retry
                 </Button>
               </div>
@@ -140,10 +141,10 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
 
             {/* Info message if not auto-detected */}
             {!autoDetected && !windowsManual && !error && (
-              <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+              <div className="rounded-[var(--radius-control)] border border-[var(--info)] bg-[var(--info-pill-bg)] p-3">
                 <div className="flex gap-2">
-                  <Icon name="info" className="text-blue-600 dark:text-blue-400" />
-                  <p className="text-sm text-blue-800 dark:text-blue-200">
+                  <Icon name="info" className="shrink-0 text-[var(--info)]" />
+                  <p className="min-w-0 text-sm text-[var(--text)]">
                     Cursor IDE not detected. Please paste your tokens manually.
                   </p>
                 </div>
@@ -151,36 +152,36 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
             )}
 
             {/* Access Token Input */}
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Access Token <span className="text-red-500">*</span>
+            <div className="flex flex-col gap-2">
+              <label htmlFor={accessTokenId} className="text-sm font-medium text-[var(--text)]">
+                Access Token <span aria-hidden="true" className="text-[var(--danger)]">*</span>
               </label>
               <textarea
+                id={accessTokenId}
+                required
+                aria-required="true"
                 value={accessToken}
                 onChange={(e) => setAccessToken(e.target.value)}
                 placeholder="Access token will be auto-filled..."
                 rows={3}
-                className="w-full px-3 py-2 text-sm font-mono border border-border rounded-lg bg-background focus:outline-none focus:border-primary resize-none"
+                className="wr-field min-h-24 w-full resize-none rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[16px] leading-6 text-[var(--text)] placeholder:text-[var(--input-placeholder)] transition-colors duration-[var(--duration-fast)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] sm:text-[13px] sm:leading-[18px]"
               />
             </div>
 
             {/* Machine ID Input */}
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Machine ID <span className="text-red-500">*</span>
-              </label>
-              <Input
-                value={machineId}
-                onChange={(e) => setMachineId(e.target.value)}
-                placeholder="Machine ID will be auto-filled..."
-                className="font-mono text-sm"
-              />
-            </div>
+            <Input
+              label="Machine ID"
+              required
+              value={machineId}
+              onChange={(e) => setMachineId(e.target.value)}
+              placeholder="Machine ID will be auto-filled..."
+              inputClassName="font-mono"
+            />
 
             {/* Error Display */}
             {error && (
-              <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
-                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+              <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--danger-pill-bg)] p-3">
+                <p className="text-sm text-[var(--danger)]">{error}</p>
               </div>
             )}
 

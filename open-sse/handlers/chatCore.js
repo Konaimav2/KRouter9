@@ -6,9 +6,12 @@ import { normalizeClaudePassthrough, anchorClaudeCache } from "../translator/for
 import { createStreamController } from "../utils/streamHandler.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { createRequestLogger } from "../utils/requestLogger.js";
+import { getUpstreamResetCode, maskUrlSecrets } from "../utils/networkError.js";
 import { getModelTargetFormat, getModelSupportedFormats, getModelStrip, getModelUpstreamId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
+import { shouldStripContextManagement } from "../translator/formats/claude.js";
+import { upstreamResponseHeaders } from "../utils/upstreamHeaders.js";
 import { censorProxyPoolUrl } from "@/lib/proxyMask.js";
 import { HTTP_STATUS, TOKEN_SAVER_HEADER } from "../config/runtimeConfig.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
@@ -31,7 +34,7 @@ import { getCapabilitiesForModel, withDeclaredCapabilities } from "../providers/
 import { getDeclaredModelCaps } from "../providers/declaredCaps.js";
 import { stripUnsupportedModalities } from "../translator/concerns/modality.js";
 import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
-import { defaultClaudeToolType } from "../translator/concerns/toolCall.js";
+import { defaultClaudeToolType, shouldDefaultClaudeToolType } from "../translator/concerns/toolCall.js";
 import { clientRequestedStreaming } from "./chatCore/streamMode.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { normalizeToolSchemasForProvider } from "../utils/toolSchemaCompatibility.js";
@@ -63,7 +66,7 @@ export function stripContinuityFields(body) {
   return body;
 }
 
-export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, cavemanWenyanOptIn, ponytailEnabled, ponytailLevel, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, clientSignal, deadlineSignal, clientIp, comboName }) {
+export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, cavemanWenyanOptIn, ponytailEnabled, ponytailLevel, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, clientSignal, deadlineSignal, clientIp, comboName }) {
   const { provider, model } = modelInfo;
   const requestStartTime = Date.now();
   // Stable per-session color so all lines of one CLI conversation share a tag
@@ -112,7 +115,6 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   const targetFormat = useTransport?.format || modelTargetFormat || getTargetFormat(provider, credentials);
   if (useTransport && credentials) credentials.runtimeTransport = useTransport;
   const stripList = getModelStrip(alias, model);
-  const upstreamModel = getModelUpstreamId(alias, model);
 
   // Inject provider-level thinking config override (only if client hasn't set)
   // on/off → extended type (body.thinking), none/low/medium/high → effort type (body.reasoning_effort)
@@ -128,6 +130,10 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     }
   }
 
+  // Resolve the upstream id after the provider-level thinking override: a tiered
+  // catalogue picks the row that matches the requested level.
+  const upstreamModel = getModelUpstreamId(alias, model, body);
+
   // Reject unknown thinking levels up front with a 400 (never forward garbage
   // upstream, never silently downgrade). Covers both passthrough and pipeline.
   // Re-validated here because providerThinking injection above may add a level.
@@ -135,6 +141,19 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (injectedThinkingError) {
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, injectedThinkingError);
   }
+
+  // Per-request opt-out: client can bypass all token savers via header
+  const tokenSaverEnabled = clientRawRequest?.headers?.[TOKEN_SAVER_HEADER]?.toLowerCase() !== "off";
+
+  // Cursor's translator rewrites tool_result into user text, so RTK must run on
+  // the source body before translation. Every other pair translates the tool
+  // shapes 1:1 — keep the post-translate pass there so those providers are
+  // untouched (and a retry never re-compresses an already-compressed body).
+  const preTranslateRtk = provider === "cursor"
+    ? compressMessages(body, tokenSaverEnabled && rtkEnabled)
+    : null;
+  const preTranslateRtkLine = formatRtkLog(preTranslateRtk);
+  if (preTranslateRtkLine) console.log(preTranslateRtkLine);
 
   const clientWantsStream = clientRequestedStreaming(body, sourceFormat);
   const providerRequiresStreaming = PROVIDERS[provider]?.forceStream === true;
@@ -213,6 +232,9 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     // Normalize newer Cowork/CC beta shapes (adaptive thinking, mid-conversation system) the API rejects
     if (clientTool === "claude") {
       normalizeClaudePassthrough(translatedBody, translatedBody.model, clientRawRequest?.headers || null);
+      // Same gate as the translated path: a Claude-only field must not ride through to a
+      // gateway that never receives the context-management beta.
+      if (shouldStripContextManagement(provider, translatedBody.model)) delete translatedBody.context_management;
     }
   } else {
     translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool);
@@ -228,9 +250,10 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     stripContinuityFields(translatedBody);
   }
 
-  // Dedupe duplicate built-in tools when equivalent MCP tools are present (Claude clients only).
-  if (clientTool === "claude" && Array.isArray(translatedBody.tools)) {
-    const { tools: deduped, stripped } = dedupeTools(translatedBody.tools);
+  // Tool normalization: MCP-equivalent built-in dedup (Claude clients) + same-name
+  // dedup for DeepSeek models (upstream rejects duplicate tool names).
+  if (Array.isArray(translatedBody.tools)) {
+    const { tools: deduped, stripped } = dedupeTools(translatedBody.tools, { clientTool, model, messages: translatedBody.messages });
     if (stripped.length > 0) {
       translatedBody.tools = deduped;
       log?.debug?.("TOOLDEDUP", `stripped ${stripped.length}: ${stripped.slice(0, 3).join(", ")}${stripped.length > 3 ? "..." : ""}`);
@@ -271,18 +294,14 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   }
 
   // Claude tool schema requires `type` to be explicitly set; strict gateways (e.g. MiniMax)
-  // reject legacy payloads that omit it with HTTP 400. Default to "custom" when missing.
-  if (finalFormat === "claude" && Array.isArray(translatedBody.tools)) {
+  // reject legacy payloads that omit it with HTTP 400. Only those gateways declare the quirk:
+  // applying the default globally breaks DeepSeek's Anthropic-compatible endpoint (#3905).
+  if (shouldDefaultClaudeToolType(provider, finalFormat, translatedBody.tools, PROVIDERS)) {
     translatedBody.tools = defaultClaudeToolType(translatedBody.tools);
   }
 
-  // Per-request opt-out: client can bypass all token savers via header
-  const tokenSaverEnabled = clientRawRequest?.headers?.[TOKEN_SAVER_HEADER]?.toLowerCase() !== "off";
-
-  // RTK: compress tool_result content
-  const rtkStats = compressMessages(translatedBody, tokenSaverEnabled && rtkEnabled);
-  const rtkLine = formatRtkLog(rtkStats);
-  if (rtkLine) console.log(rtkLine);
+  // RTK: compress tool_result content. Skipped when already done pre-translate.
+  const rtkStats = preTranslateRtk || compressMessages(translatedBody, tokenSaverEnabled && rtkEnabled);
 
   // Headroom: optional external proxy compression; fail open if proxy is absent.
   const headroomDiagnostics = {};
@@ -298,6 +317,8 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   // Token-saver flags accumulator for the single "⚙" log line below.
   const xf = [];
+
+  if (rtkStats?.hits?.length) xf.push(`RTK:${rtkStats.hits.length}`);
 
   // Caveman: inject terse-style system prompt
   if (tokenSaverEnabled && cavemanEnabled && cavemanLevel) {
@@ -361,13 +382,24 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   // Account-rotation budget: abort the in-flight upstream attempt when the caller's
   // deadline expires, so one hung connection cannot consume the whole request window.
+  let responseCommitted = false;
+  let deadlineAbortListener = null;
+  const finishAttempt = () => {
+    responseCommitted = true;
+    if (deadlineSignal && deadlineAbortListener) {
+      deadlineSignal.removeEventListener("abort", deadlineAbortListener);
+      deadlineAbortListener = null;
+    }
+  };
   if (deadlineSignal) {
     if (deadlineSignal.aborted) {
       streamController.handleDisconnect("deadline_exceeded");
     } else {
-      deadlineSignal.addEventListener("abort", () => {
+      deadlineAbortListener = () => {
+        if (responseCommitted) return;
         streamController.handleDisconnect("deadline_exceeded");
-      }, { once: true });
+      };
+      deadlineSignal.addEventListener("abort", deadlineAbortListener, { once: true });
     }
   }
 
@@ -375,6 +407,9 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     connectionProxyEnabled: credentials?.providerSpecificData?.connectionProxyEnabled === true,
     connectionProxyUrl: credentials?.providerSpecificData?.connectionProxyUrl || "",
     connectionNoProxy: credentials?.providerSpecificData?.connectionNoProxy || "",
+    connectionProxyPoolId: credentials?.providerSpecificData?.connectionProxyPoolId || "",
+    connectionProxyPoolName: credentials?.providerSpecificData?.connectionProxyPoolName || "",
+    strictProxy: credentials?.providerSpecificData?.connectionStrictProxy === true,
     vercelRelayUrl: credentials?.providerSpecificData?.vercelRelayUrl || "",
   };
 
@@ -420,6 +455,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       signal: streamController.signal,
       log,
       proxyOptions,
+      providerOverrides,
     });
     providerResponse = result.response;
     providerUrl = result.url;
@@ -432,6 +468,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     }
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
+    finishAttempt();
     trackPendingRequest(model, provider, connectionId, false, true);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
@@ -455,10 +492,53 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       }
       return createErrorResult(499, "Request aborted");
     }
+    if (error?.code === "PROXY_STRICT_FAILED") {
+      return createErrorResult(HTTP_STATUS.SERVICE_UNAVAILABLE, error.message);
+    }
     // Pre-dispatch client faults (e.g. relay payload too large) surface as-is:
     // never reclassify as 502, never burn a retry or an account cooldown.
     if (error?.status === HTTP_STATUS.PAYLOAD_TOO_LARGE || error?.code === "RELAY_PAYLOAD_TOO_LARGE") {
       return createErrorResult(HTTP_STATUS.PAYLOAD_TOO_LARGE, error.message || "Request body too large for relay egress");
+    }
+    // Upstream socket reset before headers (ECONNRESET/EPIPE/UND_ERR_SOCKET/socket
+    // hang up): the executor used to throw before logTargetRequest ran, leaving the
+    // request dir without a 6_error.json and nothing in errors.jsonl. Persist both
+    // now. The 502 result below is unchanged, so the account loop and combo layer
+    // fall back to the next target exactly as before.
+    const upstreamResetCode = getUpstreamResetCode(error);
+    if (upstreamResetCode) {
+      const resetDurationMs = Date.now() - requestStartTime;
+      const resetUrlIndex = typeof error.urlIndex === "number" ? error.urlIndex : null;
+      try {
+        // The full body is already stored in 1_req_client/2_req_source/4_req_target.
+        // Do not duplicate large prompt/tool histories into the error artifact.
+        reqLogger.logError(error, null, {
+          reason: "upstream_network_reset",
+          provider,
+          model,
+          sourceFormat: sourceFormat || null,
+          targetFormat: targetFormat || null,
+          statusCode: HTTP_STATUS.BAD_GATEWAY,
+          code: upstreamResetCode,
+          urlIndex: resetUrlIndex,
+          durationMs: resetDurationMs,
+          url: error.url ? maskUrlSecrets(error.url) : null,
+        });
+        reqLogger.logStreamTermination({
+          reason: "upstream_network_reset",
+          provider,
+          model,
+          sourceFormat: sourceFormat || null,
+          targetFormat: targetFormat || null,
+          bytes: 0,
+          chunks: 0,
+          durationMs: resetDurationMs,
+          code: upstreamResetCode,
+          urlIndex: resetUrlIndex,
+          error: error.message || String(error),
+          stack: error.stack || "",
+        });
+      } catch { /* the durable ledger must never break request handling */ }
     }
     // Relay/edge timeouts (Vercel FUNCTION_INVOCATION_TIMEOUT, gateway timeouts,
     // ETIMEDOUT) surface as 504 with a retry-safe message. The thrown error can
@@ -471,7 +551,18 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     if (log?.errorLine) {
       log.errorLine(reqTag, "✗", `ERROR 502 · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errMsg}${error.stack ? `\n    ${error.stack}` : ""}`);
     }
-    return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
+    const errorResult = createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
+    // Classified pre-header upstream reset: keep the 502 + body exactly as
+    // before, but tag the result so the combo account loop (chat.js) can hand
+    // off to the next combo member instead of rotating every account on an
+    // endpoint that is dead at socket level. Aborts (499/504 above), DNS
+    // errors and non-reset 5xx never carry the marker, so they keep the
+    // existing rotation semantics.
+    if (upstreamResetCode) {
+      errorResult.failureType = "upstream_network_reset";
+      errorResult.networkResetCode = upstreamResetCode;
+    }
+    return errorResult;
   }
 
   // Handle 401/403 - try token refresh (skip for noAuth providers)
@@ -506,6 +597,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
             signal: streamController.signal,
             log,
             proxyOptions,
+            providerOverrides,
           });
           if (retryResult.response.ok) {
             providerResponse = retryResult.response;
@@ -540,11 +632,25 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
     const errMsg = formatProviderError(new Error(message), provider, model, statusCode);
     if (log?.errorLine) {
-      const urlStr = providerUrl ? `\n    URL: ${providerUrl}` : "";
+      const urlStr = providerUrl ? `\n    URL: ${maskUrlSecrets(providerUrl)}` : "";
       log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
     }
-    reqLogger.logError(new Error(message));
-    return createErrorResult(statusCode, errMsg, resetsAtMs, diagnostics);
+    // Log the upstream status/headers so 403/504/5xx errors survive as explicit records.
+    const resHeadersObj = providerResponse.headers
+      ? Object.fromEntries(providerResponse.headers.entries())
+      : {};
+    reqLogger.logProviderResponse(statusCode, providerResponse.statusText || String(statusCode), resHeadersObj, message.slice(0, 500));
+    reqLogger.logError(new Error(`HTTP ${statusCode}: ${message}`), null, {
+      reason: `HTTP_${statusCode}`,
+      provider,
+      model,
+      sourceFormat: sourceFormat || null,
+      targetFormat: targetFormat || null,
+      statusCode,
+      url: providerUrl ? maskUrlSecrets(providerUrl) : null,
+    });
+    finishAttempt();
+    return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
   }
 
   const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, clientIp, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log, comboName };
@@ -554,7 +660,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   // Provider forced streaming but client wants JSON
   if (!clientWantsStream && providerRequiresStreaming) {
     const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
-    if (result) { streamController.handleComplete(); return result; }
+    if (result) { streamController.handleComplete(); finishAttempt(); return result; }
   }
 
   // Non-streaming response. Stream-only providers normally arrive here only
@@ -562,12 +668,15 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (!stream || (!clientWantsStream && providerRequiresStreaming)) {
     const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
     streamController.handleComplete();
+    finishAttempt();
     return result;
   }
 
   // Streaming response
   const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
-  return handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  const streamingResult = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  finishAttempt();
+  return streamingResult;
 }
 
 export function isTokenExpiringSoon(expiresAt, bufferMs = 5 * 60 * 1000) {

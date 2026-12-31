@@ -129,11 +129,19 @@ export async function releaseBudget(keyRow, reservation = {}) {
   void keyRow; void reservation;
 }
 
+function isFailedResult(result) {
+  if (!result || typeof result !== "object") return false;
+  if (result.success === false) return true;
+  const status = Number(result.status);
+  return Number.isFinite(status) && status >= 400;
+}
+
 /**
  * Shared gate for non-chat billable endpoints. PREPAYS the estimate before
  * running `fn`. Endpoints that report real usage (embeddings via usageRepo)
  * reconcile through consumePendingReservation; endpoints with no usage signal
- * keep the estimate charged, so they can never be free.
+ * keep the estimate charged on success, so they can never be free. Failed or
+ * rejected calls refund the estimate (zero provider spend).
  */
 export async function withKeyBudget(request, apiKey, fn, { estCost, estTokens } = {}) {
   if (!apiKey) return fn();
@@ -152,5 +160,14 @@ export async function withKeyBudget(request, apiKey, fn, { estCost, estTokens } 
     const { errorResponse } = await import("open-sse/utils/error.js");
     return errorResponse(res.status, res.message);
   }
-  return fn();
+  try {
+    const result = await fn();
+    if (isFailedResult(result)) {
+      await settleUsageForKey(apiKey, { actualCost: 0, actualTokens: 0 }).catch(() => {});
+    }
+    return result;
+  } catch (err) {
+    await settleUsageForKey(apiKey, { actualCost: 0, actualTokens: 0 }).catch(() => {});
+    throw err;
+  }
 }

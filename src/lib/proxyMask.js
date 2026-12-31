@@ -3,6 +3,8 @@
 // must never receive the userinfo part. Servers keep the full URL; every
 // dashboard API response carries only an appropriate censored form + a hasAuth flag.
 
+import { maskSecretValue, maskHeaderMap } from "./secretMask.js";
+
 /**
  * Mask a proxy URL for browser display/API responses.
  * - `http://user:pass@host:8080` -> `http://***@host:8080`
@@ -155,14 +157,21 @@ export function sanitizeConnectionForBrowser(c) {
   delete out.idToken;
   const psd = out.providerSpecificData;
   if (psd && typeof psd === "object") {
-    const { connectionProxyUrl, ...rest } = psd;
-    out.providerSpecificData = connectionProxyUrl !== undefined
-      ? {
-          ...rest,
-          connectionProxyUrlMasked: maskProxyUrl(connectionProxyUrl),
-          hasConnectionProxyAuth: hasProxyAuth(connectionProxyUrl),
-        }
-      : rest;
+    const { connectionProxyUrl, cookie, customHeaders, ...rest } = psd;
+    const masked = { ...rest };
+    if (connectionProxyUrl !== undefined) {
+      masked.connectionProxyUrlMasked = maskProxyUrl(connectionProxyUrl);
+      masked.hasConnectionProxyAuth = hasProxyAuth(connectionProxyUrl);
+    }
+    if (cookie !== undefined) {
+      masked.cookie = maskSecretValue(cookie);
+      masked.hasCookie = cookie !== null && cookie !== "";
+    }
+    if (customHeaders !== undefined) {
+      masked.customHeaders = maskHeaderMap(customHeaders);
+      masked.hasCustomHeaders = !!customHeaders && Object.keys(customHeaders).length > 0;
+    }
+    out.providerSpecificData = masked;
   }
   for (const k of Object.keys(out)) {
     if (k.startsWith("modelLock_")) delete out[k];

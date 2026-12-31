@@ -159,7 +159,13 @@ export async function GET(request) {
       }
       const json = parseCatalogBytes(rawBytes);
       const raw = json?.data ?? json?.models ?? json;
-      const list = Array.isArray(raw) ? raw.slice(0, MAX_CATALOG_MODELS) : [];
+      // Object-shaped catalogs (minimax-code's {providers:[…]}) ride in as a
+      // single-element array so every filter keeps an array input contract.
+      const list = Array.isArray(raw)
+        ? raw.slice(0, MAX_CATALOG_MODELS)
+        : typeof raw === "object" && raw !== null
+        ? [raw]
+        : [];
       const data = filter(list);
       return NextResponse.json({ data });
     } finally {

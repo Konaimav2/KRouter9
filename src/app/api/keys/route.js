@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { normalizeApiKeyExpiry } from "@/lib/db/repos/apiKeysRepo.js";
-import { getApiKeys, createApiKey, sanitizeApiKeyRow } from "@/lib/localDb";
+import { getApiKeys, createApiKey, getSettings, sanitizeApiKeyRow } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
+import { hasValidCliToken } from "@/lib/auth/cliToken.js";
 import { hasValidDashboardSession, REVEAL_NO_STORE_HEADERS } from "@/lib/proxyRevealGuard.js";
 import { getClientIp } from "@/lib/auth/loginLimiter.js";
 import { checkRevealRateLimit } from "@/lib/revealRateLimit.js";
@@ -30,12 +31,13 @@ async function authorizeKeyCreate(request) {
   return { ip };
 }
 
-async function hasValidCliToken(request) {
+// Route-level guard so a middleware bypass cannot enumerate or create keys.
+async function isKeysReadAuthorized(request) {
+  if (await hasValidCliToken(request)) return true;
+  if (await hasValidDashboardSession(request).catch(() => false)) return true;
   try {
-    const token = request.headers.get("x-9r-cli-token");
-    if (!token) return false;
-    const expected = await getConsistentMachineId("9r-cli-auth");
-    return token === expected;
+    const settings = await getSettings();
+    return settings?.requireLogin === false;
   } catch {
     return false;
   }
@@ -45,7 +47,13 @@ async function hasValidCliToken(request) {
 // strings NEVER leave this route; single-record reads go through
 // GET /api/keys/[id]/reveal?confirm=true (dashboard-auth, audited, limited).
 // Every response on this route carries Cache-Control: no-store.
-export async function GET() {
+export async function GET(request) {
+  if (!(await isKeysReadAuthorized(request))) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: REVEAL_NO_STORE_HEADERS }
+    );
+  }
   try {
     const keys = await getApiKeys();
     return NextResponse.json(

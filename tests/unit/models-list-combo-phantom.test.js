@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-// F04 RED proof: curated (custom/alias) ids whose bare tail matches a combo
-// name are phantom provider entries — top-level `grip/<combo>` resolves via
-// the combo path (handleChat getComboModels-first + tail strip in
-// src/sse/services/model.js), never the grip connection. The bare combo entry
-// already advertises the combo, so the prefixed form must not be emitted.
+// Provider-qualified curated ids (e.g. miaw/deepseek-v4.1-flash) are explicit
+// provider routes even when their tail matches a combo name. Bare combo names
+// and prefixed provider rows can coexist; only an unknown head slug resolves
+// through the legacy combo path.
 
 vi.mock("@/lib/localDb", () => ({
   getProviderConnections: vi.fn(async () => [
@@ -40,17 +39,31 @@ afterEach(() => {
 
 const { buildModelsList } = await import("@/app/api/v1/models/route.js");
 
-describe("buildModelsList phantom prefixed-combo guard (F04)", () => {
-  it("lists the legit curated model but not combo-tailed phantoms", async () => {
+describe("buildModelsList combo/provider collision handling", () => {
+  it("lists curated provider models even when their id matches a combo name", async () => {
     const list = await buildModelsList(["llm"]);
     const ids = list.map((m) => m.id);
     expect(ids).toContain("grip/deepseek-v4-pro");
     expect(ids).toContain("gpt-5.6-terra");
     expect(ids).toContain("gpt-5.6-sol");
     expect(ids).toContain("deepseek-v4-flash");
-    expect(ids).not.toContain("grip/gpt-5.6-terra");
-    expect(ids).not.toContain("grip/gpt-5.6-sol");
-    expect(ids).not.toContain("grip/deepseek-v4-flash");
+    expect(ids).toContain("grip/gpt-5.6-terra");
+    expect(ids).toContain("grip/gpt-5.6-sol");
+    expect(ids).toContain("grip/deepseek-v4-flash");
+  });
+
+  it("keeps deepseek-v4.1-flash provider row beside its bare combo", async () => {
+    const { getCombos, getCustomModels } = await import("@/lib/localDb");
+    getCombos.mockResolvedValueOnce([
+      { name: "deepseek-v4.1-flash", models: ["cx/a"] },
+    ]);
+    getCustomModels.mockResolvedValueOnce([
+      { providerAlias: "grip", id: "deepseek-v4.1-flash", type: "llm", name: "DeepSeek V4.1 Flash" },
+    ]);
+    const list = await buildModelsList(["llm"]);
+    const ids = list.map((m) => m.id);
+    expect(ids).toContain("deepseek-v4.1-flash");
+    expect(ids).toContain("grip/deepseek-v4.1-flash");
   });
 
   it("still surfaces node-id-keyed curated rows that are not combos", async () => {
@@ -77,11 +90,11 @@ describe("buildModelsList phantom prefixed-combo guard (F04)", () => {
     expect(list.map((m) => m.id)).toContain("grip/gpt-5.6-sol");
   });
 
-  it("drops alias-backed ids whose tail matches a combo", async () => {
+  it("keeps alias-backed provider ids whose tail matches a combo", async () => {
     const { getCustomModels, getModelAliases } = await import("@/lib/localDb");
     getCustomModels.mockResolvedValueOnce([]);
     getModelAliases.mockResolvedValueOnce({ "my-alias": "grip/gpt-5.6-sol" });
     const list = await buildModelsList(["llm"]);
-    expect(list.map((m) => m.id)).not.toContain("grip/gpt-5.6-sol");
+    expect(list.map((m) => m.id)).toContain("grip/gpt-5.6-sol");
   });
 });

@@ -77,6 +77,7 @@ import p72 from "./perplexity.js";
 import p73 from "./perplexity-agent.js";
 import p74 from "./playht.js";
 import p75 from "./qoder.js";
+import p160 from "./qoder-cn.js";
 import p77 from "./recraft.js";
 import p78 from "./runwayml.js";
 import p79 from "./sdwebui.js";
@@ -84,6 +85,7 @@ import p80 from "./searchapi.js";
 import p81 from "./searxng.js";
 import p82 from "./serper.js";
 import p83 from "./siliconflow.js";
+import p139 from "./sensenova.js";
 import p84 from "./stability-ai.js";
 import p85 from "./tavily.js";
 import p86 from "./together.js";
@@ -128,6 +130,16 @@ import p124 from "./agentrouter.js";
 import p125 from "./bai-api.js";
 import p126 from "./tokenharbor.js";
 import p127 from "./jina-reader-free.js";
+import p154 from "./sensenova-intl.js";
+import p155 from "./qwen.js";
+import p134 from "./minimax-code.js";
+import p135 from "./minimax-code-global.js";
+import p152 from "./runcrate.js";
+import p131 from "./tinyfish.js";
+import p156 from "./synthetic.js";
+import p159 from "./dahl.js";
+import p157 from "./atria.js";
+import p158 from "./agnes.js";
 import opencodeZen from "./opencode-zen.js";
 import bedrock from "./bedrock.js";
 import bedrockXai from "./bedrock-xai.js";
@@ -211,6 +223,7 @@ export default [
   p73,
   p74,
   p75,
+  p160,
   p77,
   p78,
   p79,
@@ -218,6 +231,7 @@ export default [
   p81,
   p82,
   p83,
+  p139,
   p84,
   p85,
   p86,
@@ -260,6 +274,16 @@ export default [
   p125,
   p126,
   p127,
+  p154,
+  p155,
+  p134,
+  p135,
+  p152,
+  p131,
+  p156,
+  p159,
+  p157,
+  p158,
   opencodeZen,
   bedrock,
   bedrockXai,

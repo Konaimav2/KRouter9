@@ -8,7 +8,8 @@
  * front only when none of the original models can handle the request — so this
  * never overrides a combo that already has a member covering the capability.
  */
-import { getCapabilitiesForModel } from "../providers/capabilities.js";
+import { getCapabilitiesForModel, withDeclaredCapabilities } from "../providers/capabilities.js";
+import { getDeclaredModelCaps } from "../providers/declaredCaps.js";
 import { getComboModelsFromData } from "./combo.js";
 
 const CAPABILITY_KEYS = ["vision", "pdf", "audioInput", "videoInput"];
@@ -86,11 +87,12 @@ export function getActiveAdapterStrategy(requiredCapabilities, settings) {
   return "fallback";
 }
 
-function modelSatisfies(modelStr, requiredHard) {
+async function modelSatisfies(modelStr, requiredHard) {
   const slash = modelStr.indexOf("/");
   const provider = slash > 0 ? modelStr.slice(0, slash) : "";
   const model = slash > 0 ? modelStr.slice(slash + 1) : modelStr;
-  const caps = getCapabilitiesForModel(provider, model);
+  const declared = await getDeclaredModelCaps(provider, model);
+  const caps = withDeclaredCapabilities(getCapabilitiesForModel(provider, model), declared);
   return requiredHard.every((c) => caps[c] === true);
 }
 
@@ -100,12 +102,14 @@ function modelSatisfies(modelStr, requiredHard) {
 // original models follow as fallback. Leaves `models` untouched when the
 // original list already covers it (combo.js's reorderByCapabilities handles
 // that case via autoSwitch).
-export function augmentModelsWithCapacityAdapter(models, requiredCapabilities, settings, combosData = []) {
+export async function augmentModelsWithCapacityAdapter(models, requiredCapabilities, settings, combosData = []) {
   const hard = [...(requiredCapabilities || [])].filter((c) => HARD_CAPS.has(c));
   if (hard.length === 0 || !Array.isArray(models) || models.length === 0) return models;
-  if (models.some((m) => modelSatisfies(m, hard))) return models;
+  if ((await Promise.all(models.map((m) => modelSatisfies(m, hard)))).some(Boolean)) return models;
 
-  const pool = getCapacityAdapterModels(settings, combosData).filter((m) => !models.includes(m) && modelSatisfies(m, hard));
+  const candidates = getCapacityAdapterModels(settings, combosData).filter((m) => !models.includes(m));
+  const flags = await Promise.all(candidates.map((m) => modelSatisfies(m, hard)));
+  const pool = candidates.filter((_, i) => flags[i]);
   if (pool.length === 0) return models;
   return [...pool, ...models];
 }

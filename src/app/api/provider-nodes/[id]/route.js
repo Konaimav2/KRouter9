@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { MODEL_PREFIX_PATTERN } from "@/shared/constants/providers";
+import { keepMaskedHeaderMap, maskHeaderMap } from "@/lib/secretMask.js";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
@@ -19,6 +21,13 @@ export async function PUT(request, { params }) {
 
     if (!prefix?.trim()) {
       return NextResponse.json({ error: "Prefix is required" }, { status: 400 });
+    }
+
+    if (!MODEL_PREFIX_PATTERN.test(prefix.trim())) {
+      return NextResponse.json(
+        { error: "Prefix must be a model prefix: letters, numbers, dot, dash or underscore (for example `logits`). Enter the base URL in the Base URL field, not here." },
+        { status: 400 },
+      );
     }
 
     // Only validate apiType for OpenAI Compatible nodes
@@ -73,7 +82,7 @@ export async function PUT(request, { params }) {
     }
     if (customHeaders !== undefined) {
       updates.customHeaders = (customHeaders && typeof customHeaders === "object" && !Array.isArray(customHeaders))
-        ? customHeaders
+        ? keepMaskedHeaderMap(customHeaders, node.customHeaders)
         : undefined;
     }
 
@@ -103,7 +112,9 @@ export async function PUT(request, { params }) {
       })
     )));
 
-    return NextResponse.json({ node: updated });
+    return NextResponse.json({ node: updated?.customHeaders
+      ? { ...updated, customHeaders: maskHeaderMap(updated.customHeaders) }
+      : updated });
   } catch (error) {
     console.log("Error updating provider node:", error);
     return NextResponse.json({ error: "Failed to update provider node" }, { status: 500 });

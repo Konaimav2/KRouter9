@@ -10,6 +10,8 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { handleComboChat } from "open-sse/services/combo.js";
 import * as log from "../utils/logger.js";
+import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readJsonBodyWithLimit } from "@/lib/bodyReader.js";
 
 // Derived from providers.js: any TTS provider not noAuth requires stored credentials
 const CREDENTIALED_PROVIDERS = new Set(
@@ -19,36 +21,39 @@ const CREDENTIALED_PROVIDERS = new Set(
 );
 
 export async function handleTts(request) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
+  if (!entryLimit.ok) {
+    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
   }
+
+  // Auth before body parse so unauthenticated callers cannot force JSON allocation.
+  const apiKey = extractApiKey(request);
+  const settings = await getSettings();
+  if (settings.requireApiKey) {
+    if (!apiKey) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Missing API key");
+    const valid = await isValidApiKey(apiKey);
+    if (!valid) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
+  }
+
+  const parsed = await readJsonBodyWithLimit(request);
+  if (!parsed.ok) return errorResponse(parsed.status, parsed.message);
+  const body = parsed.body;
 
   // V3: enforce per-key credit/quota (TTS is billable).
   const { withKeyBudget } = await import("@/lib/budget.js");
-  return withKeyBudget(request, extractApiKey(request), () => handleTtsInner(request, body), {
+  return withKeyBudget(request, apiKey, () => handleTtsInner(request, body, settings), {
     estCost: 0.015,
     estTokens: 500,
   });
 }
 
-async function handleTtsInner(request, body) {
+async function handleTtsInner(request, body, settings) {
   const url = new URL(request.url);
   const modelStr = body.model;
   const responseFormat = url.searchParams.get("response_format") || "mp3"; // mp3 (default) | json
   const language = body.language || ""; // Optional language hint (currently used by Gemini)
   const style = body.style || ""; // Optional style/voice instructions (e.g. Xiaomi MiMo)
   log.request("POST", `${url.pathname} | ${modelStr} | format=${responseFormat}${language ? ` | lang=${language}` : ""}`);
-
-  const settings = await getSettings();
-  if (settings.requireApiKey) {
-    const apiKey = extractApiKey(request);
-    if (!apiKey) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Missing API key");
-    const valid = await isValidApiKey(apiKey);
-    if (!valid) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
-  }
 
   if (!modelStr) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing model");
   if (!body.input) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: input");

@@ -99,17 +99,17 @@ export default function MaskedProxyValue({
 
   if (revealed) {
     return (
-      <span className={`inline-flex max-w-full items-center gap-1 ${className}`}>
+      <span className={`wr-proxy-value inline-flex min-w-0 max-w-full flex-wrap items-center gap-2 ${className}`}>
         <code
           data-testid="proxy-revealed"
-          className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-[10px] text-text-main dark:bg-white/5"
+          className="wr-proxy-value__code min-w-0 max-w-full truncate rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-micro text-[var(--text)]"
         >
           {revealed}
         </code>
         <button
           type="button"
           onClick={handleCopy}
-          className="shrink-0 rounded px-1 py-0.5 text-[10px] text-primary hover:bg-black/5 dark:hover:bg-white/5"
+          className="wr-proxy-value__btn inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--accent)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
           title="Copy to clipboard"
         >
           <Icon name={copied ? "check" : "content_copy"} className="text-[14px] align-middle" />
@@ -117,7 +117,7 @@ export default function MaskedProxyValue({
         <button
           type="button"
           onClick={handleHide}
-          className="shrink-0 rounded px-1 py-0.5 text-[10px] text-text-muted hover:bg-black/5 dark:hover:bg-white/5"
+          className="wr-proxy-value__btn inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
           title="Hide again"
         >
           <Icon name="visibility_off" className="text-[14px] align-middle" />
@@ -127,27 +127,27 @@ export default function MaskedProxyValue({
   }
 
   return (
-    <span className={`inline-flex max-w-full items-center gap-1 ${className}`}>
+    <span className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-2 ${className}`}>
       <code
         data-testid="proxy-masked"
-        className="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-[10px] text-text-muted blur-[3px] select-none dark:bg-white/5"
+        className="wr-proxy-value__code min-w-0 max-w-full truncate rounded-[var(--radius-compact)] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-micro text-[var(--text-muted)] blur-[3px] select-none"
         title={hasAuth ? "Credentials hidden" : undefined}
       >
         {masked}
       </code>
-      {hasAuth && <span className="shrink-0 text-[10px] text-text-muted">auth hidden</span>}
+      {hasAuth && <span className="shrink-0 text-micro text-[var(--text-muted)]">auth hidden</span>}
       {revealUrl && (
         <button
           type="button"
           onClick={() => { setError(""); setConfirmOpen(true); }}
           disabled={loading}
-          className="shrink-0 rounded px-1 py-0.5 text-[10px] text-primary hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
+          className="wr-proxy-value__btn inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--accent)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
           title="Reveal full URL (audit-logged)"
         >
           <Icon name="visibility" className="text-[14px] align-middle" />
         </button>
       )}
-      {error && <span className="shrink-0 text-[10px] text-red-500">{error}</span>}
+      {error && <span role="alert" className="shrink-0 text-micro text-[var(--danger)]">{error}</span>}
       <ConfirmModal
         isOpen={confirmOpen}
         onClose={() => setConfirmOpen(false)}

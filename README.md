@@ -159,6 +159,19 @@ Everything below was ported from source and tested against a running instance. F
 - ⚖️ **Quota-aware account selection** — prefer accounts with remaining quota
 - 🔧 **Scheduler lifecycle, request correlation IDs, cgroup-aware CLI memory flags**
 
+### From New API, LiteLLM & ZRouter (2026-12-29)
+
+Fork-audit round focused on Playground UX and key governance:
+
+- 🧪 **Playground message actions** — copy, edit (Save / Save & submit), regenerate, resend and delete on messages; failed replies get Retry / Edit prompt / Delete actions
+- 💭 **Reasoning trace** — streamed reasoning blocks render separately with duration and persist with server-synced sessions
+- 🔍 **Message inspector** — per-message Inspect panel shows role, model, status, timings/tokens and raw content/reasoning JSON
+- 🎛️ **Generation settings** — temperature, top-p and max tokens in the config pane, validated and remembered per browser
+- 📜 **Session search** — filter server-synced Playground sessions by title, model or message text
+- ⏱️ **Per-key rolling limits** — per-hour and per-day admitted-request caps, an in-flight concurrency cap held through active streams, and a rolling 24-hour token cap; admission activity is recorded in SQLite (`keyActivity`)
+- 🔗 **Shareable key handoff links** — create, update note/expiry, regenerate and revoke links from the API keys table; public `/share/[token]` page shows the key, base URL, model access and limits; link stops working when revoked, expired, or when the key is paused/expired
+- 🌐 **Public-origin resolution** — share links derive a browser-usable origin from forwarded host/proto headers instead of showing `0.0.0.0`
+
 ### KRouter9 Originals
 
 - 📢 **Webhook dispatcher** — signed events (account_error, quota, credit_low, fallback) to any endpoint
@@ -299,8 +312,11 @@ The CLI runs on Windows (state under `AppData/Roaming/krouter9`). The dashboard 
 | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) | guardrails, semantic cache, prompt templates, reasoning routing, quota pools, media endpoints, models.dev sync | chat pipeline, new tables, /v1/* routes |
 | [9router-v3](https://github.com/adnan-afk/9router-v3) | QWEN OAuth, opencode-go, codebuddy/ammail/CF automation, AgentRouter proxy, media-proxy | /api/automation/*, executors |
 | [ZenRouter](https://github.com/ZenRouter/ZenRouter) | TOML RTK engine, dev filters, tool compressor, streamMode/prefill/deferred-tool fixes, clientVersions, quota-aware, scheduler, correlation | open-sse engine hardening |
+| [New API](https://github.com/QuantumNous/new-api) | Playground interaction ideas: edit/save-and-submit, regenerate/retry actions, parameter controls, timing/raw view (clean-room ideas; AGPL source not copied) | Playground UI and helpers |
+| [LiteLLM](https://github.com/BerriAI/litellm) | Playground inspector/trace ideas, reasoning/token presentation, session search patterns (MIT) | Playground UI |
+| [ZRouter](https://github.com/rndsa/zrouter) | Rolling per-key request/concurrency/token limits, admission activity, share-link handoff flow, public-origin helper (MIT) | API keys, share routes, Playground, DB schema v7 |
 
-Each port keeps its MIT attribution header.
+Each port keeps its MIT attribution header; New API was used as a code-grounded behaviour reference only and reimplemented clean-room.
 
 ---
 

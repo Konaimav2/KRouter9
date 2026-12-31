@@ -4,76 +4,78 @@ import Icon from "@/shared/components/Icon";
 
 export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, onDisable, caps, thinkingSuffix }) {
   const displayModel = thinkingSuffix ? `${fullModel}(${thinkingSuffix})` : fullModel;
-  const borderColor = testStatus === "ok"
-    ? "border-green-500/40"
+  const iconTone = testStatus === "ok"
+    ? "text-[var(--success)]"
     : testStatus === "error"
-    ? "border-red-500/40"
-    : "border-border";
-
-  const iconColor = testStatus === "ok"
-    ? "#22c55e"
-    : testStatus === "error"
-    ? "#ef4444"
-    : undefined;
+    ? "text-[var(--danger)]"
+    : "text-[var(--text-muted)]";
 
   return (
-    <div className={`group min-w-0 max-w-full rounded-lg border px-3 py-2 ${borderColor} hover:bg-sidebar/50`}>
+    <div
+      data-test={testStatus || undefined}
+      className="provider-model-row group w-full min-w-0 max-w-full px-3 py-2 sm:w-auto"
+    >
       <div className="flex min-w-0 items-start gap-2 sm:items-center">
         <Icon
           name={testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}
           size={16}
-          className="shrink-0"
-          style={iconColor ? { color: iconColor } : undefined}
+          className={`mt-0.5 shrink-0 sm:mt-0 ${iconTone}`}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <code className="max-w-[72vw] truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px]">{displayModel}</code>
-          <span className="flex min-w-0 items-center text-[9px] gap-1 pl-1">
-            {model.name && <span className="truncate text-[9px] italic text-text-muted/70">{model.name}</span>}
-            <CapacityBadges caps={caps} colorOverride="text-text-muted/70" size={12} />
+          <code className="w-fit max-w-full break-all rounded-[var(--radius-compact)] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--text)] sm:max-w-[360px] sm:truncate">{displayModel}</code>
+          <span className="flex min-w-0 items-center gap-1 pl-1 text-micro">
+            {model.name && <span className="break-all text-micro italic text-[var(--text-muted)] sm:truncate">{model.name}</span>}
+            <CapacityBadges caps={caps} colorOverride="text-[var(--text-muted)]" size={12} />
           </span>
         </div>
-        {onTest && (
-          <div className="relative shrink-0 group/btn">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          {onTest && (
+            <div className="group/btn relative shrink-0">
+              <button
+                onClick={onTest}
+                disabled={isTesting}
+                aria-label={`Test ${displayModel}`}
+                className={`-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] transition-opacity hover:bg-[var(--surface-muted)] hover:text-[var(--accent)] ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"}`}
+              >
+                <Icon name={isTesting ? "progress_activity" : "science"} size={14} className={isTesting ? "animate-spin" : ""} />
+              </button>
+              <span className="pointer-events-none absolute left-1/2 top-5 mt-1 -translate-x-1/2 whitespace-nowrap text-micro text-[var(--text-muted)] opacity-0 transition-opacity group-hover/btn:opacity-100">
+                {isTesting ? "Testing..." : "Test"}
+              </span>
+            </div>
+          )}
+          <div className="group/btn relative shrink-0">
             <button
-              onClick={onTest}
-              disabled={isTesting}
-              className={`rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}`}
+              onClick={() => onCopy(displayModel, `model-${model.id}`)}
+              aria-label={`Copy ${displayModel}`}
+              className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--accent)]"
             >
-              <Icon name={isTesting ? "progress_activity" : "science"} size={14} className={isTesting ? "animate-spin" : ""} />
+              <Icon name={copied === `model-${model.id}` ? "check" : "content_copy"} size={14} />
             </button>
-            <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-              {isTesting ? "Testing..." : "Test"}
+            <span className="pointer-events-none absolute left-1/2 top-5 mt-1 -translate-x-1/2 whitespace-nowrap text-micro text-[var(--text-muted)] opacity-0 transition-opacity group-hover/btn:opacity-100">
+              {copied === `model-${model.id}` ? "Copied!" : "Copy"}
             </span>
           </div>
-        )}
-        <div className="relative shrink-0 group/btn">
-          <button
-            onClick={() => onCopy(displayModel, `model-${model.id}`)}
-            className="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
-          >
-            <Icon name={copied === `model-${model.id}` ? "check" : "content_copy"} size={14} />
-          </button>
-          <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-            {copied === `model-${model.id}` ? "Copied!" : "Copy"}
-          </span>
+          {isCustom ? (
+            <button
+              onClick={onDeleteAlias}
+              aria-label={`Remove ${displayModel}`}
+              className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] opacity-100 transition-opacity hover:bg-[var(--danger-pill-bg)] hover:text-[var(--danger)] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+              title="Remove custom model"
+            >
+              <Icon name="close" size={14} />
+            </button>
+          ) : onDisable ? (
+            <button
+              onClick={onDisable}
+              aria-label={`Disable ${displayModel}`}
+              className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-compact)] text-[var(--text-muted)] opacity-100 transition-opacity hover:bg-[var(--danger-pill-bg)] hover:text-[var(--danger)] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+              title="Disable this model"
+            >
+              <Icon name="close" size={14} />
+            </button>
+          ) : null}
         </div>
-        {isCustom ? (
-          <button
-            onClick={onDeleteAlias}
-            className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
-            title="Remove custom model"
-          >
-            <Icon name="close" size={14} />
-          </button>
-        ) : onDisable ? (
-          <button
-            onClick={onDisable}
-            className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
-            title="Disable this model"
-          >
-            <Icon name="close" size={14} />
-          </button>
-        ) : null}
       </div>
     </div>
   );

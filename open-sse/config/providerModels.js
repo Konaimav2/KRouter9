@@ -27,11 +27,14 @@ const DOT_VERSION_PROVIDERS = new Set(["kr", "kiro"]);
 // ("claude-sonnet-4-5" ~= "claude-sonnet-4.5"). Other providers use exact match only.
 function findModel(models, modelId, aliasOrId) {
   if (!models) return undefined;
-  const found = models.find(m => m.id === modelId);
+  const baseModelId = typeof modelId === "string"
+    ? modelId.replace(/\([^()]+\)\s*$/, "").trim()
+    : modelId;
+  const found = models.find(m => m.id === modelId || m.id === baseModelId);
   if (found) return found;
   if (!DOT_VERSION_PROVIDERS.has(aliasOrId)) return undefined;
-  const normalized = normalizeModelId(modelId);
-  if (normalized === modelId) return undefined;
+  const normalized = normalizeModelId(baseModelId);
+  if (normalized === baseModelId) return undefined;
   return models.find(m => m.id === normalized);
 }
 
@@ -79,20 +82,58 @@ export function getModelMeta(aliasOrId, modelId) {
   return findModel(PROVIDER_MODELS[aliasOrId], baseId, aliasOrId) || null;
 }
 
-export function getModelUpstreamId(aliasOrId, modelId) {
+// Requested level → tier suffixes to try, most specific first; the last one is the
+// collapsed tier every tiered family has. A promoted tier (xhigh/max) is only honored on
+// a tier-preset entry whose upstreamModelId carries the same "(level)" — e.g. ag
+// gemini-4-hydrogen-xhigh — so standalone ids such as ws/gpt-5.4-xhigh never get picked
+// up by a reasoning_effort sent for gpt-5.4.
+const TIER_FALLBACKS = { xhigh: ["xhigh", "high"], max: ["max", "xhigh", "high"], minimal: ["low"] };
+
+function findTierEntry(models, baseId, level, aliasOrId) {
+  const tiers = TIER_FALLBACKS[level] || [level];
+  for (const [i, tier] of tiers.entries()) {
+    const entry = findModel(models, `${baseId}-${tier}`, aliasOrId);
+    if (!entry) continue;
+    const isPromoted = i < tiers.length - 1;
+    if (isPromoted && !String(entry.upstreamModelId || "").endsWith(`(${tier})`)) continue;
+    return { entry, tier };
+  }
+  return null;
+}
+
+export function getModelUpstreamId(aliasOrId, modelId, clientBody = null) {
   // Split off thinking suffix "(level)" so lookup hits the base id; re-append it to
   // the result so downstream applyThinking still sees the suffix (body.model is stripped separately).
   const sufMatch = typeof modelId === "string" ? modelId.match(/\([^()]+\)\s*$/) : null;
   const suffix = sufMatch ? sufMatch[0] : "";
   const baseId = suffix ? modelId.slice(0, sufMatch.index).trim() : modelId;
   const models = PROVIDER_MODELS[aliasOrId];
-  const found = findModel(models, baseId, aliasOrId);
+
+  // Resolve the requested thinking level from the suffix or the client request body.
+  let level = suffix ? suffix.slice(1, -1).trim().toLowerCase() : "";
+  if (!level && clientBody && typeof clientBody === "object") {
+    const rawEffort = clientBody.reasoning_effort || clientBody.output_config?.effort || (typeof clientBody.reasoning === "object" ? clientBody.reasoning?.effort : null);
+    if (typeof rawEffort === "string" && rawEffort) {
+      level = rawEffort.toLowerCase().trim();
+    } else if (clientBody.thinking && typeof clientBody.thinking === "object") {
+      const b = Number(clientBody.thinking.budget_tokens);
+      if (Number.isFinite(b) && b > 0) {
+        level = b > 16384 ? "high" : b <= 4096 ? "low" : "medium";
+      }
+    }
+  }
+
+  // Look for the tiered variant first if a level was requested (e.g. gemini-3.8-flash-high);
+  // a promoted tier only counts on a tier-preset row (see TIER_FALLBACKS).
+  const tierHit = level ? findTierEntry(models, baseId, level, aliasOrId) : null;
+  const tier = tierHit?.tier || (TIER_FALLBACKS[level]?.at(-1) ?? level);
+  const found = tierHit?.entry || findModel(models, baseId, aliasOrId);
   const resolvedId = found?.upstreamModelId || found?.id;
   if (resolvedId) {
     const presetMatch = resolvedId.match(/\([^()]+\)\s*$/);
     const presetSuffix = presetMatch?.[0] || "";
     const resolvedBase = presetSuffix ? resolvedId.slice(0, presetMatch.index).trim() : resolvedId;
-    return resolvedBase + (suffix || presetSuffix);
+    return resolvedBase + (suffix || (presetSuffix && tier ? `(${tier})` : presetSuffix));
   }
   if (aliasOrId === "cx" && typeof baseId === "string" && baseId.endsWith(CODEX_REVIEW_SUFFIX)) {
     return baseId.slice(0, -CODEX_REVIEW_SUFFIX.length) + suffix;

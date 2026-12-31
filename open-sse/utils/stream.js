@@ -1,8 +1,12 @@
 import { translateResponse, initState } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
+import { toResponsesUsage } from "../translator/concerns/usage.js";
+import { PROVIDERS } from "../config/providers.js";
+import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { trackPendingRequest, appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, estimateUsage, logUsage, addBufferToUsage, filterUsageForFormat, COLORS } from "./usageTracking.js";
-import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE } from "./streamHelpers.js";
+import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds, getSseEventBoundaryPrefix } from "./streamHelpers.js";
+import { restoreToolNames } from "./opencodeFingerprint.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, isOpenAIResponsesFailureEvent, extractOpenAIResponsesFailure, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
 
@@ -36,6 +40,10 @@ const STREAM_MODE = {
  * @param {function} options.onStreamComplete - Callback when stream completes (content, usage)
  * @param {string} options.apiKey - API key for usage tracking
  */
+export function needsDoneSentinelForClient(clientFormat) {
+  return clientFormat === FORMATS.OPENAI || clientFormat === FORMATS.OPENAI_RESPONSES;
+}
+
 export function createSSEStream(options = {}) {
   const {
     mode = STREAM_MODE.TRANSLATE,
@@ -50,7 +58,11 @@ export function createSSEStream(options = {}) {
     body = null,
     onStreamComplete = null,
     apiKey = null,
-    credentials = null
+    credentials = null,
+    // Called when flush() detects upstream_eof_without_terminal: fn(controller) → Uint8Array|null.
+    // The returned bytes (client-format error terminal) are enqueued before [DONE].
+    // Must NOT be called on normal completions.
+    onPrematureEof = null
   } = options;
 
   // Wave 0 stall instrumentation: throttled tool-use/thinking boundary log.
@@ -76,10 +88,17 @@ export function createSSEStream(options = {}) {
   let usage = null;
 
   // Per-stream decoder with stream:true to correctly handle multi-byte chars split across chunks
+  // Tool-call ids already sent to the client, keyed by index (#4992).
+  const seenToolCallIds = new Map();
+
   const decoder = new TextDecoder("utf-8", { fatal: false });
 
   const state = mode === STREAM_MODE.TRANSLATE
-    ? { ...initState(sourceFormat), provider, toolNameMap, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null }
+    ? { ...initState(sourceFormat), provider, toolNameMap, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null,
+        // Which upstream format this stream came from, so a translator reached as the
+        // second hop of a pivot (where the terminal null chunk is dropped) can tell
+        // whether flush() will ever run. Absent/undefined means unknown: do not defer.
+        targetFormat }
     : null;
 
   let totalContentLength = 0;
@@ -119,21 +138,81 @@ export function createSSEStream(options = {}) {
   let sseLineCount = 0;
   let sseEmittedCount = 0;
   const eventTypeCounts = {};
+  // Tail of the last non-empty upstream text chunk, for premature-termination
+  // records (bounded: never more than 200 chars).
+  let lastChunkTail = "";
+
+  // Last bytes written to the client (capped at 4) so synthesized terminals
+  // always start a fresh SSE event instead of gluing onto an unfinished one.
+  let outputTail = [];
+  const rememberOutput = (bytes) => {
+    if (!bytes || !bytes.length) return;
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = Math.max(0, view.length - 4); i < view.length; i++) outputTail.push(view[i]);
+    if (outputTail.length > 4) outputTail = outputTail.slice(-4);
+  };
+  const enqueueOutput = (controller, bytes) => {
+    if (!bytes || !bytes.length) return;
+    controller.enqueue(bytes);
+    rememberOutput(bytes);
+  };
+  const enqueueTerminal = (controller, bytes) => {
+    if (!bytes || !bytes.length) return;
+    const prefix = getSseEventBoundaryPrefix(outputTail);
+    if (prefix) enqueueOutput(controller, prefix);
+    enqueueOutput(controller, bytes);
+  };
 
   // Track Responses API event framing for same-format passthrough (codex)
   let currentOpenAIResponsesEvent = null;
   let openAIResponsesTerminalSeen = false;
   let openAIResponsesDoneSent = false;
   let streamDoneSent = false;  // track duplicate [DONE] across transform + flush
+  // Passthrough mode: true once the raw upstream stream shows a terminal
+  // ([DONE] / non-null finish_reason / Ollama done / Responses terminal event
+  // / Claude message_stop). Content without this = premature EOF.
+  let passthroughTerminalSeen = false;
+  let passthroughChunkCount = 0;
+  // Raw upstream chars seen in passthrough mode (content-agnostic: OpenAI
+  // content, Claude text deltas, Ollama NDJSON, keepalives all count).
+  let passthroughContentChars = 0;
   // OpenAI chat completions and the Responses API both require the SSE sentinel; Claude,
-  // Gemini and Ollama streams do not (Gemini even rejects it).
-  const needsDoneSentinel = targetFormat === FORMATS.OPENAI || targetFormat === FORMATS.OPENAI_RESPONSES;
+  // Gemini and Ollama streams do not (Gemini even rejects it). The sentinel is what the
+  // CLIENT receives, so it follows the client (source) format, not the provider's.
+  const clientFormat = sourceFormat || targetFormat;
+  const needsDoneSentinel = needsDoneSentinelForClient(clientFormat);
+  // Track whether a proper finish_reason / stop token arrived from the provider.
+  // Used to detect upstream_eof_without_terminal: content bytes received but no
+  // finish chunk and no [DONE] — the three DeepSeek log traces are exactly this.
+  let providerTerminalSeen = false;
   let finalized = false;
   // Client-visible failure seen inside the stream (a Responses `error` /
   // `response.failed` event, or a translator that set state.error). The stream
   // still terminates normally, so without this the requestDetails row is written
   // as "success" for a turn the client saw fail - see issue #4104.
   let streamFailure = null;
+
+  // Lane quirk: upstream streams thinking under the OpenRouter aliases
+  // (`reasoning` / `reasoning_details[]`) instead of reasoning_content — OpenCode
+  // Free's MiMo route does. Lift it on every passthrough delta so OpenAI-shaped
+  // clients, the thinking accumulation below and usage accounting see the text.
+  const liftAliases = mode === STREAM_MODE.PASSTHROUGH && !!PROVIDERS[provider]?.quirks?.reasoningAliasFields;
+
+  // Responses API clients (Codex, sub2api /v1/responses): usage lives on
+  // response.completed → response.usage. Same buffer/estimate policy as chat usage.
+  const isRealUsage = (u) => hasValidUsage(u) && u?.estimated !== true;
+
+  const applyResponsesCompletedUsage = (item) => {
+    const completedResponse = item?.event === "response.completed" ? item.data?.response : null;
+    if (!completedResponse || typeof completedResponse !== "object") return;
+    if (isRealUsage(state.usage)) {
+      completedResponse.usage = toResponsesUsage(addBufferToUsage(state.usage)) ?? completedResponse.usage;
+    } else if (!completedResponse.usage && totalContentLength > 0) {
+      const estimated = estimateUsage(body, totalContentLength, FORMATS.OPENAI);
+      completedResponse.usage = toResponsesUsage(estimated);
+      state.usage = estimated;
+    }
+  };
 
   // Usage/logging tail, callable from transform() as well as flush(): a client that
   // closes right after the terminal event cancels the reader, and flush() never runs.
@@ -169,6 +248,7 @@ export function createSSEStream(options = {}) {
     transform(chunk, controller) {
       if (!ttftAt) ttftAt = Date.now();
       const text = decoder.decode(chunk, { stream: true });
+      if (text.trim()) lastChunkTail = text.length > 200 ? text.slice(-200) : text;
       buffer += text;
       reqLogger?.appendProviderChunk?.(text);
 
@@ -192,15 +272,52 @@ export function createSSEStream(options = {}) {
 
         // Passthrough mode: normalize and forward
         if (mode === STREAM_MODE.PASSTHROUGH) {
+          passthroughContentChars += text.length;
           let output;
           let injectedUsage = false;
           let responsesTerminal = false;
+          // Terminal detection runs regardless of the usage injection below: a
+          // [DONE] sentinel or Claude message_stop event line is the upstream
+          // terminal for premature-EOF detection. When the client actually
+          // receives the forwarded [DONE] sentinel, mark it sent so flush()
+          // does not synthesize a second one (exactly one [DONE] per stream).
+          if (trimmed.startsWith("data:") && trimmed.slice(5).trim() === "[DONE]") {
+            passthroughTerminalSeen = true;
+            streamDoneSent = true;
+          } else if (trimmed.startsWith("event:") && trimmed.slice(6).trim() === "message_stop") {
+            passthroughTerminalSeen = true;
+          }
 
           if (trimmed.startsWith("data:") && trimmed.slice(5).trim() !== "[DONE]") {
             try {
-              const parsed = JSON.parse(trimmed.slice(5).trim());
+              let parsed = JSON.parse(trimmed.slice(5).trim());
+
+              // Passthrough terminal tracking: a non-null finish_reason, an
+              // Ollama final chunk, a Responses terminal event, or a Claude
+              // message_stop item means the upstream reached its terminal.
+              if (parsed.choices?.[0]?.finish_reason || parsed.done === true
+                || parsed.type === "message_stop"
+                || isOpenAIResponsesTerminalEvent(currentOpenAIResponsesEvent, parsed)) {
+                passthroughTerminalSeen = true;
+              }
 
               const idFixed = fixInvalidId(parsed);
+
+              // A fragment that opens a new tool-call index without an id breaks
+              // strict OpenAI-compatible clients; mint/reuse one (#4992).
+              const toolCallIdFixed = ensureStreamToolCallIds(parsed, seenToolCallIds);
+
+              // The fingerprint pass renames a colliding caller tool (read -> read_client).
+              // On this path nothing restored it, so the client received a tool it never
+              // declared (#4986).
+              let toolNameRestored = false;
+              if (toolNameMap?.size) {
+                const restored = restoreToolNames(parsed, toolNameMap);
+                if (restored !== parsed) {
+                  parsed = restored;
+                  toolNameRestored = true;
+                }
+              }
 
               // Ensure OpenAI-required fields are present on streaming chunks (Letta compat)
               let fieldsInjected = false;
@@ -219,6 +336,20 @@ export function createSSEStream(options = {}) {
                   if (choice.content_filter_results !== undefined) {
                     delete choice.content_filter_results;
                     fieldsInjected = true;
+                  }
+                }
+              }
+
+              // Alias lanes: expose thinking as reasoning_content (additive) before
+              // the valuable-content check, so reasoning-only chunks survive.
+              if (liftAliases && parsed?.choices) {
+                for (const choice of parsed.choices) {
+                  if (choice?.delta) {
+                    const lifted = liftReasoningAliases(choice.delta);
+                    if (lifted !== choice.delta) {
+                      choice.delta = lifted;
+                      fieldsInjected = true;
+                    }
                   }
                 }
               }
@@ -262,19 +393,25 @@ export function createSSEStream(options = {}) {
 
               responsesTerminal = isOpenAIResponsesTerminalEvent(currentOpenAIResponsesEvent, parsed);
 
-              const isFinishChunk = parsed.choices?.[0]?.finish_reason;
-              if (isFinishChunk && !hasValidUsage(parsed.usage)) {
+              const isFinishChunk = parsed.choices?.[0]?.finish_reason
+                || parsed.choices?.[0]?.delta?.finish_reason;
+              if (isFinishChunk && isRealUsage(usage)) {
+                const buffered = addBufferToUsage(usage);
+                parsed.usage = filterUsageForFormat(buffered, FORMATS.OPENAI);
+                output = `data: ${JSON.stringify(parsed)}\n`;
+                injectedUsage = true;
+              } else if (isFinishChunk && !hasValidUsage(parsed.usage)) {
                 const estimated = estimateUsage(body, totalContentLength, FORMATS.OPENAI);
                 parsed.usage = filterUsageForFormat(estimated, FORMATS.OPENAI);
                 output = `data: ${JSON.stringify(parsed)}\n`;
                 usage = estimated;
                 injectedUsage = true;
               } else if (isFinishChunk && usage) {
-                const buffered = addBufferToUsage(usage);
+                const buffered = usage?.estimated === true ? usage : addBufferToUsage(usage);
                 parsed.usage = filterUsageForFormat(buffered, FORMATS.OPENAI);
                 output = `data: ${JSON.stringify(parsed)}\n`;
                 injectedUsage = true;
-              } else if (idFixed || fieldsInjected) {
+              } else if (idFixed || fieldsInjected || toolCallIdFixed || toolNameRestored) {
                 output = `data: ${JSON.stringify(parsed)}\n`;
                 injectedUsage = true;
               }
@@ -295,7 +432,8 @@ export function createSSEStream(options = {}) {
           }
 
           reqLogger?.appendConvertedChunk?.(output);
-          controller.enqueue(sharedEncoder.encode(output));
+          enqueueOutput(controller, sharedEncoder.encode(output));
+          passthroughChunkCount++;
           // Responses clients (codex CLI) close on response.completed instead of [DONE]
           if (responsesTerminal) finalizeStream();
           continue;
@@ -325,17 +463,33 @@ export function createSSEStream(options = {}) {
           if (keepsOpenAIResponsesFormat && !openAIResponsesTerminalSeen) {
             const failedOutput = formatIncompleteOpenAIResponsesStreamFailure();
             reqLogger?.appendConvertedChunk?.(failedOutput);
-            controller.enqueue(sharedEncoder.encode(failedOutput));
+            enqueueTerminal(controller, sharedEncoder.encode(failedOutput));
             openAIResponsesTerminalSeen = true;
             sseEmittedCount++;
+          }
+
+          // Direct chat→Responses: [DONE] ends the usage-wait window. Flush the deferred
+          // completion BEFORE the sentinel, or clients that stop at [DONE] lose it.
+          if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.OPENAI_RESPONSES
+              && state?.completionPending && !state.completedSent) {
+            const pending = translateResponse(targetFormat, sourceFormat, null, state);
+            for (const item of pending || []) {
+              if (item === null || item === undefined) continue;
+              applyResponsesCompletedUsage(item);
+              const output = formatSSE(item, sourceFormat);
+              reqLogger?.appendConvertedChunk?.(output);
+              enqueueOutput(controller, sharedEncoder.encode(output));
+              sseEmittedCount++;
+            }
           }
 
           if (needsDoneSentinel && !streamDoneSent) {
             const doneOutput = "data: [DONE]\n\n";
             reqLogger?.appendConvertedChunk?.(doneOutput);
-            controller.enqueue(sharedEncoder.encode(doneOutput));
+            enqueueTerminal(controller, sharedEncoder.encode(doneOutput));
           }
           streamDoneSent = true;
+          providerTerminalSeen = true;
           if (keepsOpenAIResponsesFormat) openAIResponsesDoneSent = true;
           continue;
         }
@@ -392,7 +546,7 @@ export function createSSEStream(options = {}) {
           }
           const output = formatSSE({ event: openAIResponsesEventName, data: parsed }, sourceFormat);
           reqLogger?.appendConvertedChunk?.(output);
-          controller.enqueue(sharedEncoder.encode(output));
+          enqueueOutput(controller, sharedEncoder.encode(output));
           currentOpenAIResponsesEvent = null;
           sseEmittedCount++;
           // Responses clients (codex) close on response.completed instead of [DONE]
@@ -425,21 +579,30 @@ export function createSSEStream(options = {}) {
               continue; // Skip this empty chunk
             }
 
-            // Inject estimated usage if finish chunk has no valid usage
+            // Inject estimated usage if finish chunk has no valid usage. Real usage
+            // always wins: never replace it with an estimate or double-buffer one.
             const isFinishChunk = item.type === "message_delta" || item.choices?.[0]?.finish_reason;
-            if (state.finishReason && isFinishChunk && !hasValidUsage(item.usage) && totalContentLength > 0) {
+            if (state.finishReason && isFinishChunk && isRealUsage(state.usage)) {
+              // Add buffer and filter usage for client (but keep original in state.usage for logging)
+              const buffered = addBufferToUsage(state.usage);
+              item.usage = filterUsageForFormat(buffered, sourceFormat);
+            } else if (state.finishReason && isFinishChunk && !hasValidUsage(item.usage) && totalContentLength > 0) {
               const estimated = estimateUsage(body, totalContentLength, sourceFormat);
               item.usage = filterUsageForFormat(estimated, sourceFormat); // Filter + already has buffer
               state.usage = estimated;
             } else if (state.finishReason && isFinishChunk && state.usage) {
-              // Add buffer and filter usage for client (but keep original in state.usage for logging)
-              const buffered = addBufferToUsage(state.usage);
+              const buffered = state.usage?.estimated === true ? state.usage : addBufferToUsage(state.usage);
               item.usage = filterUsageForFormat(buffered, sourceFormat);
             }
 
+            // A finish chunk from the translator signals a proper terminal was received.
+            if (isFinishChunk) providerTerminalSeen = true;
+
+            applyResponsesCompletedUsage(item);
+
             const output = formatSSE(item, sourceFormat);
             reqLogger?.appendConvertedChunk?.(output);
-            controller.enqueue(sharedEncoder.encode(output));
+            enqueueOutput(controller, sharedEncoder.encode(output));
             sseEmittedCount++;
           }
         }
@@ -455,25 +618,88 @@ export function createSSEStream(options = {}) {
         if (remaining) buffer += remaining;
 
         if (mode === STREAM_MODE.PASSTHROUGH) {
-          if (buffer) {
+          // An unterminated trailing "data: [DONE]" is the upstream sentinel: do not
+          // forward it raw (it would glue onto the properly framed one appended below).
+          const tail = buffer.trim();
+          const tailIsDone = tail.startsWith("data:") && tail.slice(5).trim() === "[DONE]";
+          // The tail IS the upstream terminal; record it so the premature-EOF detector
+          // does not report a stream that actually completed. The framed sentinel is
+          // appended below (streamDoneSent stays false).
+          if (tailIsDone) passthroughTerminalSeen = true;
+          if (buffer && !tailIsDone) {
             let output = buffer;
             if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
               output = "data: " + buffer.slice(5);
             }
+            // A tail carrying a terminal shape is the provider terminal: mark it and
+            // frame it, otherwise the premature-EOF frame glues onto the same line
+            // and the client loses both the last chunk and the error. Same helper the
+            // transform path uses: it covers finish_reason, done:true, message_stop,
+            // the Responses terminal events (incl. `error`) and response.status.
+            const tailLines = tail.split("\n").map((l) => l.trim());
+            const tailData = tailLines.find((l) => l.startsWith("data:"));
+            if (tailData) {
+              try {
+                const tailChunk = JSON.parse(tailData.slice(5).trim());
+                // Passthrough tails never carry an `event:` line (buffer is the
+                // newline-split remainder), so the chunk's own type is the signal.
+                if (tailChunk?.choices?.[0]?.finish_reason || tailChunk?.done === true
+                  || tailChunk?.type === "message_stop"
+                  || isOpenAIResponsesTerminalEvent(null, tailChunk)) {
+                  passthroughTerminalSeen = true;
+                }
+              } catch { /* partial JSON — leave unmarked */ }
+            }
+            if (!output.endsWith("\n\n")) output = output.endsWith("\n") ? `${output}\n` : `${output}\n\n`;
             reqLogger?.appendConvertedChunk?.(output);
-            controller.enqueue(sharedEncoder.encode(output));
+            enqueueOutput(controller, sharedEncoder.encode(output));
+          }
+
+          // Gemini-family clients (Antigravity, Vertex, Gemini) reject the
+          // data: [DONE] sentinel with 400 syntax errors.
+          const isGeminiFamily = provider === "antigravity" || provider === "gemini" || provider === "vertex";
+
+          // Detect upstream_eof_without_terminal in passthrough mode: content
+          // was forwarded but the raw stream never showed a terminal ([DONE],
+          // non-null finish_reason, Ollama done, Responses terminal event or
+          // Claude message_stop). This is the exact shape of the three
+          // DeepSeek production traces — mid-reasoning chunks, clean EOF, no
+          // terminal.
+          if (passthroughContentChars > 0 && !passthroughTerminalSeen) {
+            reqLogger?.logStreamTermination?.({
+              reason: "upstream_eof_without_terminal",
+              provider,
+              model,
+              sourceFormat,
+              targetFormat,
+              bytes: totalContentLength,
+              chunks: passthroughChunkCount,
+              durationMs: Date.now() - streamT0,
+              lastChunk: lastChunkTail || null,
+              error: "stream ended without terminal (passthrough)",
+              stack: "",
+            });
+            if (!isGeminiFamily && onPrematureEof) {
+              try {
+                const terminalBytes = onPrematureEof();
+                if (terminalBytes) {
+                  reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(getSseEventBoundaryPrefix(outputTail) || new Uint8Array(0)) + new TextDecoder().decode(terminalBytes));
+                  enqueueTerminal(controller, terminalBytes);
+                  // Builder includes the [DONE] where the format needs it.
+                  streamDoneSent = true;
+                }
+              } catch { /* best-effort terminal */ }
+            }
           }
 
           // IMPORTANT: In passthrough mode we still must terminate the SSE stream.
           // Some clients (e.g. OpenClaw) expect the OpenAI-style sentinel:
           //   data: [DONE]\n\n
           // Without it they can hang until timeout and trigger failover.
-          // Gemini-family clients (Antigravity, Vertex, Gemini) reject this sentinel with 400 syntax errors.
-          const isGeminiFamily = provider === "antigravity" || provider === "gemini" || provider === "vertex";
           if (!streamDoneSent && !isGeminiFamily) {
             const doneOutput = "data: [DONE]\n\n";
             reqLogger?.appendConvertedChunk?.(doneOutput);
-            controller.enqueue(sharedEncoder.encode(doneOutput));
+            enqueueTerminal(controller, sharedEncoder.encode(doneOutput));
           }
 
           finalizeStream();
@@ -510,7 +736,7 @@ export function createSSEStream(options = {}) {
                 if (item === null || item === undefined) continue;
                 const output = formatSSE(item, sourceFormat);
                 reqLogger?.appendConvertedChunk?.(output);
-                controller.enqueue(sharedEncoder.encode(output));
+                enqueueOutput(controller, sharedEncoder.encode(output));
               }
             }
           }
@@ -528,18 +754,66 @@ export function createSSEStream(options = {}) {
         if (flushed?.length > 0) {
           for (const item of flushed) {
             if (item === null || item === undefined) continue;
+            // Terminal emitted from the translator's flush tail also counts as
+            // a proper terminal (prevents a false premature-EOF detection).
+            if (item.type === "message_delta" || item.choices?.[0]?.finish_reason) {
+              providerTerminalSeen = true;
+            }
             const output = formatSSE(item, sourceFormat);
             reqLogger?.appendConvertedChunk?.(output);
-            controller.enqueue(sharedEncoder.encode(output));
+            enqueueOutput(controller, sharedEncoder.encode(output));
+          }
+        }
+
+        // Detect upstream_eof_without_terminal: content arrived but the provider
+        // never sent a finish_reason / [DONE] / terminal event. This is what all
+        // three DeepSeek log traces show — mid-reasoning chunks, then clean EOF,
+        // no terminal, client sees a silently truncated stream.
+        // Must run BEFORE the synthesized closings below: the client-format
+        // failure terminal has to precede the [DONE] sentinel.
+        const keepsOpenAIResponsesFormat = targetFormat === FORMATS.OPENAI_RESPONSES && sourceFormat === FORMATS.OPENAI_RESPONSES;
+        const prematureEof = totalContentLength > 0 && !providerTerminalSeen && !openAIResponsesTerminalSeen;
+        if (prematureEof) {
+          // Log to the durable ledger so this survives pruneLogSessions.
+          reqLogger?.logStreamTermination?.({
+            reason: "upstream_eof_without_terminal",
+            provider,
+            model,
+            sourceFormat,
+            targetFormat,
+            bytes: totalContentLength,
+            chunks: sseEmittedCount,
+            durationMs: Date.now() - streamT0,
+            lastChunk: lastChunkTail || null,
+            error: "stream ended without finish_reason or [DONE]",
+            stack: "",
+          });
+          let prematureTerminalEmitted = false;
+          if (onPrematureEof) {
+            try {
+              const terminalBytes = onPrematureEof();
+              if (terminalBytes) {
+                const prefix = getSseEventBoundaryPrefix(outputTail);
+                reqLogger?.appendConvertedChunk?.((prefix ? new TextDecoder().decode(prefix) : "") + new TextDecoder().decode(terminalBytes));
+                enqueueTerminal(controller, terminalBytes);
+                prematureTerminalEmitted = true;
+              }
+            } catch { /* best-effort terminal */ }
+          }
+          // The builder is a complete client terminal (failure event + [DONE]
+          // where the format carries the sentinel) — suppress the synthesized
+          // closings below so nothing is emitted twice.
+          if (prematureTerminalEmitted) {
+            if (keepsOpenAIResponsesFormat) openAIResponsesTerminalSeen = true;
+            if (needsDoneSentinel) streamDoneSent = true;
           }
         }
 
         // Synthesize response.failed if a Responses passthrough stream never reached a terminal event
-        const keepsOpenAIResponsesFormat = targetFormat === FORMATS.OPENAI_RESPONSES && sourceFormat === FORMATS.OPENAI_RESPONSES;
         if (keepsOpenAIResponsesFormat && !openAIResponsesTerminalSeen) {
           const failedOutput = formatIncompleteOpenAIResponsesStreamFailure();
           reqLogger?.appendConvertedChunk?.(failedOutput);
-          controller.enqueue(sharedEncoder.encode(failedOutput));
+          enqueueTerminal(controller, sharedEncoder.encode(failedOutput));
           openAIResponsesTerminalSeen = true;
         }
 
@@ -549,7 +823,7 @@ export function createSSEStream(options = {}) {
         if (needsDoneSentinel && !streamDoneSent) {
           const doneOutput = "data: [DONE]\n\n";
           reqLogger?.appendConvertedChunk?.(doneOutput);
-          controller.enqueue(sharedEncoder.encode(doneOutput));
+          enqueueTerminal(controller, sharedEncoder.encode(doneOutput));
           openAIResponsesDoneSent = true;
           streamDoneSent = true;
         }
@@ -563,7 +837,7 @@ export function createSSEStream(options = {}) {
   });
 }
 
-export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, customToolNames = null, credentials = null, log = null, reqTag = "") {
+export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, customToolNames = null, credentials = null, log = null, reqTag = "", onPrematureEof = null) {
   return createSSEStream({
     mode: STREAM_MODE.TRANSLATE,
     targetFormat,
@@ -579,21 +853,26 @@ export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, p
     apiKey,
     credentials,
     log,
-    reqTag
+    reqTag,
+    onPrematureEof
   });
 }
 
-export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, log = null, reqTag = "") {
+export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, toolNameMap = null, log = null, reqTag = "", onPrematureEof = null, sourceFormat = null, targetFormat = null) {
   return createSSEStream({
     mode: STREAM_MODE.PASSTHROUGH,
     provider,
     reqLogger,
+    toolNameMap,
     model,
     connectionId,
     body,
     onStreamComplete,
     apiKey,
     log,
-    reqTag
+    reqTag,
+    onPrematureEof,
+    sourceFormat,
+    targetFormat
   });
 }

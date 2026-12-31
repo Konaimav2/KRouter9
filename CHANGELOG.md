@@ -1,3 +1,132 @@
+# v3.6.0 (2026-12-31)
+
+Feature release with fork-inspired Playground and key-governance features, dashboard authentication hardening, and UI/engine fixes. CLI remains at 1.1.0.
+
+## Features
+- **Playground message actions**: Copy, Edit with Save / Save & submit, Regenerate, Resend and Delete; failed replies render Retry / Edit prompt / Delete actions.
+- **Playground reasoning + inspector**: streamed reasoning blocks with duration, per-message Inspect panel with role/model/status/metrics/raw JSON, generation settings (temperature, top-p, max tokens) persisted per browser, and session history search.
+- **Playground persistence**: authenticated chat sessions are stored server-side in SQLite, with local-history import.
+- **Per-key rolling limits**: per-hour and per-day admitted-request limits, in-flight concurrency cap held through active streams, rolling 24-hour token cap, and admission activity recorded in SQLite (`keyActivity`). Schema v7 with migration `004-key-limits-and-share-links.js`.
+- **Shareable key handoff links**: owner API `/api/keys/:id/share` (strict dashboard/CLI auth, note, expiry, regenerate, revoke), dashboard Share drawer, public `/share/[token]` page, and public-origin resolution from forwarded host/proto headers.
+- **Dashboard and landing polish**: refined shell, page surfaces, responsive sizing and public pages, with accessibility target-size fixes.
+- **Models**: combos publish the primary backing model's context window, limits, capabilities and modalities instead of the minimum across fallback members; nested combos resolve with cycle guards.
+- **Streaming**: committed streaming responses stay alive past the account-rotation deadline; synthesized abort/premature-EOF terminals start on a clean SSE boundary.
+- **Docs**: README and `docs/FEATURES.md` updated with the new features and source provenance (New API clean-room, LiteLLM, ZRouter).
+
+## Fixes
+- **Security (#6379 / #6348)**: CLI tokens are validated against the local machine secret with a UTF-8 byte-length guard and constant-time comparison across the dashboard guard, database export/import, reveal guard and key-management routes; password reset now requires a valid CLI token or a local request carrying a valid dashboard JWT even when `requireLogin=false`; `custom-server.js` strips Next.js preview/middleware bypass headers and drops `x-9r-cli-token` on proxied or non-loopback requests (including h2c replay); database export/import requires a valid dashboard session for non-CLI callers before password verification or body parsing; `/api/settings` and `/api/keys` enforce route-level auth in addition to middleware.
+- **Streaming**: non-streaming and streamed translation fixes, including non-SSE upstream status propagation and terminal event boundaries.
+- **Database**: backup restore remains authenticated before decompression and bounded for gzip uploads.
+
+# v3.5.0 (2026-12-16)
+
+Follow-up release to 3.4.0 with security hardening, engine reliability fixes and dashboard polish. CLI remains at 1.1.0.
+
+## Features
+- **Version check**: `/api/version` now resolves the latest application release from GitHub Releases instead of the npm CLI package version.
+- **Dashboard typography**: minimum label size is 11px, standard dashboard pages use 22px/28px headings, provider detail pages use 28px/34px on mobile and 36px/40px on desktop, radii and the 3px focus ring follow design tokens; other pages keep their existing heading sizes.
+- **Gateway status**: the header reads `Gateway healthy` with `Last checked`, and stale translated text no longer overwrites live status updates.
+- **Usage**: mobile horizontal overflow is fixed; the route activity table fits its panel with sticky controls; the recent requests table fits the desktop panel including `In / out` and `Time` and scrolls inside its region on mobile with the first column pinned; React Flow controls use theme colors with 44px targets.
+- **CLI Tools**: the no-snippet message wraps, copy state is clearly disabled when no snippet is declared, and headings use `Client setup` and `Registered clients` with a setup guide link.
+- **Accessibility and copy**: one semantic `h1` per page (the ribbon title is no longer an `h1`); Endpoint, ConnectionRow and provider lane labels are truthful; the provider risk notice shows one warning marker; header search uses `Search`; visible em dashes are removed from UI copy.
+
+## Fixes
+- **Security**: management GET responses for `/api/settings`, `/api/webhooks`, `/api/automation/ammail` and `/api/automation/codebuddy` mask secret values and expose `has*` presence flags; spawn-capable routes (`/api/pxpipe/*`, `/api/headroom/restart`, `/api/headroom/extras`, `/api/automation/codebuddy*`) are local-only; the ammail webhook accepts signed callbacks and verifies a non-empty secret with constant-time HMAC over the raw body; DNS-resolved loopback SSRF is blocked in provider-node validation and cowork MCP probes; database export/import preserves API-key credit, quota, rate-limit and usage fields.
+- **Automation**: CodeBuddy uses real provider-connection helpers, Cloudflare AI setup returns a JSON response, spawn secrets pass through the environment with redacted logs, and delete handlers await the database connection.
+- **Usage and budgets**: stream usage accounting uses real upstream usage instead of estimates; prepaid budget reservations settle on zero usage, cache hits and early errors; failed non-chat requests refund their estimate.
+- **Streaming and translation**: non-streaming responses are translated to the client format for every supported format, and non-SSE upstream failures return their HTTP status and error.
+- **Request handling**: HTTP/2 cleartext downgrade body buffering is bounded with timeouts; oversized request bodies are rejected before buffering; non-chat bodies require authentication.
+- **Networking and caching**: provider URL credentials (for example Vertex `?key=`) are masked in request logs, error records and console errors; MITM DNS-bypass requests honor abort signals and connect timeouts, with 502 on DNS failures; provider fetches and retries share timeout signals; fusion reuses a lone panel response and reserves budget per upstream call; response cache keys include all generation-affecting fields; image URL conversion routes through the shared SSRF fetcher.
+
+## Behavior Changes
+- Remote unauthenticated calls to spawn-capable routes return 403 `Local only` instead of 401; they remain denied.
+- Management GET responses expose `has*` secret-presence flags.
+
+## Known Issues
+- On mobile, the Usage start/end date inputs truncate the placeholder to `mm/dd`.
+- Opening an LLM combo id on the media-combo detail page can show missing provider icons (404).
+
+# v3.4.0 (2026-12-16)
+
+Major release covering the 2026-11 upstream sync plus gateway security, stream and translator fixes, and dashboard/CLI updates. CLI 1.1.0 is included.
+
+## Features
+- **Providers**: added SenseNova and SenseNova Intl, standalone Qwen (`qwen`/`qw`), MiniMax Code (`mm`/`mmg`), Runcrate, TinyFish search/fetch, synthetic.new, dahl/atria/agnes aggregators, qoder-cn (`qdcn`), Command Code `/alpha`, Zed OAuth/auto-import, GitHub Copilot embeddings/catalog, CodeBuddy (-intl/-cn), Cline/ClinePass quota and cline-free tier, Grok CLI 1.0.44/Grok 4.7 500k, and Nous attribution.
+- **Codex and OpenAI**: added GPT-6.1 Terra, GPT-6.2 Sol/Astra, 1M variants, GPT Image 2.5/2.6/2/1.5 rows and native `images/edits`, with Codex-only bare slugs, catalog-gated routing, Responses-Lite transport, hosted web_search preservation and single-source Codex CLI identity (0.167.1); retired gpt-5.5 was removed. The fork keeps its 1.05M GPT-6 window and pricing.
+- **Claude, Antigravity and Gemini**: Claude parity fixes, cache markers and beta flags; Antigravity hub fingerprint and Gemini 4 Carbon/Argon/Hydrogen/Neon tiers; Gemini 4 pricing; Gemini trailing model-turn and functionCalls guards.
+- **OpenCode and Cursor/Kiro**: OpenCode Union Alpha via Messages (`/inference/v1/messages`, `targetFormat: claude`), free-tier diagnostics, glm-5.3-flash reasoning, session-id timestamp encoding, opencode-go deepseek response format handling, free reasoning entries, zen deepseek effort levels, 330k cap for `oc/deepseek-v4.1-flash-free`, Claude reasoning on Messages, x-opencode-session validation, fingerprint tool-collision normalization, terminal-tool aliasing, new Go models and Kimi K3.1 Pro. Cursor AgentService empty-turn recovery, reasoning effort, strictProxy, Auto model and DashboardService quota; Kiro IDE 1.4.154 identity, region host guard, Gemini 4 Hydrogen tiers, `/v1/responses` CreateResponse fallback and Claude Opus 5.5 models.
+- **Usage, quota and pricing**: DeepSeek credit display, Ollama `/api/balance` and cached_tokens, Claude reset catch-up with output_tokens in request details, gemini-4 real rate, billion/trillion chart formatting, daily usage masking, dated-build pricing, messages token-budget reserve, no-reserve billing and boot repair.
+- **Dashboard**: `/v1/models` lists no-auth free providers; lazy charts/marked rendering; mobile layouts for Endpoint, provider models and CLI Tools; model picker regex/negation search, batch select and provider filtering; portal dropdowns/tooltips; explicit custom model type; named inputs, 44px targets and resolved placeholder keys.
+- **CLI 1.1.0**: `connect` command for remote servers (`show`, `--save`, Pi/Oh My Pi), grouped searchable model selector, dynamic CLI-tools configs for Pi/OMP/Crush/ForgeCode/Smelt/CodeWhale, Pi cap/name preservation, faster launcher, PoW module shipping, tray fixes and arm64 packaging.
+- **OpenCode Console and Command Code sign-in**: device-flow OAuth and credential storage, `/alpha` credential store, stream guard and loopback relay.
+- **Streaming and translation**: streams open with a `: keep-alive` comment heartbeat; unknown models return 404 `model_not_found` instead of routing to a guessed provider; combos may share a real model name with bare names resolving to the combo; custom provider prefixes are validated; custom models whose ids collide with combos remain visible on their provider page.
+- **Token Saver and Headroom**: per-stage savings display, dual-stack Headroom connections, DNS-pinned Headroom requests, one-command published Headroom image, installed-state detection and no setup prompt while the service is reachable. CLI Tools adds Auto-detect, per-tool snippets, detected/absent/check-failed/unavailable states, narrow-screen wrapping and explicit key selection before reveal.
+- **Dashboard reliability**: failed reads and saves show alerts with Retry instead of empty or successful-looking states; API keys stay masked until an explicit action; setup snippets use the dashboard origin; Pricing lives under Settings; sidebar, breadcrumbs, 404 and Add Provider routes are consistent.
+- **Combos**: confirm create/save/delete/strategy changes with toasts; Usage and analytics drop the table under the Trend chart; combo Manage keeps one panel open with inline member editing, save-on-success and mobile-friendly controls.
+
+## Fixes
+- **Security**: OAuth exchanges require a server-issued state bound to the provider and PKCE verifier, single-use with a 15-minute lifetime (Cline, ClinePass and Kimchi keep provider-compatible exceptions); production dashboard CSP drops `'unsafe-eval'`; management reads mask the MITM sudo password, provider web cookies, custom headers, proxy URLs and relay deploy responses with keep-masked-on-write; `/api/keys` lists metadata only and reveal is single-record, rate-limited, audited and `no-store`.
+- **Security hardening**: the MITM interception listener binds `127.0.0.1` only; the SSRF guard blocks reserved ranges and DNS-resolved reserved addresses (`SSRF_ALLOW_FAKE_IP=1` allows `198.18.0.0/15` for fake-IP DNS); bulk-add keeps `LLM|id|secret` lines opaque; CLI-tools settings/status responses mask secrets (`no-store`) with `0600` config writes and control-character validation; database restore validates the CLI token in constant time, caps uploads, verifies auth before decompression and bounds async gunzip to 256 MiB.
+- **Security and access**: model/provider test routes and `/api/providers/test-batch` require authentication regardless of `requireLogin`; model validation and per-IP OAuth login/poll rate limits are enforced; custom headers share a reserved-header blocklist; key update fields are bounded; key-secret rotation uses `/api/keys/[id]/regenerate`; the Zed credential helper is hardened; Qoder chat uses strict proxy handling with anti-replay.
+- **Dependencies**: `next` ^16.4.6, `undici` ^7.30.2 (Node < 22.15 stays on 7.x), `node-forge` ^1.4.3; Docker pins `node:22.23.4-alpine`.
+- **Streaming and transport**: single `[DONE]` handling; SSE error frames become HTTP errors on non-streaming paths; keep-alive sockets are capped and stale-socket replay is bounded; in-band aborts, zstd advertising and NUL bytes in the database are handled; stream termination writes structured records and an `errors.jsonl` ledger; request-log retention uses `REQUEST_LOG_RETENTION_HOURS` (default 24) and `REQUEST_LOG_MAX_BYTES` (default 2 GB).
+- **Translator**: fixes across OpenAI, Claude, Gemini and Responses for whitespace tool deltas, thinking/effort mapping, Gemini tool-result `$ref` sanitization, literal `properties` and keyword-named parameters, and remote image MIME inference.
+- **Routing and rotation**: account rotation no longer stops at eight attempts and uses a 75-second deadline; socket resets hand off immediately in combos and advance to the next endpoint without replaying after a response starts; stale keep-alive sockets are replayed once when safe (`FETCH_KEEPALIVE_TIMEOUT_MS`, `FETCH_FRESH_RETRY=off` disables replay).
+- **Codex, Qoder and providers**: Qoder stream errors return real HTTP statuses; Codex refreshes tokens 10 minutes before expiry and avoids rotating refresh tokens unnecessarily; entitlement errors lock for 24 hours; gateway address snippets follow the dashboard origin; light/dark contrast, accessible names, 44px targets, switch/input labelling, quota status without emoji, keyboard-focusable scroll regions and custom-provider logo fallbacks were improved.
+- **MiMo Free**: the retired upstream free endpoint was removed; `opencode-zen` `mimo-v2.6-flash-free` remains.
+
+## Behavior Changes
+- `/v1/models` exposes no-auth free providers (`oc/union-alpha`, `mmf/mimo-auto`).
+- SSE streams open with the keep-alive comment frame.
+- Non-streaming OpenAI-compatible requests no longer send `stream_options`.
+- Reserved auth/hop-by-hop custom headers are rejected at API and runtime.
+
+# v3.3.0 (2026-11-02) — Setup wizard, savings evidence, Headroom sidecar, security hardening
+
+## CLI setup wizard
+- The CLI Tools page now has a setup wizard: search tools by name or id, and the selection
+  follows the first visible match instead of staying on a filtered-out row
+- Snippets are built per tool from its declared steps (`{{baseUrl}}` → the gateway origin), then
+  from `envVars.baseUrl`, then the generic `export` line — never a fabricated command
+- Four honest states: detected, absent, check-failed, unavailable. A missing status key is not
+  "absent"
+- Only a declared `settingsFile` is shown; the wizard never invents a config path
+
+## Savings evidence
+- The Token Saver savings panel reads `/api/headroom/proxy/stats` and shows Before / After /
+  Saved from `summary.compression`
+- Explicitly labelled as the Headroom service's own totals, never as this gateway's billing
+- A failed request shows "stats unavailable" instead of zeros
+
+## Headroom automation
+- Token Saver ships the pinned setup: Dockerfile, run command, loopback-only publish, sample
+  payload, and a Test service button through the SSRF-guarded `/api/headroom/proxy/v1/compress`
+- The container setup and enablement steps are copy-paste ready; Kompress stays off by default
+  because it triples idle memory
+
+## Fixes
+- Compose aborts when `INITIAL_PASSWORD` or `JWT_SECRET` is unset, and the dashboard session
+  rejects the published placeholder secret
+- Endpoint keys are never rendered into a `title` attribute
+- Proxy save checks `res.ok`, surfaces failures with `role="alert"`, and re-reads state
+- `requireLogin=false` requires confirmation and shows a warning banner
+- The Headroom proxy resolves DNS and refuses link-local and public targets (SSRF)
+- Next.js 16.3.4 → 16.4.3
+
+## Routing and usage
+- Free-lane proxy binding is strict: direct egress is refused while bound or rotating,
+  and the failure names the pool and the tried accounts
+- Usage zero-gates the selected metric and replaces an all-zero table with an
+  explanatory state
+- Combo members can be renamed inline, in place, without creating a new combo
+- Dead OpenCode free ids are removed from both registries, a guard blocks them at
+  request time, `nemotron-3-ultra-free` is restored after verification, and a new status endpoint
+  classifies 429 live / 410 retired / 400 unavailable with a 14-day TTL. Dashboard card added
+
+## Notes
+- `cli/` stays at 1.0.0
+- The Console Log Headroom panel is deferred to a later release
+
 # v3.2.6 (2026-10-27) — Gemini requests no longer end on a model turn
 
 ## Antigravity / Gemini translation

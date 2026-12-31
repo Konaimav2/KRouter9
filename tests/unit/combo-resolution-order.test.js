@@ -46,7 +46,7 @@ vi.mock("@/lib/localDb", () => ({
   ),
 }));
 
-import { getModelInfo } from "@/sse/services/model.js";
+import { getModelInfo, getComboModels } from "@/sse/services/model.js";
 
 describe("combo resolution order", () => {
   it("routes cx/gpt-5.6-terra to provider cx, not the combo path", async () => {
@@ -56,6 +56,12 @@ describe("combo resolution order", () => {
     expect(info.provider).not.toBeNull();
     expect(["cx", "codex"]).toContain(info.provider);
     expect(info.model).toBe("gpt-5.6-terra");
+  });
+
+  it("configured node prefix wins over a same-named combo tail", async () => {
+    const info = await getModelInfo("cca/gpt-5.6-terra");
+    expect(info).toEqual({ provider: "openai-compatible-chat-ccnode", model: "gpt-5.6-terra" });
+    expect(await getComboModels("cca/gpt-5.6-terra")).toBeNull();
   });
 
   it("unknown-head slug still resolves to the combo (slug-qualify preserved)", async () => {

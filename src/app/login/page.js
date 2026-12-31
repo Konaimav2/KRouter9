@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, Input } from "@/shared/components";
 import Icon from "@/shared/components/Icon";
@@ -73,7 +74,7 @@ export default function LoginPage() {
         if (data.resetHint) setResetHint(data.resetHint);
         if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
       }
-    } catch { setError("Network error — try again."); }
+    } catch { setError("Network error. Try again."); }
     finally { setLoading(false); }
   };
 
@@ -83,7 +84,7 @@ export default function LoginPage() {
       const response = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: password, newPassword }) });
       if (response.ok) window.location.assign("/dashboard");
       else { const data = await response.json(); setError(data.error || "Failed to set password"); }
-    } catch { setError("Network error — try again."); }
+    } catch { setError("Network error. Try again."); }
     finally { setLoading(false); }
   };
 
@@ -94,7 +95,7 @@ export default function LoginPage() {
   const ssoAvailable = samlAvailable || oidcAvailable;
   const passwordAvailable = authMode === "password" || authMode === "both" || !ssoAvailable;
 
-  const networkError = error === "Network error — try again.";
+  const networkError = error === "Network error. Try again.";
   const accessState = hasPassword === null
     ? { shape: "hollow", label: "Checking access", tone: "neutral" }
     : error
@@ -108,120 +109,142 @@ export default function LoginPage() {
             : { shape: "circle", label: "Access ready", tone: "success" };
 
   const toneClasses = {
-    neutral: "text-[var(--color-text-muted)]",
-    success: "text-[var(--color-success)]",
-    warning: "text-[var(--color-warning)]",
-    danger: "text-[var(--color-danger)]",
+    neutral: "bg-[var(--surface-muted)] text-[var(--text-muted)]",
+    success: "bg-[var(--success-pill-bg)] text-[var(--success)]",
+    warning: "bg-[var(--warning-pill-bg)] text-[var(--warning)]",
+    danger: "bg-[var(--danger-pill-bg)] text-[var(--danger)]",
   };
 
-  const stateMarker = (
-    <span
-      aria-hidden="true"
-      className={
-        accessState.shape === "diamond"
-          ? "size-2.5 rotate-45 border border-current bg-current"
-          : accessState.shape === "square"
-            ? "size-2.5 border border-current bg-current"
-            : accessState.shape === "hollow"
-              ? "size-2.5 rounded-full border border-current"
-              : "size-2.5 rounded-full border border-current bg-current"
-      }
-    />
-  );
+  const markerShapeClass = accessState.shape === "diamond"
+    ? "auth-state__marker--diamond"
+    : accessState.shape === "square"
+      ? "auth-state__marker--square"
+      : accessState.shape === "hollow"
+        ? "auth-state__marker--hollow"
+        : "auth-state__marker--circle";
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-canvas)] p-4 md:p-8">
-      <section className="min-w-0 overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface)] w-full max-w-[52rem]" aria-labelledby="login-title">
-        <header className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3 flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 sm:px-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--color-primary)]">A0</span>
-            <img src="/krouter9.png" alt="" className="size-8 shrink-0 object-contain" />
-            <span className="font-medium">KRouter9</span>
-          </div>
-          <span className="data-text text-xs uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Access control</span>
-        </header>
-
-        <div className="grid gap-4 border-b border-[var(--color-border)] px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-7">
-          <div className="flex min-w-0 items-start gap-3">
-            <Icon name="shield" className="mt-0.5 shrink-0 text-[20px] text-[var(--color-primary)]" />
-            <div>
-              <h1 id="login-title" className="font-semibold">Secure access</h1>
-              <p className="mt-1 text-sm text-[var(--color-text-muted)]">Authenticate to open the local control surface.</p>
-            </div>
-          </div>
-          <div className={`data-text flex items-center gap-2 text-sm ${toneClasses[accessState.tone]}`}>
-            {stateMarker}
+    <main className="auth-shell">
+      <section className="auth-panel" aria-labelledby="login-title">
+        <header className="auth-panel__top">
+          <Link href="/landing" className="auth-brand" aria-label="KRouter9 overview">
+            <img src="/krouter9.png" alt="" width={32} height={32} className="auth-brand__mark" />
+            <span className="auth-brand__text">
+              <span className="auth-brand__name">KRouter9</span>
+              <span className="auth-brand__sub">Local gateway</span>
+            </span>
+          </Link>
+          <div className={`auth-state data-text ${toneClasses[accessState.tone]}`}>
+            <span aria-hidden="true" className={`auth-state__marker ${markerShapeClass}`} />
             <span>{accessState.label}</span>
           </div>
-        </div>
+        </header>
 
-        <div className="grid md:grid-cols-[minmax(0,28rem)_minmax(12rem,1fr)]">
-          <div className="min-w-0 p-5 sm:p-7">
-            {hasPassword === null ? (
-              <div className="flex min-h-36 items-center gap-3 border-y border-[var(--color-border)] py-4 text-sm text-[var(--color-text-muted)]">
-                <span className="size-3 rounded-full border border-current" aria-hidden="true" />
-                <span>Checking access…</span>
-              </div>
-            ) : (
-              <>
-                {error ? (
-                  <div id="login-error" ref={errorRef} tabIndex={-1} role="alert" className="mb-4 flex gap-3 border-y border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-3 py-3 text-sm text-[var(--color-danger)]">
-                    <Icon name="error" className="shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                ) : null}
-
-                {mustChange ? (
-                  <form onSubmit={handleSetNewPassword} className="space-y-4">
-                    <div>
-                      <h2 className="font-semibold">Set a new password</h2>
-                      <p className="mt-1 text-sm text-[var(--color-text-muted)]">Choose a replacement before accessing the dashboard remotely.</p>
-                    </div>
-                    <Input label="New password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required autoFocus hint="Use a password appropriate for access to this gateway." />
-                    <div className="flex sm:justify-end">
-                      <Button type="submit" fullWidth loading={loading} disabled={!newPassword}>Set password</Button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="space-y-3">
-                      {samlAvailable ? <Button type="button" fullWidth onClick={() => { window.location.href = "/api/auth/saml/start"; }}>{samlLoginLabel}</Button> : null}
-                      {oidcAvailable ? <Button type="button" fullWidth onClick={() => { window.location.href = "/api/auth/oidc/start"; }}>{oidcLoginLabel}</Button> : null}
-                    </div>
-                    {ssoAvailable && passwordAvailable ? <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]"><span className="h-px flex-1 bg-[var(--color-border)]"/><span>or use password</span><span className="h-px flex-1 bg-[var(--color-border)]"/></div> : null}
-                    {passwordAvailable ? (
-                      <form onSubmit={handleLogin} className="space-y-4">
-                        {isSsoEnabled && !ssoAvailable ? (
-                          <div className="flex gap-3 border-y border-[var(--color-warning)] bg-[var(--color-warning-wash)] px-3 py-3 text-sm text-[var(--color-warning)]">
-                            <Icon name="warning" className="shrink-0" />
-                            <span>{activeSsoType === "saml" ? "SAML SSO" : "OIDC"} configuration is incomplete. Password recovery remains available.</span>
-                          </div>
-                        ) : null}
-                        <Input label="Password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} required autoFocus={!ssoAvailable} aria-describedby={error ? "login-error" : undefined} inputClassName="pr-12" button={<button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="absolute inset-y-0 right-0 grid min-h-[var(--touch-min)] w-11 place-items-center text-[var(--color-text-muted)] hover:text-[var(--color-text)]"><Icon name={showPassword ? "visibility_off" : "visibility"}/></button>} />
-                        {retryAfter > 0 ? <p className="data-text text-sm text-[var(--color-warning)]" aria-live="off">Locked · retry in {retryAfter}s</p> : null}
-                        {resetHint ? <p className="border-y border-[var(--color-border)] py-3 text-sm text-[var(--color-text-muted)]">Open the local KRouter9 CLI, then use Settings → Reset password.</p> : null}
-                        <div className="flex sm:justify-end">
-                          <Button type="submit" fullWidth loading={loading} disabled={retryAfter > 0}>{retryAfter > 0 ? "Locked" : "Login"}</Button>
-                        </div>
-                        {hasPassword === false ? (
-                          <div className="flex gap-3 border-y border-[var(--color-danger)] bg-[var(--color-danger-wash)] px-3 py-3 text-sm font-medium text-[var(--color-danger)]">
-                            <Icon name="error" className="shrink-0" />
-                            <span>Default password in use — set a real password in Settings before exposing this dashboard.</span>
-                          </div>
-                        ) : null}
-                      </form>
-                    ) : null}
-                  </div>
-                )}
-              </>
-            )}
+        <div className="auth-panel__body">
+          <div className="auth-panel__heading">
+            <p className="auth-panel__context">
+              <Icon name="shield" size={16} className="auth-panel__context-icon" />
+              <span>Operator access</span>
+            </p>
+            <h1 id="login-title" className="page-title text-title font-semibold tracking-[-0.02em]">Secure access</h1>
+            <p className="auth-panel__lead">Sign in to open the dashboard on this host.</p>
           </div>
 
-          <aside className="border-t border-[var(--color-border)] bg-[var(--color-surface-strong)] p-5 md:border-l md:border-t-0 md:p-6">
-            <p className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3 text-xs">Access instruction</p>
-            <p className="mt-3 text-sm leading-6 text-[var(--color-text-muted)]">Authenticate to open the local control surface.</p>
-          </aside>
+          {hasPassword === null ? (
+            <div className="auth-checking" role="status" aria-live="polite">
+              <span aria-hidden="true" className="auth-state__marker auth-state__marker--hollow" />
+              <span>Checking access...</span>
+            </div>
+          ) : (
+            <div className="auth-panel__modes">
+              {error ? (
+                <div id="login-error" ref={errorRef} tabIndex={-1} role="alert" className="auth-callout auth-callout--danger">
+                  <Icon name="error" size={18} className="auth-callout__icon" />
+                  <span>{error}</span>
+                </div>
+              ) : null}
+
+              {mustChange ? (
+                <form onSubmit={handleSetNewPassword} className="auth-form">
+                  <div className="auth-form__intro">
+                    <p className="auth-form__eyebrow">Password change required</p>
+                    <h2 className="auth-form__title">Set a new password</h2>
+                    <p className="auth-form__hint">Choose a replacement before accessing the dashboard remotely.</p>
+                  </div>
+                  <Input label="New password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required autoFocus hint="Use a password appropriate for access to this gateway." />
+                  <Button type="submit" fullWidth loading={loading} disabled={!newPassword}>Set password</Button>
+                </form>
+              ) : (
+                <>
+                  {ssoAvailable ? (
+                    <div className="auth-sso">
+                      <p className="auth-modes__label">Single sign-on</p>
+                      <div className="auth-actions">
+                        {samlAvailable ? <Button type="button" fullWidth variant={passwordAvailable ? "secondary" : "primary"} onClick={() => { window.location.href = "/api/auth/saml/start"; }}>{samlLoginLabel}</Button> : null}
+                        {oidcAvailable ? <Button type="button" fullWidth variant={passwordAvailable ? "secondary" : "primary"} onClick={() => { window.location.href = "/api/auth/oidc/start"; }}>{oidcLoginLabel}</Button> : null}
+                      </div>
+                    </div>
+                  ) : null}
+                  {ssoAvailable && passwordAvailable ? (
+                    <div className="auth-divider">
+                      <span className="auth-divider__rule" aria-hidden="true" />
+                      <span>or use password</span>
+                      <span className="auth-divider__rule" aria-hidden="true" />
+                    </div>
+                  ) : null}
+                  {passwordAvailable ? (
+                    <form onSubmit={handleLogin} className="auth-form">
+                      {isSsoEnabled && !ssoAvailable ? (
+                        <div className="auth-callout auth-callout--warning">
+                          <Icon name="warning" size={18} className="auth-callout__icon" />
+                          <span>{activeSsoType === "saml" ? "SAML SSO" : "OIDC"} configuration is incomplete. Password recovery remains available.</span>
+                        </div>
+                      ) : null}
+                      <Input
+                        label="Password"
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        required
+                        autoFocus={!ssoAvailable}
+                        aria-describedby={error ? "login-error" : undefined}
+                        inputClassName="pe-12"
+                        button={
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((value) => !value)}
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            aria-pressed={showPassword}
+                            className="auth-password-toggle"
+                          >
+                            <Icon name={showPassword ? "visibility_off" : "visibility"} />
+                          </button>
+                        }
+                      />
+                      {retryAfter > 0 ? <p className="auth-form__hint data-text" aria-live="off">Locked · retry in {retryAfter}s</p> : null}
+                      {resetHint ? <p className="auth-callout">Open the local KRouter9 CLI, then use Settings → Reset password.</p> : null}
+                      <Button type="submit" fullWidth loading={loading} disabled={retryAfter > 0}>{retryAfter > 0 ? "Locked" : "Login"}</Button>
+                      {hasPassword === false ? (
+                        <div className="auth-callout auth-callout--danger">
+                          <Icon name="error" size={18} className="auth-callout__icon" />
+                          <span className="font-medium">Default password in use. Set a real password in Settings before exposing this dashboard.</span>
+                        </div>
+                      ) : null}
+                    </form>
+                  ) : null}
+                </>
+              )}
+            </div>
+          )}
         </div>
+
+        <footer className="auth-panel__footer">
+          <p className="auth-panel__help">Access is verified on this host. Client setup steps live in the documentation.</p>
+          <ul className="auth-panel__links">
+            <li><Link href="/docs" className="auth-helper__link">Read the docs</Link></li>
+            <li><Link href="/landing" className="auth-helper__link">Back to overview</Link></li>
+          </ul>
+        </footer>
       </section>
     </main>
   );

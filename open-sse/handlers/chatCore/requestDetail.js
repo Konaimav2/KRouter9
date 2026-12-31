@@ -61,6 +61,21 @@ export function extractUsageFromResponse(responseBody) {
     };
   }
 
+  // Ollama format: prompt_eval_count/eval_count at top level (not nested under usage).
+  // prompt_eval_cached_count is a cache-read subset of prompt_eval_count (cache-INCLUSIVE).
+  if (responseBody.done === true &&
+      (responseBody.prompt_eval_count !== undefined || responseBody.eval_count !== undefined)) {
+    const prompt = responseBody.prompt_eval_count || 0;
+    const completion = responseBody.eval_count || 0;
+    const cached = responseBody.prompt_eval_cached_count || 0;
+    return {
+      prompt_tokens: prompt,
+      completion_tokens: completion,
+      total_tokens: prompt + completion,
+      cached_tokens: cached
+    };
+  }
+
   return null;
 }
 
@@ -102,13 +117,31 @@ export function formatDoneLine({ usage, latency }) {
   return `DONE ${latency?.total ?? 0}ms${ttftStr} · ${inStr} · OUT ${outTok}`;
 }
 
-export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, endpoint, label = "USAGE", silent = false }) {
-  if (!tokens || typeof tokens !== "object") return;
+// Release a prepaid reservation without writing a usage row (zero-token success).
+// Fail-open: budget accounting must never break the request path.
+function releaseReservation(apiKey) {
+  if (!apiKey) return;
+  import("@/lib/budget.js")
+    .then(({ settleUsageForKey }) => settleUsageForKey(apiKey, { actualCost: 0, actualTokens: 0 }))
+    .catch(() => {});
+}
+
+export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, endpoint, label = "USAGE", silent = false, status = null }) {
+  if (!tokens || typeof tokens !== "object") {
+    releaseReservation(apiKey);
+    return;
+  }
 
   const inTokens = tokens.input_tokens ?? tokens.prompt_tokens ?? 0;
   const outTokens = tokens.output_tokens ?? tokens.completion_tokens ?? 0;
 
-  if (inTokens === 0 && outTokens === 0) return;
+  // Success rows with zero tokens have nothing to bill; status-bearing failure
+  // rows still persist so the prepaid reservation is released. Zero/absent usage
+  // success still settles the prepaid reservation (refund to zero actual).
+  if (inTokens === 0 && outTokens === 0 && status === null) {
+    releaseReservation(apiKey);
+    return;
+  }
 
   if (!silent) {
     const time = new Date().toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -130,7 +163,8 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
     timestamp: new Date().toISOString(),
     connectionId: connectionId || undefined,
     apiKey: apiKey || undefined,
-    endpoint: endpoint || null
+    endpoint: endpoint || null,
+    ...(status !== null ? { status } : {}),
   }).catch(() => {});
 }
 

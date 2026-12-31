@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generatePKCE } from "@/lib/oauth/utils/pkce";
 import { KiroService } from "@/lib/oauth/services/kiro";
+import { registerOAuthAttempt } from "@/lib/oauth/attemptStore.js";
 
 /**
  * GET /api/oauth/kiro/social-authorize
@@ -28,6 +29,13 @@ export async function GET(request) {
       codeChallenge,
       state
     );
+
+    registerOAuthAttempt({
+      state,
+      provider: `kiro-social-${provider}`,
+      redirectUri: "kiro://kiro.kiroAgent/authenticate-success",
+      codeVerifier,
+    });
 
     return NextResponse.json({
       authUrl,

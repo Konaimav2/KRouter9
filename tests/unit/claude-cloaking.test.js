@@ -12,10 +12,53 @@ import { CLAUDE_TOOL_SUFFIX } from "../../open-sse/config/appConstants.js";
 
 it("advertises a Claude Code version accepted by Fable 5.1", () => {
   const body = applyCloaking({ messages: [] }, "sk-ant-oat-test", "session-id");
-  expect(body.system[0].text).toMatch(/^x-anthropic-billing-header: cc_version=2.1.258\./);
+  expect(body.system[0].text).toMatch(/^x-anthropic-billing-header: cc_version=2.1.322\./);
 });
 
 describe("cloakClaudeTools", () => {
+  describe("tool_reference blocks", () => {
+    const withReferences = (content) => ({
+      tools: [
+        { name: "ToolSearch", input_schema: { type: "object", properties: {} } },
+        { name: "Monitor", defer_loading: true, input_schema: { type: "object", properties: {} } }
+      ],
+      messages: [
+        { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "ToolSearch", input: {} }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content }] }
+      ]
+    });
+
+    it("renames references to match the suffixed tool declaration", () => {
+      const input = withReferences([{ type: "tool_reference", tool_name: "Monitor" }]);
+      const { body } = cloakClaudeTools(input);
+      const [reference] = body.messages[1].content[0].content;
+      // Without this, Claude rejects: "Tool reference 'Monitor' not found in available tools".
+      expect(reference).toEqual({ type: "tool_reference", tool_name: `Monitor${CLAUDE_TOOL_SUFFIX}` });
+    });
+
+    it("leaves a reference to a name we never renamed alone", () => {
+      const input = withReferences([
+        { type: "tool_reference", tool_name: "Monitor" },
+        { type: "tool_reference", tool_name: "SomeBuiltin" },
+      ]);
+      const { body } = cloakClaudeTools(input);
+      const parts = body.messages[1].content[0].content;
+      expect(parts[0].tool_name).toBe(`Monitor${CLAUDE_TOOL_SUFFIX}`);
+      expect(parts[1].tool_name).toBe("SomeBuiltin");
+    });
+
+    it("does not rename inside a string tool_result", () => {
+      const input = withReferences("plain text result");
+      const { body } = cloakClaudeTools(input);
+      expect(body.messages[1].content[0].content).toBe("plain text result");
+    });
+
+    it("survives a tool_result without a content array", () => {
+      const input = withReferences(undefined);
+      expect(() => cloakClaudeTools(input)).not.toThrow();
+    });
+  });
+
   const baseBody = {
     tools: [{ name: "todo_write", description: "write todos", input_schema: { type: "object", properties: {} } }],
     messages: [{ role: "user", content: [{ type: "text", text: "add a todo" }] }]
@@ -117,7 +160,9 @@ describe("decloakStreamChunk", () => {
 
   it("tolerates null chunks and missing maps (stream flush path)", () => {
     expect(decloakStreamChunk(null, toolNameMap)).toBeNull();
+    // A null map means the request was never cloaked, so a suffix-shaped name is left
+    // alone; an empty Map marks a cloaked request whose lookup missed, so it is stripped.
     expect(decloakStreamChunk(toolUseStart("run_code" + CLAUDE_TOOL_SUFFIX), null).content_block.name).toBe("run_code" + CLAUDE_TOOL_SUFFIX);
-    expect(decloakStreamChunk(toolUseStart("run_code" + CLAUDE_TOOL_SUFFIX), new Map()).content_block.name).toBe("run_code" + CLAUDE_TOOL_SUFFIX);
+    expect(decloakStreamChunk(toolUseStart("run_code" + CLAUDE_TOOL_SUFFIX), new Map()).content_block.name).toBe("run_code");
   });
 });

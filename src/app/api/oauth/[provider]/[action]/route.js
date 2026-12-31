@@ -7,6 +7,8 @@ import {
   pollForToken
 } from "@/lib/oauth/providers";
 import { createProviderConnection } from "@/models";
+import { registerOAuthAttempt, consumeOAuthAttempt } from "@/lib/oauth/attemptStore.js";
+import { isStateGatedProvider } from "@/lib/oauth/statePolicy.js";
 import {
   startCodexProxy,
   stopCodexProxy,
@@ -100,6 +102,16 @@ export async function GET(request, { params }) {
         try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
       }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
+      // Only providers whose callback echoes a state need an attempt; the exempt
+      // ones would leave orphans that can evict a pending attempt.
+      if (isStateGatedProvider(provider)) {
+        registerOAuthAttempt({
+          state: authData?.state,
+          provider,
+          redirectUri: authData?.redirectUri || redirectUri,
+          codeVerifier: authData?.codeVerifier,
+        });
+      }
       return NextResponse.json(authData);
     }
 
@@ -138,6 +150,10 @@ export async function GET(request, { params }) {
         serverSide = provider === "xai"
           ? registerXaiSession({ state, codeVerifier, redirectUri })
           : registerCodexSession({ state, codeVerifier, redirectUri });
+        // The proxy flow exchanges later with this state; bind it server-side too.
+        if (serverSide) {
+          registerOAuthAttempt({ state, provider, redirectUri, codeVerifier });
+        }
       }
       return NextResponse.json({ ...result, serverSide });
     }
@@ -215,6 +231,7 @@ export async function GET(request, { params }) {
         "codebuddy-cn",
         "codebuddy-intl",
         "qoder",
+        "qoder-cn",
         "grok-cli",
       ];
       let deviceData;
@@ -261,13 +278,13 @@ export async function POST(request, { params }) {
       let ok = false;
       if (provider === "trae") ok = registerTraeSession({ state });
       else if (provider === "windsurf") ok = registerWindsurfSession({ state });
-      else if (provider === "zed") ok = registerZedSession({ state, codeVerifier: body?.codeVerifier });
+      else if (provider === "zed") ok = registerZedSession({ state, codeVerifier: body?.codeVerifier, systemId: body?.systemId });
       else return NextResponse.json({ error: "register-session only supported for trae/windsurf/zed" }, { status: 400 });
       return NextResponse.json({ success: ok });
     }
 
     if (action === "exchange") {
-      const { code, redirectUri, codeVerifier, state, meta } = body;
+      const { code, redirectUri, codeVerifier, state, meta, systemId } = body;
 
       // Trae/Windsurf: code is either a raw callback URL or a pasted token.
       // exchangeTokens() handles both paths; no PKCE, skip codex JWT extraction.
@@ -350,7 +367,22 @@ export async function POST(request, { params }) {
       }
 
       // Exchange code for tokens (meta carries provider-specific params, e.g. gitlab clientId/baseUrl)
-      const tokenData = await exchangeTokens(provider, code, redirectUri, codeVerifier, state, meta);
+      // The state must match an attempt this server issued for this provider, unused and unexpired.
+      // cline/clinepass/kimchi callbacks cannot echo a state; they keep the pre-gate behaviour.
+      if (isStateGatedProvider(provider)) {
+        const attempt = consumeOAuthAttempt({ state, provider, codeVerifier });
+        if (!attempt.ok) {
+          console.warn(`[oauth] rejecting exchange for ${provider}: state ${attempt.reason}`);
+          return NextResponse.json({ error: "Sign-in expired or invalid. Start the sign-in again." }, { status: 400 });
+        }
+      }
+      // Exchange code for tokens (meta carries provider-specific params, e.g. gitlab clientId/baseUrl).
+      // systemId (Zed) is merged into meta so the login attempt's own id is
+      // used instead of a freshly prepared one. Ignored by other providers.
+      const tokenData = await exchangeTokens(provider, code, redirectUri, codeVerifier, state, {
+        ...(meta || {}),
+        ...(systemId ? { systemId } : {}),
+      });
 
       // Save to database
       const connection = await createProviderConnection({
@@ -390,7 +422,7 @@ export async function POST(request, { params }) {
       } else if (provider === "kiro") {
         // Kiro needs extraData (clientId, clientSecret) from device code response
         result = await pollForToken(provider, deviceCode, null, extraData);
-      } else if (provider === "qoder") {
+      } else if (provider === "qoder" || provider === "qoder-cn") {
         // Qoder needs both the PKCE verifier (codeVerifier) and the machineId
         // captured at device-code time (extraData._qoderMachineId) so
         // mapTokens can persist it for COSY signing.
@@ -444,7 +476,19 @@ export async function POST(request, { params }) {
         return NextResponse.json({ error: "Manual code only supported for xai" }, { status: 400 });
       }
       const { code, state } = body;
-      const connection = await completeXaiManualCode(String(code || "").trim(), String(state || "").trim());
+      const trimmedState = String(state || "").trim();
+      const session = trimmedState ? getXaiSessionStatus(trimmedState) : null;
+      // Same single-use gate the browser exchange uses; the verifier comes from
+      // the proxy session this state started.
+      const attempt = consumeOAuthAttempt({
+        state: trimmedState,
+        provider: "xai",
+        codeVerifier: session?.codeVerifier,
+      });
+      if (!attempt.ok) {
+        return NextResponse.json({ error: "Sign-in expired or invalid. Start the sign-in again." }, { status: 400 });
+      }
+      const connection = await completeXaiManualCode(String(code || "").trim(), trimmedState);
       return NextResponse.json({ success: true, connection });
     }
 

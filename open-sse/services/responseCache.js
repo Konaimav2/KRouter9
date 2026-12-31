@@ -24,24 +24,31 @@ function stableStringify(value) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(",")}}`;
 }
 
+// Transport/session fields that never change the generated completion. Every
+// other body field (system prompt, max_completion_tokens, stop, seed, penalties,
+// logprobs, reasoning, tools config, ...) is generation-affecting and must be
+// part of the cache key so two different requests cannot collide.
+const VOLATILE_BODY_FIELDS = new Set(["stream", "stream_options", "user", "metadata"]);
+
+function canonicalRequestParams(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const params = {};
+  for (const key of Object.keys(body).sort()) {
+    if (VOLATILE_BODY_FIELDS.has(key)) continue;
+    params[key] = body[key];
+  }
+  return params;
+}
+
 /**
- * Canonical cache key: sha256 hex over provider, model, stable params, identity.
- * Params exclude volatile fields (stream flag handled by isCacheableRequest).
+ * Canonical cache key: sha256 hex over provider, model, canonical body params,
+ * identity. Only explicitly volatile transport/metadata fields are excluded.
  */
 export async function buildCacheKey({ provider, model, body, apiKeyId }) {
-  const params = {
-    messages: body?.messages ?? null,
-    temperature: body?.temperature ?? null,
-    top_p: body?.top_p ?? null,
-    max_tokens: body?.max_tokens ?? body?.max_output_tokens ?? null,
-    reasoning_effort: body?.reasoning_effort ?? null,
-    thinking: body?.thinking ?? null,
-    response_format: body?.response_format ?? null,
-  };
   const canonical = stableStringify({
     provider: provider || "",
     model: model || "",
-    params,
+    params: canonicalRequestParams(body),
     identity: apiKeyId || "nokey",
   });
   return createHash("sha256").update(canonical, "utf8").digest("hex");

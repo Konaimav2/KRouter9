@@ -1,9 +1,11 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, Button, Badge, Modal, Input, ModelSelectModal } from "@/shared/components";
 import Image from "next/image";
+import { pickDefaultKeyId, labelForMaskedKey } from "@/lib/maskedKeyClient";
+import { useOnDemandKey } from "@/shared/hooks/useOnDemandKey";
 
 export default function AntigravityToolCard({
   tool,
@@ -20,19 +22,34 @@ export default function AntigravityToolCard({
   const [loading, setLoading] = useState(false);
   const [startingStep, setStartingStep] = useState(null); // "cert" | "server" | "dns" | null
   const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [sudoPassword, setSudoPassword] = useState("");
-  const [selectedApiKey, setSelectedApiKey] = useState("");
+  const [sudoPassword, setSudoPasswordState] = useState("");
+  // Mirror of the typed sudo password, read when an action runs so retry
+  // closures never capture the value itself.
+  const sudoPasswordRef = useRef("");
+  // Key ID only: the raw key is revealed at Start time, never kept in state.
+  const [selectedKeyId, setSelectedKeyId] = useState("");
   const [message, setMessage] = useState(null);
   const [modelMappings, setModelMappings] = useState({});
   const [modalOpen, setModalOpen] = useState(false);
   const [currentEditingAlias, setCurrentEditingAlias] = useState(null);
   const [modelAliases, setModelAliases] = useState({});
+  const onDemand = useOnDemandKey();
+
+  const setSudoPassword = (value) => {
+    sudoPasswordRef.current = value;
+    setSudoPasswordState(value);
+  };
+  const clearSudoPassword = () => setSudoPassword("");
+
+  // Never keep the sudo password after the card goes away.
+  useEffect(() => () => { sudoPasswordRef.current = ""; }, []);
 
   useEffect(() => {
-    if (apiKeys?.length > 0 && !selectedApiKey) {
-      setSelectedApiKey(apiKeys[0].key);
+    if (apiKeys?.length > 0 && !selectedKeyId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedKeyId(pickDefaultKeyId(apiKeys) || "");
     }
-  }, [apiKeys, selectedApiKey]);
+  }, [apiKeys, selectedKeyId]);
 
   useEffect(() => {
     if (initialStatus) setStatus(initialStatus);
@@ -106,15 +123,38 @@ export default function AntigravityToolCard({
     }
   };
 
+  // Retry re-reads the password at retry time; if it was cleared (modal
+  // closed, selection changed) and one is needed, ask for it again.
+  const retryStart = () => {
+    const password = sudoPasswordRef.current;
+    if (!canRunWithoutPassword && !password) {
+      setShowPasswordModal(true);
+      return;
+    }
+    doStart(password);
+  };
+
   const doStart = async (password) => {
     setLoading(true);
     setMessage(null);
     // Show steps progressing in order
     setStartingStep("cert");
     try {
-      const keyToUse = selectedApiKey?.trim()
-        || (apiKeys?.length > 0 ? apiKeys[0].key : null)
-        || (!cloudEnabled ? "sk_krouter9" : null);
+      let keyToUse = null;
+      const keyId = selectedKeyId || pickDefaultKeyId(apiKeys);
+      if (keyId) {
+        // Lazy single-record reveal at click time; a failure (429 included)
+        // shows an inline alert with Retry and leaves Start enabled.
+        await onDemand.withKey(keyId, (raw) => { keyToUse = raw; }, "start", {
+          retry: retryStart,
+        });
+        if (!keyToUse) {
+          setStartingStep(null);
+          return;
+        }
+      } else if (!cloudEnabled) {
+        keyToUse = "sk_krouter9";
+      }
 
       const res = await fetch("/api/cli-tools/antigravity-mitm", {
         method: "POST",
@@ -127,7 +167,7 @@ export default function AntigravityToolCard({
         setStartingStep(null);
         setMessage({ type: "success", text: "MITM started" });
         setShowPasswordModal(false);
-        setSudoPassword("");
+        clearSudoPassword();
         fetchStatus();
       } else {
         setStartingStep(null);
@@ -155,7 +195,7 @@ export default function AntigravityToolCard({
       if (res.ok) {
         setMessage({ type: "success", text: "MITM stopped" });
         setShowPasswordModal(false);
-        setSudoPassword("");
+        clearSudoPassword();
         fetchStatus();
       } else {
         setMessage({ type: "error", text: data.error || "Failed to stop" });
@@ -236,7 +276,7 @@ export default function AntigravityToolCard({
               alt={tool.name}
               width={32}
               height={32}
-              className="size-8 object-contain rounded-lg"
+              className="size-8 object-contain rounded-[var(--radius-control)]"
               sizes="32px"
               onError={(e) => { e.target.style.display = "none"; }}
             loading="lazy"
@@ -252,14 +292,14 @@ export default function AntigravityToolCard({
                 <Badge variant="default" size="sm">Inactive</Badge>
               )}
             </div>
-            <p className="text-xs text-text-muted truncate">{tool.description}</p>
+            <p className="text-xs text-[var(--text-muted)] truncate">{tool.description}</p>
           </div>
         </div>
-        <Icon name="expand_more" className={`text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+        <Icon name="expand_more" className={`text-[var(--text-muted)] text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`} />
       </div>
 
       {isExpanded && (
-        <div className="mt-4 pt-4 border-t border-border flex flex-col gap-4">
+        <div className="mt-4 pt-4 border-t border-[var(--border)] flex flex-col gap-4">
           {/* Status indicators — ordered: Cert → Server → DNS */}
           <div className="flex items-center gap-1">
             {[
@@ -270,17 +310,17 @@ export default function AntigravityToolCard({
               const isLoading = startingStep === key;
               return (
                 <div key={key} className="flex items-center">
-                  <div className="flex items-center gap-1 px-2 py-1 rounded-md">
+                  <div className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-compact)]">
                     {isLoading ? (
-                      <Icon name="progress_activity" className="text-[14px] text-primary animate-spin" />
+                      <Icon name="progress_activity" className="text-[14px] text-[var(--accent)] animate-spin" />
                     ) : (
-                      <Icon name={ok ? "check_circle" : "radio_button_unchecked"} className={`text-[14px] ${ok ? "text-green-500" : "text-text-muted"}`} />
+                      <Icon name={ok ? "check_circle" : "radio_button_unchecked"} className={`text-[14px] ${ok ? "text-[var(--success)]" : "text-[var(--text-muted)]"}`} />
                     )}
-                    <span className={`text-xs font-medium ${isLoading ? "text-primary" : ok ? "text-green-500" : "text-text-muted"}`}>
+                    <span className={`text-xs font-medium ${isLoading ? "text-[var(--accent)]" : ok ? "text-[var(--success)]" : "text-[var(--text-muted)]"}`}>
                       {label}
                     </span>
                   </div>
-                  {i < 2 && <Icon name="arrow_forward" className="text-[12px] text-text-muted" />}
+                  {i < 2 && <Icon name="arrow_forward" className="text-[12px] text-[var(--text-muted)]" />}
                 </div>
               );
             })}
@@ -292,7 +332,7 @@ export default function AntigravityToolCard({
               <button
                 onClick={handleStop}
                 disabled={loading}
-                className="px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-500 font-medium text-sm flex items-center gap-2 hover:bg-red-500/20 transition-colors disabled:opacity-50"
+                className="min-h-11 px-4 py-2 rounded-[var(--radius-control)] bg-[var(--danger-wash)] border border-[var(--danger)] text-[var(--danger)] font-medium text-sm flex items-center gap-2 hover:bg-[var(--danger-wash)] transition-colors disabled:opacity-50"
               >
                 <Icon name="stop_circle" className="text-[18px]" />
                 Stop MITM
@@ -301,7 +341,7 @@ export default function AntigravityToolCard({
               <button
                 onClick={handleStart}
                 disabled={loading || !hasActiveProviders}
-                className="px-4 py-2 rounded-lg bg-primary/10 border border-primary/30 text-primary font-medium text-sm flex items-center gap-2 hover:bg-primary/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="min-h-11 px-4 py-2 rounded-[var(--radius-control)] bg-[var(--accent-wash)] border border-[var(--accent)] text-[var(--accent)] font-medium text-sm flex items-center gap-2 hover:bg-[var(--accent-wash)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Icon name="play_circle" className="text-[18px]" />
                 Start MITM
@@ -309,8 +349,16 @@ export default function AntigravityToolCard({
             )}
           </div>
 
+          {onDemand.error && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--danger-wash)] text-[var(--danger)]">
+              <Icon name="error" className="text-[14px]" />
+              <span className="break-words">{onDemand.error}</span>
+              <button type="button" onClick={onDemand.retry} className="min-h-11 px-2 underline hover:text-[var(--accent)]">Retry</button>
+            </div>
+          )}
+
           {message?.type === "error" && (
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600">
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--danger-wash)] text-[var(--danger)]">
               <Icon name="error" className="text-[14px]" />
               <span>{message.text}</span>
             </div>
@@ -320,18 +368,19 @@ export default function AntigravityToolCard({
           {isRunning && (
             <>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">API Key</span>
-                <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">API Key</span>
+                <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                 {apiKeys.length > 0 ? (
                   <select
-                    value={selectedApiKey}
-                    onChange={(e) => setSelectedApiKey(e.target.value)}
-                    className="w-full min-w-0 px-2 py-2 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+                    aria-label="API key for Antigravity"
+                    value={selectedKeyId}
+                    onChange={(e) => { onDemand.reset(); clearSudoPassword(); setSelectedKeyId(e.target.value); }}
+                    className="min-h-11 w-full min-w-0 px-2 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] text-xs border border-[var(--border-strong)] focus:border-[var(--accent)] sm:py-1.5"
                   >
-                    {apiKeys.map((key) => <option key={key.id} value={key.key}>{key.key}</option>)}
+                    {apiKeys.map((key) => <option key={key.id} value={key.id}>{labelForMaskedKey(key)}</option>)}
                   </select>
                 ) : (
-                  <span className="min-w-0 rounded bg-surface/40 px-2 py-2 text-xs text-text-muted sm:py-1.5">
+                  <span className="min-w-0 rounded-[var(--radius-control)] bg-[var(--surface-muted)] px-2 py-2 text-xs text-[var(--text-muted)] sm:py-1.5">
                     {cloudEnabled ? "No API keys - Create one in Keys page" : "sk_krouter9 (default)"}
                   </span>
                 )}
@@ -339,20 +388,22 @@ export default function AntigravityToolCard({
 
               {tool.defaultModels.map((model) => (
                 <div key={model.alias} className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">{model.name}</span>
-                  <Icon name="arrow_forward" className="hidden text-text-muted text-[14px] sm:inline" />
+                  <span className="text-xs font-semibold text-[var(--text)] sm:text-right sm:text-sm">{model.name}</span>
+                  <Icon name="arrow_forward" className="hidden text-[var(--text-muted)] text-[14px] sm:inline" />
                   <div className="relative w-full min-w-0">
                     <input
                       type="text"
                       value={modelMappings[model.alias] || ""}
                       onChange={(e) => handleModelMappingChange(model.alias, e.target.value)}
                       placeholder="provider/model-id"
-                      className="w-full min-w-0 pl-2 pr-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+                      className="min-h-11 w-full min-w-0 pl-2 pr-7 py-2 bg-[var(--surface)] rounded-[var(--radius-control)] border border-[var(--border-strong)] text-xs focus:border-[var(--accent)] sm:py-1.5"
                     />
                     {modelMappings[model.alias] && (
                       <button
                         onClick={() => handleModelMappingChange(model.alias, "")}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
+                        type="button"
+                        aria-label={`Clear mapping for ${model.alias}`}
+                        className="hit-target absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-6 items-center justify-center p-0.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[var(--radius-control)] transition-colors"
                         title="Clear"
                       >
                         <Icon name="close" className="text-[14px]" />
@@ -362,7 +413,7 @@ export default function AntigravityToolCard({
                   <button
                     onClick={() => openModelSelector(model.alias)}
                     disabled={!hasActiveProviders}
-                    className={`w-full sm:w-auto rounded border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${hasActiveProviders ? "bg-surface border-border text-text-main hover:border-primary cursor-pointer" : "opacity-50 cursor-not-allowed border-border"}`}
+                    className={`min-h-11 w-full sm:w-auto rounded-[var(--radius-control)] border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${hasActiveProviders ? "bg-[var(--surface)] border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer" : "opacity-50 cursor-not-allowed border-[var(--border)]"}`}
                   >
                     Select
                   </button>
@@ -385,7 +436,7 @@ export default function AntigravityToolCard({
 
           {/* Windows admin warning */}
           {!isRunning && serverIsWindows && (
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-yellow-500/10 text-yellow-600 border border-yellow-500/20">
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs bg-[var(--warning-wash)] text-[var(--warning)] border border-[var(--warning)]">
               <Icon name="warning" className="text-[14px]" />
               <span>Windows: Run terminal (KRouter9) as Administrator to enable MITM</span>
             </div>
@@ -394,12 +445,12 @@ export default function AntigravityToolCard({
           {/* When stopped: how it works */}
           {!isRunning && (
             <div className="flex flex-col gap-1.5 px-1">
-              <p className="text-xs text-text-muted">
-                <span className="font-medium text-text-main">How it works:</span> Intercepts Antigravity traffic via DNS redirect, letting you reroute models through KRouter9.
+              <p className="text-xs text-[var(--text-muted)]">
+                <span className="font-medium text-[var(--text)]">How it works:</span> Intercepts Antigravity traffic via DNS redirect, letting you reroute models through KRouter9.
               </p>
-              <div className="flex flex-col gap-0.5 text-[11px] text-text-muted">
+              <div className="flex flex-col gap-0.5 text-[11px] text-[var(--text-muted)]">
                 <span>1. Generates SSL cert & adds to system keychain</span>
-                <span>2. Redirects <code className="text-[10px] bg-surface px-1 rounded">daily-cloudcode-pa.googleapis.com</code> → localhost</span>
+                <span>2. Redirects <code className="text-micro bg-[var(--surface)] px-1 rounded-[var(--radius-control)]">daily-cloudcode-pa.googleapis.com</code> → localhost</span>
                 <span>3. Maps Antigravity models to any provider via KRouter9</span>
               </div>
             </div>
@@ -412,16 +463,16 @@ export default function AntigravityToolCard({
         isOpen={showPasswordModal}
         onClose={() => {
           setShowPasswordModal(false);
-          setSudoPassword("");
+          clearSudoPassword();
           setMessage(null);
         }}
         title="Sudo Password Required"
         size="sm"
       >
         <div className="flex flex-col gap-4">
-          <div className="flex items-start gap-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-            <Icon name="warning" className="text-yellow-500 text-[20px]" />
-            <p className="text-xs text-text-muted">Required for SSL certificate and DNS configuration</p>
+          <div className="flex items-start gap-3 p-3 bg-[var(--warning-wash)] border border-[var(--warning)] rounded-[var(--radius-control)]">
+            <Icon name="warning" className="text-[var(--warning)] text-[20px]" />
+            <p className="text-xs text-[var(--text-muted)]">Required for SSL certificate and DNS configuration</p>
           </div>
 
           <Input
@@ -435,7 +486,7 @@ export default function AntigravityToolCard({
           />
 
           {message && (
-            <div className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs ${message.type === "success" ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600"}`}>
+            <div className={`flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] text-xs ${message.type === "success" ? "bg-[var(--success-wash)] text-[var(--success)]" : "bg-[var(--danger-wash)] text-[var(--danger)]"}`}>
               <Icon name={message.type === "success" ? "check_circle" : "error"} className="text-[14px]" />
               <span>{message.text}</span>
             </div>
@@ -445,7 +496,7 @@ export default function AntigravityToolCard({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => { setShowPasswordModal(false); setSudoPassword(""); setMessage(null); }}
+              onClick={() => { setShowPasswordModal(false); clearSudoPassword(); setMessage(null); }}
               disabled={loading}
             >
               Cancel

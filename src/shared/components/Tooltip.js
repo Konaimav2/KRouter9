@@ -1,25 +1,61 @@
 "use client";
 
-export default function Tooltip({ text, children, position = "top", color }) {
-  const posClass = {
-    top: "bottom-full left-1/2 -translate-x-1/2 mb-1.5",
-    bottom: "top-full left-1/2 -translate-x-1/2 mt-1.5",
-    left: "right-full top-1/2 -translate-y-1/2 mr-1.5",
-    right: "left-full top-1/2 -translate-y-1/2 ml-1.5",
-  }[position];
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-  const bgStyle = color ? { backgroundColor: color } : {};
-  const bgClass = color ? "" : "bg-gray-900";
+// Warm Relay tooltip (DESIGN.md section 7): tooltip tokens, 8px radius, xs
+// text, 240ms fade, portaled at --z-tooltip. Hover and focus triggered, and it
+// is never the only source of essential information.
+export default function Tooltip({ text, children, position = "top", color }) {
+  const anchorRef = useRef(null);
+  const [style, setStyle] = useState(null);
+
+  // Render via portal + fixed positioning so overflow/scroll ancestors can't clip the bubble
+  const show = () => {
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const midX = rect.left + rect.width / 2;
+    const midY = rect.top + rect.height / 2;
+    let pos;
+    if (position === "bottom") pos = { top: rect.bottom + 8, left: midX, transform: "translateX(-50%)" };
+    else if (position === "left") pos = { right: window.innerWidth - rect.left + 8, top: midY, transform: "translateY(-50%)" };
+    else if (position === "right") pos = { left: rect.right + 8, top: midY, transform: "translateY(-50%)" };
+    else pos = { bottom: window.innerHeight - rect.top + 8, left: midX, transform: "translateX(-50%)" };
+    setStyle({ position: "fixed", ...pos });
+  };
+  const hide = () => setStyle(null);
+
+  // Escape dismisses the tooltip without moving focus.
+  useEffect(() => {
+    if (!style) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setStyle(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [style]);
 
   return (
-    <div className="relative inline-flex group/tt">
+    <div
+      ref={anchorRef}
+      className="relative inline-flex"
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+    >
       {children}
-      <div
-        className={`pointer-events-none absolute ${posClass} z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug ${bgClass} text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal`}
-        style={bgStyle}
-      >
-        {text}
-      </div>
+      {style && typeof document !== "undefined" && createPortal(
+        <div
+          role="tooltip"
+          data-side={position}
+          className="wr-tooltip pointer-events-none w-max max-w-56 whitespace-normal"
+          style={{ ...style, ...(color ? { backgroundColor: color, color: "var(--on-accent)" } : {}) }}
+        >
+          {text}
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

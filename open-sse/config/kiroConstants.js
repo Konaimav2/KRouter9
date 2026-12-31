@@ -23,6 +23,9 @@ export const KIRO_THINKING_SUFFIX = "-thinking";
 export const KIRO_TOOL_NAME_MAX_LENGTH = 64;
 export const KIRO_TOOL_DESCRIPTION_MAX_LENGTH = 10237;
 export const KIRO_TOOL_ID_MAX_LENGTH = 64;
+// Regions the Kiro runtime data plane serves. Only one of these may be spliced
+// into the hostname that receives the bearer token.
+export const KIRO_RUNTIME_REGIONS = new Set(["us-east-1", "eu-central-1"]);
 export const KIRO_CODEWHISPERER_TARGET =
   "AmazonCodeWhispererStreamingService.GenerateAssistantResponse";
 export const KIRO_ENDPOINT_FALLBACK_STATUSES = new Set([401, 403, 404]);
@@ -39,6 +42,88 @@ export const KIRO_DEFAULT_PROFILE_ARNS = {
 export const KIRO_DEFAULT_PROFILE_ARN = KIRO_DEFAULT_PROFILE_ARNS["builder-id"];
 
 /** Resolve the shared default profileArn for a given auth method. */
+/**
+ * Anthropic date-suffixed snapshot id, e.g. `claude-sonnet-4-5-20250929`.
+ * Kiro's data plane only accepts the dotted alias (`claude-sonnet-4.5`).
+ */
+const ANTHROPIC_SNAPSHOT_SUFFIX = /-\d{8}$/;
+
+/**
+ * Fold an Anthropic model id onto the Kiro upstream alias.
+ *
+ * Anthropic and Kiro disagree on id spelling: Anthropic ships
+ * `claude-sonnet-4-5-20250929` / `claude-opus-4-5`, while Kiro's
+ * `GenerateAssistantResponse` only accepts `claude-sonnet-4.5` and answers
+ * anything else with `400 INVALID_MODEL_ID`.
+ *
+ * Clients that speak the Anthropic Messages API (Claude Code, cc-switch, ...) send
+ * the Anthropic spelling, so the raw id has to be folded onto the Kiro alias before
+ * the request leaves this process. Matching is keyword-based rather than an
+ * exact-id table: snapshot suffixes and future minor revisions would otherwise
+ * fall through and 400 upstream.
+ *
+ * Unknown ids are returned untouched so operators can still pass through models
+ * Kiro adds ahead of this list.
+ */
+export function normalizeKiroUpstreamModelId(model) {
+  if (typeof model !== "string" || model === "") return model;
+
+  const id = model.toLowerCase().replace(ANTHROPIC_SNAPSHOT_SUFFIX, "");
+
+  // Supported Kiro aliases per family. Keys are "<major>[.<minor>]" with minor optional
+  // (a bare major is the collapsed alias, e.g. claude-sonnet-5). An id whose version is
+  // NOT in this table is passed through untouched: silently answering from an older model
+  // nobody asked for is worse than letting upstream reject the id with 400 INVALID_MODEL_ID.
+  const SUPPORTED = {
+    sonnet: { "3": "claude-sonnet-4.5", "3.5": "claude-sonnet-4.5", "4": "claude-sonnet-4", "4.5": "claude-sonnet-4.5", "4.6": "claude-sonnet-4.6", "5": "claude-sonnet-5", "5.5": "claude-sonnet-5.5" },
+    opus: { "3": "claude-opus-4.6", "3.5": "claude-opus-4.6", "4.5": "claude-opus-4.5", "4.6": "claude-opus-4.6", "4.7": "claude-opus-4.7", "4.8": "claude-opus-4.8", "5": "claude-opus-5", "5.5": "claude-opus-5.5" },
+    haiku: { "3": "claude-haiku-4.5", "3.5": "claude-haiku-4.5", "4": "claude-haiku-4.5", "4.5": "claude-haiku-4.5", "5": "claude-haiku-4.5", "5.5": "claude-haiku-5.5" },
+    fable: { "5": "claude-fable-5" },
+  };
+
+  // Version token relative to the family: "sonnet-5-5", "sonnet-5.5", "sonnet-5" or the
+  // legacy ordering "3-5-sonnet", "4.5-sonnet". A date-suffixed minor (>=1000) is a legacy
+  // snapshot and is treated as its major line.
+  function versionOf(family) {
+    const after = id.match(new RegExp(`${family}[.-](\\d+)(?:[.-](\\d+))?`));
+    if (after) {
+      const minor = after[2] === undefined ? null : Number(after[2]);
+      return { major: Number(after[1]), minor: minor !== null && minor < 1000 ? minor : null };
+    }
+    const before = id.match(new RegExp(`(\\d+)[.-](\\d+)[.-]${family}`));
+    if (before) {
+      const minor = Number(before[2]);
+      return { major: Number(before[1]), minor: minor < 1000 ? minor : null };
+    }
+    return null;
+  }
+
+  for (const family of ["sonnet", "opus", "haiku", "fable"]) {
+    if (!id.includes(family)) continue;
+    const v = versionOf(family);
+    if (!v) return model; // unversioned id: not a known alias, pass through
+    const key = v.minor === null ? `${v.major}` : `${v.major}.${v.minor}`;
+    const alias = SUPPORTED[family][key];
+    return alias || model;
+  }
+
+  if (id === "auto") return "auto";
+  if (id.includes("deepseek")) return "deepseek-3.2";
+  if (id.includes("glm")) return "glm-5";
+  if (id.includes("minimax")) {
+    return id.includes("2.5") || id.includes("2-5") ? "minimax-m2.5" : "minimax-m2.1";
+  }
+  if (id.includes("qwen")) return "qwen3-coder-next";
+  if (id.includes("kimi")) return "kimi-k3";
+  if (id.includes("gpt")) {
+    if (id.includes("terra")) return "gpt-5.6-terra";
+    if (id.includes("luna")) return "gpt-5.6-luna";
+    if (id.includes("sol") || id.includes("5.6") || id.includes("5-6")) return "gpt-5.6-sol";
+    return model;
+  }
+  return model;
+}
+
 export function resolveDefaultProfileArn(authMethod) {
   const social = authMethod === "google" || authMethod === "github";
   return social ? KIRO_DEFAULT_PROFILE_ARNS.social : KIRO_DEFAULT_PROFILE_ARNS["builder-id"];
@@ -171,7 +256,22 @@ export function resolveKiroThinkingBudget(body, headers, model) {
   return null;
 }
 
-export function extractKiroEffortLevel(body) {
+function parseClaudeVersion(model) {
+  if (typeof model !== "string") return null;
+  const normalized = model.toLowerCase().replace(/-/g, ".");
+  const match = normalized.match(/(?:^|[/.])claude(?:[/.][a-z]+)*[/.](\d+)(?:[/.](\d+))?(?:[/.]|$)/);
+  if (!match) return null;
+  return { major: Number(match[1]), minor: match[2] === undefined ? null : Number(match[2]) };
+}
+
+// Kiro effort tiers per model (kiro.dev docs + live additionalModelRequestFieldsSchema):
+// 4.6 Claude models cap at low|medium|high|max; 4.7+ add xhigh. Unknown models stay conservative.
+function kiroModelLacksXhigh(model) {
+  const v = parseClaudeVersion(model);
+  return !v || (v.major === 4 && v.minor !== null && v.minor <= 6);
+}
+
+export function extractKiroEffortLevel(body, model) {
   const effort =
     body?.output_config?.effort ??
     body?.reasoning_effort ??
@@ -179,7 +279,8 @@ export function extractKiroEffortLevel(body) {
   if (typeof effort !== "string") return null;
   const normalized = effort.toLowerCase();
   if (normalized === "none" || normalized === "off" || normalized === "disabled") return null;
-  if (normalized === "xhigh" || normalized === "max") return "high";
+  if (normalized === "xhigh") return kiroModelLacksXhigh(model) ? "high" : "xhigh";
+  if (normalized === "max") return "max";
   if (["low", "medium", "high"].includes(normalized)) return normalized;
   return null;
 }
@@ -199,10 +300,10 @@ function extractKiroGptEffortLevel(body) {
   return null;
 }
 
-export function buildKiroAdditionalModelRequestFields(body, effortPath = "output_config") {
+export function buildKiroAdditionalModelRequestFields(body, effortPath = "output_config", model) {
   const effort = effortPath === "reasoning"
     ? extractKiroGptEffortLevel(body)
-    : extractKiroEffortLevel(body);
+    : extractKiroEffortLevel(body, model);
   if (!effort) return undefined;
   if (effortPath === "reasoning") {
     // Mirrors Kiro CLI/KAS buildEffortRequestFields("reasoning") for GPT.
@@ -222,11 +323,9 @@ export function resolveKiroEffortPath(model) {
     return "reasoning";
   }
   if (!normalized.includes("claude")) return null;
-  const match = normalized.match(/(?:^|[/.])claude(?:[/.][a-z]+)*[/.](\d+)(?:[/.](\d+))?(?:[/.]|$)/);
-  if (!match) return null;
-  const [, majorText, minorText] = match;
-  const major = Number(majorText);
-  const minor = minorText === undefined ? null : Number(minorText);
+  const v = parseClaudeVersion(model);
+  if (!v) return null;
+  const { major, minor } = v;
   const dateSuffixMinor = minor !== null && minor >= 1000;
   // Kiro rejected additionalModelRequestFields on legacy 4.5 models in live smoke.
   // Default future Claude/Kiro models to supported so new model releases do not
@@ -248,7 +347,7 @@ export function usesKiroNativeGptEffort(body, model) {
 export function buildKiroAdditionalModelRequestFieldsForModel(body, model) {
   const effortPath = resolveKiroEffortPath(model);
   if (!effortPath) return undefined;
-  return buildKiroAdditionalModelRequestFields(body, effortPath);
+  return buildKiroAdditionalModelRequestFields(body, effortPath, model);
 }
 
 /**
@@ -342,7 +441,7 @@ export function resolveKiroModel(model) {
     thinking = true;
     upstream = stripThinkingSuffix(upstream);
   }
-  return { upstream, agentic, thinking };
+  return { upstream: normalizeKiroUpstreamModelId(upstream), agentic, thinking };
 }
 
 /**

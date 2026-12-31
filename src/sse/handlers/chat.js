@@ -14,12 +14,12 @@ import { getCachedSettings, getCombos } from "@/lib/localDb";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
+import { upstreamResponseHeaders } from "open-sse/utils/upstreamHeaders.js";
 import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import {
   ACCOUNT_ROTATION_DEADLINE_MS,
-  ACCOUNT_ROTATION_MAX_ATTEMPTS,
 } from "open-sse/config/runtimeConfig.js";
 import { saveRequestError } from "open-sse/handlers/chatCore/requestDetail.js";
 import {
@@ -32,15 +32,22 @@ import {
   getResponseCacheEntry,
   setResponseCacheEntry,
 } from "@/lib/db/repos/responseCacheRepo.js";
-import { checkBodyLimit, MAX_BODY_BYTES } from "@/lib/bodyLimit.js";
+import { readTextBodyWithLimit } from "@/lib/bodyReader.js";
 import { getApiKeyByKey } from "@/lib/localDb";
 import { checkRateLimit, checkTpmLimit } from "@/lib/rateLimit.js";
 import { isModelAllowedForKey } from "@/lib/apiKeyPolicy.js";
 import { reserveBudget } from "@/lib/budget.js";
+import {
+  checkKeyAdmissionLimits,
+  recordKeyAdmission,
+  acquireConcurrencySlot,
+  attachReleaseToResponse,
+} from "@/lib/keyLimits.js";
 import { handleComboChat, handleFusionChat, detectRequiredCapabilities, partitionComboMembers } from "open-sse/services/combo.js";
 import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, getActiveAdapterStrategy } from "open-sse/services/capacityAdapter.js";
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { getOpencodeRetirement } from "open-sse/providers/opencodeFreeStatus.js";
 import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
@@ -55,6 +62,10 @@ import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
  * guards call-stack depth; every reachable string is counted.
  */
 const ESTIMATE_CEILING = 100_000_000;
+
+// Default per-request token budget reserved on an API key when the request
+// carries no max_tokens (same constant the Node chat controller reserves).
+const DEFAULT_RESERVED_TOKENS = 4096;
 
 // Capacity-adapter pools may name combos (slash-less) instead of models.
 // Load combo defs only then, so plain model pools cost no extra DB read.
@@ -95,32 +106,67 @@ function estimateBodyChars(value, depth = 0) {
   return total;
 }
 
+function estimateChatReserveTokens(body) {
+  const estimatedTokens = Math.max(1, Math.ceil(estimateBodyChars(body) / 4)) + 1024;
+  const requestedMax = Number(body?.max_tokens ?? body?.max_completion_tokens);
+  const requestedBudget = Number.isFinite(requestedMax) && requestedMax > 0
+    ? Math.floor(requestedMax)
+    : DEFAULT_RESERVED_TOKENS;
+  // Reserve at least the caller's requested completion budget (default 4096)
+  // so /v1/messages and /v1/chat/completions cannot overshoot the lifetime
+  // quota with an already in-flight request; keep the body estimate as a
+  // floor for long prompts.
+  return Math.max(estimatedTokens, requestedBudget);
+}
+
+/**
+ * Per-call prepaid reservation hook for fusion fan-out. Fusion issues N panel
+ * calls (+ one judge call) from one request; only the first call is covered by
+ * handleChat's upfront reservation, so every later call reserves its own
+ * budget before hitting upstream (each upstream result settles one reservation).
+ */
+function createFusionReserveCall({ keyRow, apiKey, estTokens }) {
+  if (!apiKey || !keyRow) return null;
+  const cl = Number(keyRow.creditLimit) || 0;
+  const ql = Number(keyRow.quotaLimit) || 0;
+  if (cl <= 0 && ql <= 0) return null;
+  let calls = 0;
+  return async () => {
+    calls += 1;
+    if (calls === 1) return { ok: true };
+    return reserveBudget(keyRow, { apiKey, estTokens });
+  };
+}
+
+async function resolveFusionReserveCall({ keyRow, apiKey, body }) {
+  if (!apiKey) return null;
+  let row = keyRow || null;
+  if (!row) {
+    try { row = await getApiKeyByKey(apiKey); } catch { return null; }
+  }
+  return createFusionReserveCall({ keyRow: row, apiKey, estTokens: estimateChatReserveTokens(body) });
+}
+
 /**
  * Handle chat completion request
  * Supports: OpenAI, Claude, Gemini, OpenAI Responses API formats
  * Format detection and translation handled by translator
  */
 export async function handleChat(request, clientRawRequest = null, options = {}) {
-  // Entry body-size guard (25 MB, byte-accurate on RECEIVED bytes). Read the
-  // raw text once: a chunked body with no Content-Length and heavy whitespace
-  // would otherwise allocate unbounded memory before any check runs, and
-  // reserialized length can be far smaller than what was received.
-  let rawText = null;
-  try {
-    rawText = await request.text();
-  } catch {
-    log.warn("CHAT", "Unreadable request body");
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Unreadable request body");
+  // Entry body-size guard (25 MB, byte-accurate on RECEIVED bytes). The
+  // Content-Length header is checked BEFORE any body read; unknown-length /
+  // chunked bodies stream through a byte-counting reader that cancels on
+  // overflow, so an oversized request never allocates unbounded memory first.
+  const bodyRead = await readTextBodyWithLimit(request);
+  if (!bodyRead.ok) {
+    if (bodyRead.status === HTTP_STATUS.PAYLOAD_TOO_LARGE) {
+      log.warn("CHAT", `Request body too large: ${request.headers.get("content-length")} bytes`);
+    } else {
+      log.warn("CHAT", "Unreadable request body");
+    }
+    return errorResponse(bodyRead.status, bodyRead.message);
   }
-  if (Buffer.byteLength(rawText, "utf8") > MAX_BODY_BYTES) {
-    log.warn("CHAT", "Request body too large");
-    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
-  }
-  const entryLimit = checkBodyLimit(request.headers.get("content-length"));
-  if (!entryLimit.ok) {
-    log.warn("CHAT", `Request body too large: ${request.headers.get("content-length")} bytes`);
-    return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `Request body too large: limit is ${MAX_BODY_BYTES} bytes`);
-  }
+  const rawText = bodyRead.text;
   let body;
   try {
     body = JSON.parse(rawText);
@@ -206,6 +252,12 @@ export async function handleChat(request, clientRawRequest = null, options = {})
         const retryIso = new Date(Date.now() + (tpm.retryAfterSec || 60) * 1000).toISOString();
         return unavailableResponse(HTTP_STATUS.RATE_LIMITED, `API key token limit exceeded (${tpm.limit}/min)`, retryIso, `retry after ${tpm.retryAfterSec}s`);
       }
+      const admission = await checkKeyAdmissionLimits(keyRow);
+      if (!admission.ok) {
+        log.warn("AUTH", `[${keyRow.id}] ${admission.message}`);
+        const retryIso = new Date(Date.now() + (admission.retryAfterSec || 60) * 1000).toISOString();
+        return unavailableResponse(HTTP_STATUS.RATE_LIMITED, admission.message, retryIso, `retry after ${admission.retryAfterSec || 60}s`);
+      }
     } catch {
       return errorResponse(HTTP_STATUS.SERVICE_UNAVAILABLE, "API key enforcement unavailable");
     }
@@ -226,20 +278,59 @@ export async function handleChat(request, clientRawRequest = null, options = {})
   // Atomic credit/quota gate (prepaid). Runs after validation so invalid/bypass
   // requests never charge the key. Fail CLOSED if a positive limit is configured
   // but the reserve step throws. Reconciled to real usage by usageRepo.
+  let chatReserveTokens = 0;
+  let fusionReserveCall = null;
   if (enforcementKeyRow && ((Number(enforcementKeyRow.creditLimit) || 0) > 0 || (Number(enforcementKeyRow.quotaLimit) || 0) > 0)) {
     try {
-      const estTokens = Math.max(1, Math.ceil(estimateBodyChars(body) / 4)) + 1024;
-      const res = await reserveBudget(enforcementKeyRow, { apiKey, estTokens });
+      chatReserveTokens = estimateChatReserveTokens(body);
+      const res = await reserveBudget(enforcementKeyRow, { apiKey, estTokens: chatReserveTokens });
       if (!res.ok) {
         log.warn("AUTH", res.message);
         return errorResponse(res.status, res.message);
       }
+      fusionReserveCall = createFusionReserveCall({
+        keyRow: enforcementKeyRow,
+        apiKey,
+        estTokens: chatReserveTokens,
+      });
     } catch (err) {
       log.warn("AUTH", `Budget check failed, failing closed: ${err?.message || err}`);
       return errorResponse(HTTP_STATUS.PAYMENT_REQUIRED, "API key budget check unavailable");
     }
   }
 
+  // Admission tracking + in-flight concurrency cap for the calling key.
+  // The slot stays held until a streaming response body ends or is cancelled.
+  let concurrencySlot = null;
+  if (enforcementKeyRow) {
+    const slot = acquireConcurrencySlot(enforcementKeyRow.id, enforcementKeyRow.concurrencyLimit);
+    if (!slot.ok) {
+      log.warn("AUTH", `API key concurrency limit exceeded (${slot.current}/${slot.max})`);
+      return errorResponse(HTTP_STATUS.RATE_LIMITED, `API key concurrency limit exceeded (${slot.current}/${slot.max} active)`);
+    }
+    concurrencySlot = slot;
+    await recordKeyAdmission(enforcementKeyRow.id);
+  }
+  const releaseSlot = () => {
+    if (!concurrencySlot) return;
+    const release = concurrencySlot.release;
+    concurrencySlot = null;
+    release?.();
+  };
+  const finishWithSlot = (result) => Promise.resolve(result).then(
+    (response) => {
+      if (!concurrencySlot) return response;
+      const release = concurrencySlot.release;
+      concurrencySlot = null;
+      return attachReleaseToResponse(response, release);
+    },
+    (error) => {
+      releaseSlot();
+      throw error;
+    }
+  );
+
+  try {
   const requiredCapabilities = detectRequiredCapabilities(body);
 
   // Check if model is a combo (has multiple models with fallback)
@@ -257,7 +348,7 @@ export async function handleChat(request, clientRawRequest = null, options = {})
     const comboSpecificStrategy = comboStrategies[modelStr]?.fallbackStrategy;
     const comboStrategy = comboSpecificStrategy || settings.comboStrategy || "fallback";
     const adapterCombos = await getAdapterCombosData(settings);
-    const augmentedModels = augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings, adapterCombos);
+    const augmentedModels = await augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings, adapterCombos);
     // Pre-filter: drop members that resolve straight back to this combo.
     // Resolution-aware (not tail-match alone): provider-qualified members whose
     // model shares the combo's bare name resolve to their provider and are kept.
@@ -270,13 +361,15 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       log.warn("CHAT", `Combo "${modelStr}" drops self-referencing member(s): ${selfMembers.join(", ")}`);
     }
     if (safeModels.length === 0) {
+      releaseSlot();
+      saveRequestError({ provider: "combo", model: modelStr, status: 503, apiKey, endpoint: clientRawRequest?.endpoint });
       return errorResponse(503, `Combo "${modelStr}" has no usable models (all ${augmentedModels.length} member(s) reference the combo itself). Rename the member or combo.`);
     }
     const adapterAdded = safeModels.filter((m) => !comboModels.includes(m));
 
     if (comboStrategy === "fusion") {
       log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
-      return handleFusionChat({
+      return finishWithSlot(handleFusionChat({
         body,
         models: comboModels,
         handleSingleModel: (b, m, isPanel) => {
@@ -291,14 +384,15 @@ export async function handleChat(request, clientRawRequest = null, options = {})
         comboName: modelStr,
         judgeModel: comboStrategies[modelStr]?.judgeModel,
         tuning: comboStrategies[modelStr]?.fusionTuning,
-      });
+        reserveCall: fusionReserveCall,
+      }));
     }
 
     const comboStickyLimit = settings.comboStickyRoundRobinLimit;
     const comboFallbackDelayMs = settings.comboFallbackDelayMs ?? 500;
     const droppedSuffix = selfMembers.length > 0 ? `, dropped ${selfMembers.length} self-referencing` : "";
     log.info("CHAT", `Combo "${modelStr}" with ${safeModels.length} of ${augmentedModels.length} models${droppedSuffix} (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
-    return handleComboChat({
+    return finishWithSlot(handleComboChat({
       body,
       models: safeModels,
       handleSingleModel: withCapacityAdapterStripping(
@@ -310,17 +404,17 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       comboStrategy,
       comboStickyLimit,
       comboFallbackDelayMs
-    });
+    }));
   }
 
   // Single model request — may still switch to a capacity-adapter model if the
   // target lacks a capability the request needs (e.g. no vision, request has an image).
   const adapterCombos = await getAdapterCombosData(settings);
-  const soloAugmented = augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings, adapterCombos);
+  const soloAugmented = await augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings, adapterCombos);
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
     log.info("CHAT", `Capacity adapter for [${[...requiredCapabilities].join(",")}] on "${modelStr}" → trying ${soloAugmented.join(", ")}`);
-    return handleComboChat({
+    return finishWithSlot(handleComboChat({
       body,
       models: soloAugmented,
       handleSingleModel: withCapacityAdapterStripping(
@@ -330,17 +424,39 @@ export async function handleChat(request, clientRawRequest = null, options = {})
       log,
       comboName: modelStr,
       comboStrategy: getActiveAdapterStrategy(requiredCapabilities, settings)
-    });
+    }));
   }
 
-  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, null, clientIp);
+  return finishWithSlot(handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, null, clientIp));
+  } catch (error) {
+    releaseSlot();
+    throw error;
+  }
 }
 
 /**
  * Handle single model chat request
  */
-async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, comboName = null, clientIp = null) {
+export async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, comboName = null, clientIp = null) {
   const modelInfo = await getModelInfo(modelStr);
+
+  // Unknown provider head or an unlisted bare model name: answer 404 instead of
+  // forwarding to an inferred provider (which billed another vendor and returned
+  // that vendor's quota error). `provider/model` remains the explicit escape hatch.
+  if (modelInfo.unknownProvider || modelInfo.unknownModel) {
+    log.warn("CHAT", "Model not found", { model: modelStr, reason: modelInfo.unknownProvider ? "unknown-provider" : "not-in-catalog" });
+    saveRequestError({
+      provider: modelInfo.provider || "unknown",
+      model: modelInfo.model || modelStr,
+      status: HTTP_STATUS.NOT_FOUND,
+      apiKey,
+      endpoint: clientRawRequest?.endpoint,
+    });
+    return errorResponse(
+      HTTP_STATUS.NOT_FOUND,
+      `Model "${modelStr}" not found. Use "provider/model" to target a provider explicitly.`
+    );
+  }
 
   // KRouter9 guardrails (fail-open, settings-gated, default OFF)
   try {
@@ -361,6 +477,13 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       }
       const inj = evaluatePromptInjection(body, { block: !!gs.guardrailBlockInjection });
       if (inj.block) {
+        saveRequestError({
+          provider: modelInfo.provider || "unknown",
+          model: modelInfo.model || modelStr,
+          status: 400,
+          apiKey,
+          endpoint: clientRawRequest?.endpoint,
+        });
         return errorResponse(400, "Blocked by prompt-injection guardrail");
       }
     }
@@ -389,7 +512,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       const comboStrategy = comboSpecificStrategy || chatSettings.comboStrategy || "fallback";
       const requiredCapabilities = detectRequiredCapabilities(body);
       const adapterCombos = await getAdapterCombosData(chatSettings);
-      const augmentedModels = augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings, adapterCombos);
+      const augmentedModels = await augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings, adapterCombos);
       // Same pre-filter as top-level, but against the full ancestor chain.
       // Resolution-aware: only members that actually resolve back into the chain
       // are dropped; provider-qualified same-name members are kept.
@@ -400,12 +523,20 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         log.warn("CHAT", `Combo "${modelStr}" drops cyclic member(s): ${selfMembers.join(", ")} (chain: ${[...visitedCombos].join(" > ")})`);
       }
       if (safeModels.length === 0) {
+        saveRequestError({
+          provider: "combo",
+          model: modelInfo.model || modelStr,
+          status: 503,
+          apiKey,
+          endpoint: clientRawRequest?.endpoint,
+        });
         return errorResponse(503, `Combo cycle detected: "${modelStr}" has no usable models (all ${augmentedModels.length} member(s) revisit [${[...visitedCombos].join(" > ")}]). Rename the member or combo.`);
       }
       const adapterAdded = safeModels.filter((m) => !comboModels.includes(m));
 
       if (comboStrategy === "fusion") {
         log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
+        const reserveCall = await resolveFusionReserveCall({ apiKey, body });
         return handleFusionChat({
           body,
           models: comboModels,
@@ -421,6 +552,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
           comboName: modelStr,
           judgeModel: comboStrategies[modelStr]?.judgeModel,
           tuning: comboStrategies[modelStr]?.fusionTuning,
+          reserveCall,
         });
       }
 
@@ -443,10 +575,26 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       });
     }
     log.warn("CHAT", "Invalid model format", { model: modelStr });
+    saveRequestError({
+      provider: modelInfo.provider || "unknown",
+      model: modelInfo.model || modelStr,
+      status: HTTP_STATUS.BAD_REQUEST,
+      apiKey,
+      endpoint: clientRawRequest?.endpoint,
+    });
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
   }
 
   const { provider, model } = modelInfo;
+
+  // Retired free-lane models: fail fast with the migration target instead of paying a
+  // round-trip that can only answer 400/410 (verified live 2026-10-25).
+  const retirement = getOpencodeRetirement(provider, model);
+  if (retirement) {
+    log.warn("CHAT", `[${provider}/${model}] ${retirement.message}`);
+    saveRequestError({ provider, model, status: HTTP_STATUS.GONE, apiKey, endpoint: clientRawRequest?.endpoint });
+    return errorResponse(HTTP_STATUS.GONE, `[${provider}/${model}] ${retirement.message}`);
+  }
 
   // Own response cache (W14): exact-match, non-streaming only, opt-in via
   // settings.responseCacheEnabled. Identity is bound into the key; failures
@@ -470,6 +618,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
               provider, model,
               tokens: { prompt_tokens: 0, completion_tokens: 0 },
               timestamp: new Date().toISOString(),
+              apiKey: apiKey || undefined,
               endpoint: clientRawRequest?.endpoint || null,
             }).catch(() => {});
           } catch {}
@@ -493,23 +642,25 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   const excludeConnectionIds = new Set();
   let lastError = null;
   let lastStatus = null;
+  // Upstream rate-limit hints from the last failed attempt, replayed on the final
+  // gateway error so clients can honour the provider's retry-after.
+  let lastHeaders = null;
   const rotationStartedAt = Date.now();
   let rotationAttempts = 0;
 
   while (true) {
     const rotationElapsedMs = Date.now() - rotationStartedAt;
-    if (rotationAttempts >= ACCOUNT_ROTATION_MAX_ATTEMPTS || rotationElapsedMs >= ACCOUNT_ROTATION_DEADLINE_MS) {
+    if (rotationElapsedMs >= ACCOUNT_ROTATION_DEADLINE_MS) {
       // Hand a real error back to the caller (combo layer) instead of letting the edge
       // proxy time the connection out with no response at all.
       const status = lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE;
       log.warn("CHAT", `[${provider}/${model}] account rotation budget exhausted`, {
         attempts: rotationAttempts,
         elapsedMs: rotationElapsedMs,
-        maxAttempts: ACCOUNT_ROTATION_MAX_ATTEMPTS,
         deadlineMs: ACCOUNT_ROTATION_DEADLINE_MS,
       });
-      saveRequestError({ provider, model, status, endpoint: clientRawRequest?.endpoint });
-      return errorResponse(status, lastError || "All accounts unavailable");
+      saveRequestError({ provider, model, status, apiKey, endpoint: clientRawRequest?.endpoint });
+      return errorResponse(status, lastError || "All accounts unavailable", lastHeaders);
     }
     rotationAttempts++;
 
@@ -519,19 +670,29 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
         const errorMsg = lastError || credentials.lastError || "Unavailable";
-        const status = HTTP_STATUS.SERVICE_UNAVAILABLE;
-        log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`);
-        saveRequestError({ provider, model, status, endpoint: clientRawRequest?.endpoint });
-        return unavailableResponse(status, `[${provider}/${model}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman);
+        // Preserve the last definitive upstream gateway status (502/503/504): a pool
+        // exhausted on gateway timeouts is still reporting gateway timeouts, so
+        // collapsing it to a generic 503 misreports the failure (live 2026-11-05:
+        // a 504 pool answered 503). 429 rate-limit pools keep the classic 503 +
+        // reset-after behavior, as do no-status and non-gateway failures.
+        // lastStatus is this request's last attempt; lastErrorCode is the status
+        // persisted on the earliest-cooling account (zero-attempt pool exhaustion).
+        const poolErrorCode = Number(credentials.lastErrorCode) || 0;
+        const status = [502, 503, 504].includes(lastStatus) ? lastStatus
+          : [502, 503, 504].includes(poolErrorCode) ? poolErrorCode
+          : HTTP_STATUS.SERVICE_UNAVAILABLE;
+        log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`, { status });
+        saveRequestError({ provider, model, status, apiKey, endpoint: clientRawRequest?.endpoint });
+        return unavailableResponse(status, `[${provider}/${model}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman, lastHeaders);
       }
       if (excludeConnectionIds.size === 0) {
         log.warn("AUTH", `No active credentials for provider: ${provider}`);
-        saveRequestError({ provider, model, status: HTTP_STATUS.NOT_FOUND, endpoint: clientRawRequest?.endpoint });
+        saveRequestError({ provider, model, status: HTTP_STATUS.NOT_FOUND, apiKey, endpoint: clientRawRequest?.endpoint });
         return errorResponse(HTTP_STATUS.NOT_FOUND, `No active credentials for provider: ${provider}`);
       }
       log.warn("CHAT", "No more accounts available", { provider });
-      saveRequestError({ provider, model, status: lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, endpoint: clientRawRequest?.endpoint });
-      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable");
+      saveRequestError({ provider, model, status: lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, apiKey, endpoint: clientRawRequest?.endpoint });
+      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable", lastHeaders);
     }
 
     // Account selection shown in the unified "▶" line (acc:...)
@@ -550,55 +711,66 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     // Use shared chatCore
     const chatSettings = await getCachedSettings();
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
-    // Cap this attempt by whatever remains of the rotation budget.
+    // Cap this attempt by whatever remains of the rotation budget. The timer is
+    // cleared as soon as handleChatCore returns: for a streaming response that is
+    // when headers/stream are committed, and a committed stream must not be
+    // aborted mid-turn at the rotation deadline.
     const remainingBudgetMs = Math.max(1, ACCOUNT_ROTATION_DEADLINE_MS - (Date.now() - rotationStartedAt));
-    const attemptSignal = AbortSignal.timeout(remainingBudgetMs);
-    const result = await handleChatCore({
-      body: { ...body, model: `${provider}/${model}` },
-      modelInfo: { provider, model },
-      credentials: refreshedCredentials,
-      comboName,
-      log,
-      clientRawRequest,
-      clientIp,
-      connectionId: credentials.connectionId,
-      userAgent,
-      deadlineSignal: attemptSignal,
-      apiKey,
-      ccFilterNaming: !!chatSettings.ccFilterNaming,
-      rtkEnabled: !!chatSettings.rtkEnabled,
-      headroomEnabled: !!chatSettings.headroomEnabled,
-      headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
-      headroomCompressUserMessages: !!chatSettings.headroomCompressUserMessages,
-      headroomTimeoutMs: chatSettings.headroomTimeoutMs,
-      cavemanEnabled: !!chatSettings.cavemanEnabled,
-      cavemanLevel: chatSettings.cavemanLevel || "full",
-      cavemanWenyanOptIn: !!chatSettings.cavemanWenyanOptIn,
-      ponytailEnabled: !!chatSettings.ponytailEnabled,
-      ponytailLevel: chatSettings.ponytailLevel || "full",
-      pxpipeEnabled: !!chatSettings.pxpipeEnabled,
-      pxpipeMinChars: chatSettings.pxpipeMinChars,
-      pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,
-      // Lazily warms the in-process module on first use; null when not installed (fail-open)
-      pxpipeTransform: chatSettings.pxpipeEnabled ? await getPxpipeTransform() : null,
-      onPxpipeEvent: appendPxpipeEvent,
-      providerThinking,
-      // Detect source format by endpoint + body
-      sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
-      onCredentialsRefreshed: async (newCreds) => {
-        await updateProviderCredentials(credentials.connectionId, {
-          ...newCreds,
-          existingProviderSpecificData: credentials.providerSpecificData,
-          testStatus: "active"
-        });
-      },
-      onRequestSuccess: async () => {
-        await clearAccountError(credentials.connectionId, credentials, model);
-        // "Consecutive" strikes: a success clears the breaker for this pair.
-        clearAntigravityStrikes(credentials.connectionId, model);
-        circuitBreaker.recordSuccess(`${provider}/${model}`);
-      }
-    });
+    const attemptController = new AbortController();
+    const attemptTimer = setTimeout(() => attemptController.abort(), remainingBudgetMs);
+    let result;
+    try {
+      result = await handleChatCore({
+        body: { ...body, model: `${provider}/${model}` },
+        modelInfo: { provider, model },
+        credentials: refreshedCredentials,
+        comboName,
+        log,
+        clientRawRequest,
+        clientIp,
+        connectionId: credentials.connectionId,
+        userAgent,
+        deadlineSignal: attemptController.signal,
+        apiKey,
+        ccFilterNaming: !!chatSettings.ccFilterNaming,
+        rtkEnabled: !!chatSettings.rtkEnabled,
+        headroomEnabled: !!chatSettings.headroomEnabled,
+        headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
+        headroomCompressUserMessages: !!chatSettings.headroomCompressUserMessages,
+        headroomTimeoutMs: chatSettings.headroomTimeoutMs,
+        cavemanEnabled: !!chatSettings.cavemanEnabled,
+        cavemanLevel: chatSettings.cavemanLevel || "full",
+        cavemanWenyanOptIn: !!chatSettings.cavemanWenyanOptIn,
+        ponytailEnabled: !!chatSettings.ponytailEnabled,
+        ponytailLevel: chatSettings.ponytailLevel || "full",
+        pxpipeEnabled: !!chatSettings.pxpipeEnabled,
+        pxpipeMinChars: chatSettings.pxpipeMinChars,
+        pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,
+        // Lazily warms the in-process module on first use; null when not installed (fail-open)
+        pxpipeTransform: chatSettings.pxpipeEnabled ? await getPxpipeTransform() : null,
+        onPxpipeEvent: appendPxpipeEvent,
+        providerThinking,
+        // Per-provider user overrides (custom headers / connect timeout) from settings
+        providerOverrides: (chatSettings.providerOverrides || {})[provider] || null,
+        // Detect source format by endpoint + body
+        sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
+        onCredentialsRefreshed: async (newCreds) => {
+          await updateProviderCredentials(credentials.connectionId, {
+            ...newCreds,
+            existingProviderSpecificData: credentials.providerSpecificData,
+            testStatus: "active"
+          });
+        },
+        onRequestSuccess: async () => {
+          await clearAccountError(credentials.connectionId, credentials, model);
+          // "Consecutive" strikes: a success clears the breaker for this pair.
+          clearAntigravityStrikes(credentials.connectionId, model);
+          circuitBreaker.recordSuccess(`${provider}/${model}`);
+        }
+      });
+    } finally {
+      clearTimeout(attemptTimer);
+    }
 
     if (result.success) {
       // Populate the own-cache on success (non-streaming JSON only, bounded size).
@@ -618,6 +790,33 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
           }
         } catch {}
       }
+      return result.response;
+    }
+
+    // Upstream pre-header socket reset in a combo: sibling accounts on the
+    // same model cannot fix an endpoint that is dead at socket level —
+    // rotating through all of them only burns client budget and latency.
+    // Cool the failing connection down once (so a repeated client request
+    // does not immediately pick it again), record the breaker failure once,
+    // and hand the 502 to the combo layer so it advances to the next member
+    // immediately. Standalone single-model requests keep the rotation below;
+    // abort/DNS/non-reset failures never carry this marker, so they are
+    // unaffected.
+    if (result.failureType === "upstream_network_reset" && comboName) {
+      await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model, result.resetsAtMs);
+      circuitBreaker.recordFailure(`${provider}/${model}`, result.error);
+      const maskedConnectionId = String(credentials.connectionId || "").slice(0, 8);
+      log.warn(
+        "COMBO_RESET_HANDOFF",
+        `⇄ ACCT:${maskedConnectionId} upstream reset (${result.networkResetCode}) on ${provider}/${model} → combo "${comboName}" hands off to next member`,
+        { combo: comboName, model: `${provider}/${model}`, code: result.networkResetCode, connectionId: maskedConnectionId, action: "next-member" }
+      );
+      saveRequestError({
+        provider, model, status: result.status,
+        apiKey,
+        connectionId: credentials.connectionId,
+        endpoint: clientRawRequest?.endpoint,
+      });
       return result.response;
     }
 
@@ -648,11 +847,13 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       excludeConnectionIds.add(credentials.connectionId);
       lastError = result.error;
       lastStatus = result.status;
+      lastHeaders = upstreamResponseHeaders(result.response?.headers);
       continue;
     }
 
     saveRequestError({
       provider, model, status: result.status,
+      apiKey,
       connectionId: credentials.connectionId,
       endpoint: clientRawRequest?.endpoint,
     });

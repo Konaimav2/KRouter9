@@ -3,6 +3,12 @@ import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
 import { maskProxyUrl, hasProxyAuth } from "@/lib/proxyMask.js";
+import {
+  maskSettingsForResponse,
+  stripMaskedSecretsFromPatch,
+} from "@/lib/settingsSecrets.js";
+import { isMaskedSecret } from "@/lib/secretMask.js";
+import { isDashboardRequestAuthorized } from "@/lib/auth/dashboardSession";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +21,14 @@ const SETTINGS_RESPONSE_HEADERS = {
 // Secrets must never be mass-assigned from request body (CWE-915)
 const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted"];
 
-export async function GET() {
+export async function GET(request) {
+  if (!(await isDashboardRequestAuthorized(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: SETTINGS_RESPONSE_HEADERS });
+  }
   try {
     const settings = await getSettings();
-    const { password, oidcClientSecret, outboundProxyUrl, ...safeSettings } = settings;
+    const { settings: maskedSettings, flags } = maskSettingsForResponse(settings);
+    const { password, oidcClientSecret, outboundProxyUrl, mitmSudoEncrypted, ...safeSettings } = maskedSettings;
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     if (outboundProxyUrl !== undefined) {
       safeSettings.outboundProxyUrlMasked = maskProxyUrl(outboundProxyUrl);
@@ -29,7 +39,8 @@ export async function GET() {
     const enableTranslator = process.env.ENABLE_TRANSLATOR === "true";
     
     return NextResponse.json({ 
-      ...safeSettings, 
+      ...safeSettings,
+      ...flags,
       enableRequestLogs,
       enableTranslator,
       hasPassword: !!password
@@ -41,16 +52,25 @@ export async function GET() {
 }
 
 export async function PATCH(request) {
+  if (!(await isDashboardRequestAuthorized(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: SETTINGS_RESPONSE_HEADERS });
+  }
   try {
     const body = await request.json();
 
     // Strip protected secrets before any internal handling sets them
     for (const key of PROTECTED_SETTING_KEYS) delete body[key];
 
+    const existingSettings = await getSettings();
+    // Masked echoes from the GET response must never overwrite stored secrets.
+    stripMaskedSecretsFromPatch(body, existingSettings);
+    if (Object.prototype.hasOwnProperty.call(body, "oidcClientSecret") && isMaskedSecret(body.oidcClientSecret)) {
+      delete body.oidcClientSecret;
+    }
+
     // If updating password, hash it
     if (body.newPassword) {
-      const settings = await getSettings();
-      const currentHash = settings.password;
+      const currentHash = existingSettings.password;
 
       // Verify current password if it exists
       if (currentHash) {
@@ -147,13 +167,14 @@ export async function PATCH(request) {
         .catch((error) => console.warn("[AutoPing] settings update failed:", error.message));
     }
 
-    const { password, oidcClientSecret, outboundProxyUrl, ...safeSettings } = settings;
+    const { settings: maskedSettings, flags } = maskSettingsForResponse(settings);
+    const { password, oidcClientSecret, outboundProxyUrl, mitmSudoEncrypted, ...safeSettings } = maskedSettings;
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     if (outboundProxyUrl !== undefined) {
       safeSettings.outboundProxyUrlMasked = maskProxyUrl(outboundProxyUrl);
       safeSettings.hasOutboundProxyAuth = hasProxyAuth(outboundProxyUrl);
     }
-    return NextResponse.json(safeSettings, { headers: SETTINGS_RESPONSE_HEADERS });
+    return NextResponse.json({ ...safeSettings, ...flags }, { headers: SETTINGS_RESPONSE_HEADERS });
   } catch (error) {
     console.log("Error updating settings:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

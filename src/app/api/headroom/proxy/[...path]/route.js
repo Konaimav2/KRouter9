@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import dns from "node:dns/promises";
+import net from "node:net";
+import { Readable } from "node:stream";
 import { getSettings } from "@/lib/localDb";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
+import { isPrivateOrLoopback, requestPinned } from "@/lib/headroom/pinnedRequest";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +29,19 @@ async function getTargetBase() {
   if (!["http:", "https:"].includes(target.protocol)) {
     throw new Error("Headroom URL must use http or https");
   }
-  return target;
+  // Headroom is a local sidecar. Refuse anything that resolves outside loopback or
+  // RFC1918 space, so this route can never be pointed at cloud metadata or the
+  // public internet. Link-local (169.254.0.0/16, fe80::/10) is always rejected.
+  const host = target.hostname.replace(/^\[|\]$/g, "");
+  const addresses = net.isIP(host)
+    ? [host]
+    : (await dns.lookup(host, { all: true }).catch(() => [])).map((entry) => entry.address);
+  if (!addresses.length || addresses.some((address) => !isPrivateOrLoopback(address))) {
+    throw new Error("Headroom URL must resolve to a loopback or private address");
+  }
+  // Pin the addresses that were just validated. The socket must never resolve the
+  // hostname again, otherwise a rebinding answer bypasses this check.
+  return { target, addresses };
 }
 
 function buildTargetUrl(base, path, search) {
@@ -56,40 +72,50 @@ function rewriteDashboardHtml(html) {
   );
 }
 
+async function readBody(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function proxy(request, { params }) {
   try {
-    const base = await getTargetBase();
+    const { target: base, addresses } = await getTargetBase();
     const { search } = new URL(request.url);
     const path = (await params).path || [];
     const target = buildTargetUrl(base, path, search);
     const method = request.method;
     const hasBody = !["GET", "HEAD"].includes(method);
 
-    const response = await fetch(target, {
+    const response = await requestPinned(target, {
       method,
-      headers: forwardedHeaders(request, target),
-      body: hasBody ? request.body : undefined,
-      duplex: hasBody ? "half" : undefined,
-      redirect: "manual",
+      headers: Object.fromEntries(forwardedHeaders(request, target).entries()),
+      body: hasBody ? request.body : null,
+      addresses,
     });
 
-    const headers = new Headers(response.headers);
-    for (const header of headers.keys()) {
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(response.headers)) {
+      if (value !== undefined) {
+        headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+      }
+    }
+    for (const header of [...headers.keys()]) {
       if (HOP_BY_HOP_HEADERS.has(header.toLowerCase())) headers.delete(header);
     }
 
     if (path.join("/") === "dashboard") {
-      const contentType = response.headers.get("content-type") || "";
+      const contentType = headers.get("content-type") || "";
       if (contentType.includes("text/html")) {
         headers.delete("content-length");
-        return new NextResponse(rewriteDashboardHtml(await response.text()), {
-          status: response.status,
+        return new NextResponse(rewriteDashboardHtml(await readBody(response)), {
+          status: response.statusCode,
           headers,
         });
       }
     }
 
-    return new NextResponse(response.body, { status: response.status, headers });
+    return new NextResponse(Readable.toWeb(response), { status: response.statusCode, headers });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

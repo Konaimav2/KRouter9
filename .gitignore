@@ -114,5 +114,8 @@ PROJECTS/
 _trace_files/
 .opencode/
 # local proof artifacts (screenshots, captured payloads, throwaway scripts)
-labs/
+labs/*
+!labs/ui-redesign/
+labs/ui-redesign/*
+!labs/ui-redesign/WARM-RELAY-QA.md
 notforpush/

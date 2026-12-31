@@ -33,3 +33,12 @@ export function isOpencodeFreeTierModel(modelId) {
   const base = clean.includes("/") ? clean.split("/").pop() : clean;
   return /-free$/i.test(base);
 }
+
+// "model(level)" is a 9router thinking override; strip before matching. Accepts
+// bare ids and provider-prefixed ones.
+export function isDeepSeekModel(modelId) {
+  if (!modelId || typeof modelId !== "string") return false;
+  const clean = modelId.replace(/\([^()]+\)\s*$/, "").trim();
+  const base = clean.includes("/") ? clean.split("/").pop() : clean;
+  return /^deepseek-/i.test(base);
+}

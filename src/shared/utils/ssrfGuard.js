@@ -46,13 +46,28 @@ const BLOCKED_V4_RANGES = [
   [ipv4ToInt("169.254.0.0"), 16], // includes 169.254.169.254 cloud metadata
   [ipv4ToInt("172.16.0.0"), 12],
   [ipv4ToInt("192.168.0.0"), 16],
+  [ipv4ToInt("192.0.0.0"), 24], // IETF protocol assignments
+  [ipv4ToInt("192.0.2.0"), 24], // TEST-NET-1
+  [ipv4ToInt("198.51.100.0"), 24], // TEST-NET-2
+  [ipv4ToInt("203.0.113.0"), 24], // TEST-NET-3
+  [ipv4ToInt("224.0.0.0"), 4], // multicast
+  [ipv4ToInt("240.0.0.0"), 4], // reserved, includes 255.255.255.255 broadcast
 ];
 
+// 198.18.0.0/15 (benchmarking) is blocked by default, but Clash/Mihomo/Surge fake-ip
+// DNS resolves EVERY hostname into this range, which would break all outbound fetches.
+// SSRF_ALLOW_FAKE_IP=1 (exactly "1") allows this one range only; read at call time.
+const FAKE_IP_RANGE = [ipv4ToInt("198.18.0.0"), 15];
+
+function inRange(ip, [base, bits]) {
+  const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+  return (ip & mask) === (base & mask);
+}
+
 function isBlockedIpv4Int(ip) {
-  return BLOCKED_V4_RANGES.some(([base, bits]) => {
-    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-    return (ip & mask) === (base & mask);
-  });
+  if (BLOCKED_V4_RANGES.some((range) => inRange(ip, range))) return true;
+  if (inRange(ip, FAKE_IP_RANGE)) return process.env.SSRF_ALLOW_FAKE_IP !== "1";
+  return false;
 }
 
 function isBlockedIpv4(host) {

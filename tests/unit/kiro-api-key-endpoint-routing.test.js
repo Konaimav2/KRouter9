@@ -36,12 +36,33 @@ describe("Kiro auth-aware endpoint routing", () => {
     ]);
   });
 
-  it("regionalizes AWS endpoints for IDC without changing Kiro runtime", () => {
-    expect(executor.getOrderedBaseUrls(credentials("idc", "eu-west-1"))).toEqual([
-      "https://codewhisperer.eu-west-1.amazonaws.com/generateAssistantResponse",
-      "https://q.eu-west-1.amazonaws.com/generateAssistantResponse",
+  it("regionalizes a covered region for IDC without changing Kiro runtime", () => {
+    expect(executor.getOrderedBaseUrls(credentials("idc", "eu-central-1"))).toEqual([
+      CODEWHISPERER,
+      "https://q.eu-central-1.amazonaws.com/generateAssistantResponse",
       RUNTIME,
     ]);
+  });
+
+  it("never builds a host in a region that service does not serve", () => {
+    // ap-southeast-1 has no Kiro host; codewhisperer has none outside us-east-1.
+    expect(executor.getOrderedBaseUrls(credentials("idc", "ap-southeast-1"))).toEqual([
+      CODEWHISPERER,
+      Q,
+      RUNTIME,
+    ]);
+    expect(executor.getOrderedBaseUrls(credentials("idc", "eu-central-1"))).not.toContain(
+      "https://codewhisperer.eu-central-1.amazonaws.com/generateAssistantResponse"
+    );
+  });
+
+  it("refuses to splice an attacker-controlled region into the hostname", () => {
+    // The stored region is interpolated into a host that receives the bearer token.
+    const hostile = "x.attacker.tld#";
+    for (const url of executor.getOrderedBaseUrls(credentials("idc", hostile))) {
+      expect(new URL(url).hostname).toMatch(/\.amazonaws\.com$|\.kiro\.dev$/);
+      expect(url).not.toContain("attacker");
+    }
   });
 
   it("retries only endpoint/auth-surface failures, not payload-invalid 400s", () => {

@@ -30,10 +30,14 @@ function sanitize(headers) {
     // The release version is injected into every outbound header set, so it must be
     // normalized like any other dynamic field — otherwise every version bump rewrites
     // these golden snapshots.
-    if (/^(X-CLIENT-VERSION|X-CORE-VERSION|X-MSH-VERSION)$/i.test(k)) {
+    if (/^(X-CLIENT-VERSION|X-CORE-VERSION|X-MSH-VERSION|X-PLATFORM-VERSION)$/i.test(k)) {
       out[k] = "<VER>";
       continue;
     }
+    // MiniMax Code mints a random session UUID and a machine-local timezone
+    // offset per header set — normalize both or the golden churns every run.
+    if (/^X-Mavis-Session-Id$/i.test(k)) { out[k] = "<UUID>"; continue; }
+    if (/^X-Mavis-Timezone-Offset$/i.test(k)) { out[k] = "<TZ>"; continue; }
     out[k] = typeof v === "string"
       ? v.replace(/Bearer .+/, "Bearer <TOK>")
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")

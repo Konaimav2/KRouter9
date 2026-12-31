@@ -1,67 +1,93 @@
-"use client";
-import Icon from "@/shared/components/Icon";
+const ROUTING_MODELS = [
+  {
+    index: "01",
+    tag: "Sequential",
+    title: "Fallback",
+    behavior: "Try each model in order until one succeeds.",
+    cost: "One successful call",
+  },
+  {
+    index: "02",
+    tag: "Rotating",
+    title: "Round robin",
+    behavior: "Rotate the starting model across requests.",
+    cost: "One successful call",
+  },
+  {
+    index: "03",
+    tag: "Panel and judge",
+    title: "Fusion",
+    behavior: "Run the panel in parallel, then ask a judge to synthesize.",
+    cost: "Panel calls + judge call",
+  },
+];
+
+const REQUEST_PATH = [
+  { order: "01", text: "A client sends a request to /v1 with a model id." },
+  { order: "02", text: "KRouter9 resolves the model id to a combo and applies its routing strategy." },
+  { order: "03", text: "The gateway records the attempt and returns the provider response." },
+];
 
 export default function HowItWorks() {
   return (
-    <section className="py-24 border-y border-[#3a2f27] bg-[#23180f]/30" id="how-it-works">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">How KRouter9 Works</h2>
-          <p className="text-gray-400 max-w-xl text-lg">
-            Data flows seamlessly from your application through our intelligent routing layer to the best provider for the job.
+    <section
+      id="how-it-works"
+      aria-labelledby="how-it-works-title"
+      className="border-b border-[var(--border)] bg-[var(--surface)]"
+    >
+      <div className="landing-frame landing-band">
+        <div className="landing-routing__intro">
+          <div className="min-w-0">
+            <p className="landing-eyebrow">Routing model</p>
+            <h2 id="how-it-works-title" className="landing-h2 mt-3">
+              How routing works
+            </h2>
+          </div>
+          <p className="landing-routing__lead">
+            A model id can point to an ordered combo of provider connections. The routing strategy decides which member serves a request and how many upstream calls it costs.
           </p>
         </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative">
-          {/* Connection line */}
-          <div className="hidden md:block absolute top-12 left-[16%] right-[16%] h-[2px] bg-linear-to-r from-gray-700 via-[#f97815] to-gray-700 -z-10"></div>
-          
-          {/* Step 1: CLI & SDKs */}
-          <div className="flex flex-col gap-6 relative group">
-            <div className="w-24 h-24 rounded-2xl bg-[#181411] border border-[#3a2f27] flex items-center justify-center shadow-xl group-hover:border-gray-500 transition-colors z-10 mx-auto md:mx-0">
-              <Icon name="terminal" className="text-4xl text-gray-300" />
+
+        <div className="landing-routing mt-8 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-raised)] shadow-[var(--shadow-panel)]">
+          <div className="landing-routing__strategies min-w-0">
+            <div className="landing-routing__head">
+              <p className="landing-eyebrow">Strategies</p>
+              <span className="landing-routing__head-note data-text">Selected per combo</span>
             </div>
-            <div>
-              <h3 className="text-xl font-bold mb-2">1. CLI &amp; SDKs</h3>
-              <p className="text-sm text-gray-400">
-                Your requests start from your favorite tools or our unified SDK. Just change the base URL.
-              </p>
-            </div>
+            <ul className="landing-routing__list">
+              {ROUTING_MODELS.map((model) => (
+                <li key={model.title} className="landing-routing__row">
+                  <div className="landing-routing__row-head">
+                    <span className="landing-routing__index data-text">{model.index}</span>
+                    <h3 className="landing-routing__title">{model.title}</h3>
+                    <span className="landing-routing__tag data-text">{model.tag}</span>
+                  </div>
+                  <p className="landing-routing__behavior">{model.behavior}</p>
+                  <p className="landing-routing__cost">
+                    <span>Cost</span>
+                    <span className="landing-routing__cost-value">{model.cost}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
           </div>
 
-          {/* Step 2: KRouter9 Hub */}
-          <div className="flex flex-col gap-6 relative group md:items-center md:text-center">
-            <div className="w-24 h-24 rounded-2xl bg-[#181411] border-2 border-[#f97815] flex items-center justify-center shadow-[0_0_30px_rgba(249,120,21,0.2)] z-10 mx-auto">
-              <Icon name="hub" className="text-4xl text-[#f97815] animate-pulse" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold mb-2 text-[#f97815]">2. KRouter9 Hub</h3>
-              <p className="text-sm text-gray-400">
-                Our engine analyzes the prompt, checks provider health, and routes for lowest latency or cost.
-              </p>
-            </div>
-          </div>
-
-          {/* Step 3: AI Providers */}
-          <div className="flex flex-col gap-6 relative group md:items-end md:text-right">
-            <div className="w-24 h-24 rounded-2xl bg-[#181411] border border-[#3a2f27] flex items-center justify-center shadow-xl group-hover:border-gray-500 transition-colors z-10 mx-auto md:mx-0">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="w-6 h-6 rounded bg-white/10"></div>
-                <div className="w-6 h-6 rounded bg-white/10"></div>
-                <div className="w-6 h-6 rounded bg-white/10"></div>
-                <div className="w-6 h-6 rounded bg-white/10"></div>
-              </div>
-            </div>
-            <div>
-              <h3 className="text-xl font-bold mb-2">3. AI Providers</h3>
-              <p className="text-sm text-gray-400">
-                The request is fulfilled by OpenAI, Anthropic, Gemini, or others instantly.
-              </p>
-            </div>
+          <div className="landing-routing__path min-w-0">
+            <p className="landing-eyebrow">Request path</p>
+            <ol className="landing-routing__steps">
+              {REQUEST_PATH.map((step) => (
+                <li key={step.order} className="landing-routing__step">
+                  <span className="landing-routing__step-index">{step.order}</span>
+                  <span className="landing-routing__step-text">{step.text}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="landing-routing__note">
+              Combos apply to one model id, so clients keep a single base URL while routing changes behind it.
+            </p>
           </div>
         </div>
       </div>
     </section>
   );
 }
-

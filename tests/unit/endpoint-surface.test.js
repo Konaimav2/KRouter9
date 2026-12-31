@@ -43,6 +43,26 @@ const Toggle = ({ checked, onChange, ...props }) => React.createElement("input",
   onChange: (event) => onChange?.(event.target.checked),
 });
 const Icon = (props) => React.createElement("svg", props);
+const Badge = ({ children, variant, size, dot, ...props }) => React.createElement(
+  "span",
+  { ...props, "data-variant": variant, "data-size": size, "data-dot": dot ? "true" : undefined },
+  children,
+);
+const PageHeader = ({ title, description, actions }) => React.createElement(
+  "header",
+  null,
+  React.createElement("h1", null, title),
+  description ? React.createElement("p", null, description) : null,
+  actions ? React.createElement("div", null, actions) : null,
+);
+const CopyButton = ({ text, label = "Copy", ...props }) => React.createElement(
+  "button",
+  { ...props, type: "button", "aria-label": label, title: text },
+  label,
+);
+const Drawer = ({ isOpen, title, children }) => isOpen
+  ? React.createElement("div", { role: "dialog", "aria-label": title }, children)
+  : null;
 const moduleMocks = {
   react: testReact,
   "prop-types": { __esModule: true, default: { string: { isRequired: true } } },
@@ -51,7 +71,11 @@ const moduleMocks = {
     Input,
     CardSkeleton: () => React.createElement("div", null, "Loading endpoint configuration"),
     Toggle,
+    Badge,
   },
+  "@/shared/components/PageHeader": { __esModule: true, default: PageHeader },
+  "@/shared/components/CopyButton": { __esModule: true, default: CopyButton },
+  "@/shared/components/Drawer": { __esModule: true, default: Drawer },
   "@/shared/components/overlays": {
     Dialog: ({ open, title, children }) => open ? React.createElement("div", { role: "dialog", "aria-label": title }, children) : null,
     ConfirmDialog: ({ open, title }) => open ? React.createElement("div", { role: "dialog" }, title) : null,
@@ -86,6 +110,18 @@ const moduleMocks = {
     ),
   },
   "@/store/notificationStore": { useNotificationStore: { getState: () => ({ success: (message) => notices.push(["success", message]), error: (message) => notices.push(["error", message]) }) } },
+  "@/store/settingsStore": { __esModule: true, default: { getState: () => ({
+    fetchSettings: async () => {
+      const res = await fetch("/api/settings");
+      if (!res.ok) return null;
+      return typeof res.json === "function" ? res.json() : {};
+    },
+    patchSettings: async (patch) => {
+      const res = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      if (!res.ok) return null;
+      return typeof res.json === "function" ? res.json() : patch;
+    },
+  }) } },
   "./components/ManageKeyModal": { __esModule: true, default: () => null },
   "./components/StatusAlert": { __esModule: true, default: ({ status }) => React.createElement("p", null, status.message) },
   "./components/Tooltip": { __esModule: true, default: ({ children }) => children },
@@ -171,8 +207,15 @@ describe("endpoint and API key dashboard surface", () => {
   it("renders endpoint status and masked API key rows", () => {
     const html = renderClient();
 
-    expect(html).toContain("Endpoint &amp; API keys");
-    expect(html).toContain("Local|/v1|Reachable|Host");
+    expect(html).toContain(">Endpoint &amp; API keys</h1>");
+    expect(html).toContain("Create key");
+    expect(html).toContain("Local gateway");
+    expect(html).toContain("Configured");
+    expect(html).toContain("Host");
+    expect(html).toContain("/v1");
+    expect(html).toContain('aria-label="Copy local gateway URL"');
+    expect(html).not.toContain("Local mode");
+    expect(html).not.toContain("Reachable");
     expect(html).toContain("Cloudflare|Not configured|Off|API only");
     expect(html).toContain("Tailscale|Not configured|Off|API only");
     expect(html).toContain("Alpha production");
@@ -192,7 +235,7 @@ describe("endpoint and API key dashboard surface", () => {
     status.props.onChange({ target: { value: "paused" } });
 
     const html = renderClient();
-    expect(html).toContain("API keys <span class=\"font-normal text-text-muted\">(1)</span>");
+    expect(html).toContain("API keys <span class=\"font-normal text-[var(--text-muted)]\">(1)</span>");
     expect(html).toContain("Beta paused");
     expect(html).not.toContain("Alpha production");
   });
@@ -200,8 +243,9 @@ describe("endpoint and API key dashboard surface", () => {
   it("reveals a key only after the guarded reveal fetch resolves", async () => {
     vi.useFakeTimers();
     const key = "sk-alpha-super-secret-1234";
-    const fetchMock = vi.fn(async (url) => {
+    const fetchMock = vi.fn(async (url, options) => {
       expect(url).toBe("/api/keys/key-a/reveal?confirm=true");
+      expect(options).toEqual({ cache: "no-store" });
       return { ok: true, status: 200, json: async () => ({ key }) };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -224,8 +268,9 @@ describe("endpoint and API key dashboard surface", () => {
 
   it("copies the selected full key through the guarded reveal read then clipboard", async () => {
     const key = "sk-beta-super-secret-5678";
-    const fetchMock = vi.fn(async (url) => {
+    const fetchMock = vi.fn(async (url, options) => {
       expect(url).toBe("/api/keys/key-b/reveal?confirm=true");
+      expect(options).toEqual({ cache: "no-store" });
       return { ok: true, status: 200, json: async () => ({ key }) };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -276,10 +321,10 @@ describe("endpoint wave A feedback", () => {
 describe("wave A completion copy errors and expiry controls", () => {
   beforeEach(() => { hookHarness.cursor = 0; hookHarness.states = [keys, false]; hookHarness.copyFails = true; notices.length = 0; });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-  it("reports local endpoint clipboard rejection", async () => {
+  it("reports remote endpoint row clipboard rejection", async () => {
     // EndpointRow is a functional child; inspect its public callback contract.
-    const row = findElement(clientTree(), n => n.props?.label === "Local");
-    await row.props.onCopy("/v1", "local_url");
+    const row = findElement(clientTree(), n => n.props?.label === "Cloudflare");
+    await row.props.onCopy("Not configured", "tunnel_url");
     expect(notices.at(-1)).toEqual(["error", "Copy failed. Check clipboard permissions and try again."]);
   });
   it.each([["created_key", 4], ["rotated_key", 7]])("reports %s clipboard rejection", async (id, stateIndex) => {
@@ -316,7 +361,7 @@ describe("real clipboard hook promise contract", () => {
     vi.useFakeTimers();
     vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } });
     const source = readFileSync(new URL("../../src/shared/hooks/useCopyToClipboard.js", import.meta.url), "utf8").replace(/^import .*;$/m, "").replace("export function", "function");
-    const hook = new Function("useState", "useCallback", "useRef", `${source}; return useCopyToClipboard;`)(() => [null, () => {}], callback => callback, () => ({ current: null }));
+    const hook = new Function("useState", "useCallback", "useRef", "useEffect", `${source}; return useCopyToClipboard;`)(() => [null, () => {}], callback => callback, () => ({ current: null }), () => {});
     const result = hook().copy("synthetic-value");
     expect(result).toBeInstanceOf(Promise);
     await expect(result).resolves.toBeUndefined();
@@ -360,6 +405,9 @@ describe("Wave H1 guarded key-operation toasts", () => {
     expect(notices).toEqual([["success", "Copied to clipboard."]]);
   });
   it("uses the incumbent polite live toast region", () => {
-    expect(readFileSync(new URL("../../src/shared/components/layouts/DashboardLayout.js", import.meta.url), "utf8")).toContain('aria-live="polite"');
+    const layout = readFileSync(new URL("../../src/shared/components/layouts/DashboardLayout.js", import.meta.url), "utf8");
+    const toastStack = readFileSync(new URL("../../src/shared/components/ToastStack.js", import.meta.url), "utf8");
+    expect(layout).toContain("<ToastStack");
+    expect(toastStack).toContain('aria-live="polite"');
   });
 });

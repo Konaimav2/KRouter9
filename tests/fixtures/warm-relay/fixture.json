@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "description": "Sanitized deterministic Warm Relay QA fixture snapshot (no credentials, .invalid hosts only).",
+  "fixture": {
+    "node": {
+      "name": "Warm Relay QA Node",
+      "prefix": "warmrelayqa",
+      "apiType": "chat",
+      "baseUrl": "https://qa-warm-relay.invalid/v1",
+      "type": "openai-compatible"
+    },
+    "connections": {
+      "healthy": {
+        "name": "Warm Relay QA Healthy",
+        "apiKeyPlaceholder": "qa-warm-relay-placeholder-healthy",
+        "priority": 1,
+        "testStatus": "active",
+        "lastError": ""
+      },
+      "error": {
+        "name": "Warm Relay QA Error",
+        "apiKeyPlaceholder": "qa-warm-relay-placeholder-error",
+        "priority": 2,
+        "testStatus": "error",
+        "lastError": "QA fixture upstream error (HTTP 401)"
+      },
+      "quota": {
+        "name": "Warm Relay QA Quota Account",
+        "provider": "opencode-zen",
+        "apiKeyPlaceholder": "qa-warm-relay-placeholder-zen",
+        "priority": 1,
+        "testStatus": "active",
+        "lastError": ""
+      }
+    },
+    "combos": {
+      "media": {
+        "name": "Warm-Relay-Media-Combo",
+        "kind": "webSearch",
+        "models": []
+      },
+      "primary": {
+        "name": "Warm-Relay-QA-Combo",
+        "kind": "llm",
+        "models": [
+          "warmrelayqa/qa-model-one",
+          "warmrelayqa/qa-model-two"
+        ]
+      },
+      "backup": {
+        "name": "Warm-Relay-QA-Backup",
+        "kind": "llm",
+        "models": [
+          "warmrelayqa/qa-model-two",
+          "warmrelayqa/qa-model-one"
+        ]
+      }
+    },
+    "keys": [
+      {
+        "name": "Warm Relay QA Dashboard Key",
+        "creditLimit": 25,
+        "rateLimit": 60,
+        "quotaLimit": 500000
+      },
+      {
+        "name": "Warm Relay QA CLI Key",
+        "creditLimit": 10,
+        "rateLimit": 30,
+        "quotaLimit": 250000
+      }
+    ],
+    "quotaPool": {
+      "name": "Warm Relay QA Quota Pool",
+      "description": "Deterministic QA fixture pool",
+      "budgetTokens": 200000
+    },
+    "settings": {
+      "enableTranslator": true
+    },
+    "usage": {
+      "marker": "warmRelayQa",
+      "models": [
+        "warmrelayqa/qa-model-one",
+        "warmrelayqa/qa-model-two"
+      ],
+      "requestDetailsIds": [
+        "warm-relay-qa-rd-1",
+        "warm-relay-qa-rd-2",
+        "warm-relay-qa-rd-3"
+      ]
+    }
+  }
+}

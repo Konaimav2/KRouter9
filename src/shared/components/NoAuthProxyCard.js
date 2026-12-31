@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import PropTypes from "prop-types";
 import Card from "./Card";
 import Select from "./Select";
@@ -20,6 +20,9 @@ export default function NoAuthProxyCard({ providerId }) {
   const [rotateStrategy, setRotateStrategy] = useState("none");
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const rotationId = useId();
+  const rotationHintId = `${rotationId}-hint`;
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +41,7 @@ export default function NoAuthProxyCard({ providerId }) {
 
   const save = useCallback(async (poolId, strategy) => {
     setSaving(true);
+    setSaveError("");
     try {
       const res = await fetch("/api/settings", { cache: "no-store" });
       const data = res.ok ? await res.json() : {};
@@ -50,15 +54,31 @@ export default function NoAuthProxyCard({ providerId }) {
       const updated = { ...current };
       if (Object.keys(override).length === 0) delete updated[providerId];
       else updated[providerId] = override;
-      await fetch("/api/settings", {
+      const patchRes = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ providerStrategies: updated }),
       });
+      // Reporting "Saved" without checking the response is how a free lane silently
+      // keeps egressing directly while the operator believes it is pool-bound.
+      if (!patchRes.ok) {
+        const payload = await patchRes.json().catch(() => ({}));
+        throw new Error(payload.error || `Save failed (HTTP ${patchRes.status})`);
+      }
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 1500);
     } catch (e) {
       console.log("Save proxy config error:", e);
+      setSaveError(e?.message || "Could not save proxy settings.");
+      // Re-read persisted state so the controls never display a value that was not saved.
+      const persisted = await fetch("/api/settings", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (persisted) {
+        const override = (persisted.providerStrategies || {})[providerId] || {};
+        setProxyPoolId(override.proxyPoolId || NONE_PROXY_POOL_VALUE);
+        setRotateStrategy(override.rotateStrategy || "none");
+      }
     } finally {
       setSaving(false);
     }
@@ -78,17 +98,21 @@ export default function NoAuthProxyCard({ providerId }) {
   const isRotation = rotateStrategy !== "none";
 
   return (
-    <Card>
-      <div className="flex items-center gap-3 mb-4">
-        <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-green-500/10 text-green-500">
-          <Icon name="lock_open" className="text-[20px]" />
+    <Card className="wr-noauth-card">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--success-pill-bg)] text-[var(--success)]">
+          <Icon name="lock_open" size={20} />
         </div>
-        <div className="flex-1">
-          <p className="text-sm font-medium">No authentication required</p>
-          <p className="text-xs text-text-muted">This provider is ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-[var(--text)]">No authentication required</p>
+          <p className="text-xs text-[var(--text-muted)]">This provider is ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.</p>
         </div>
         {savedFlash && <Badge variant="success" size="sm">Saved</Badge>}
       </div>
+
+      {saveError && (
+        <p className="mb-3 text-xs text-[var(--danger)]" role="alert">{saveError}</p>
+      )}
 
       <Select
         label="Proxy Pool"
@@ -99,16 +123,18 @@ export default function NoAuthProxyCard({ providerId }) {
           { value: NONE_PROXY_POOL_VALUE, label: "None (direct)" },
           ...proxyPools.map((pool) => ({ value: pool.id, label: pool.name })),
         ]}
-        hint={isRotation ? "Pool selector is ignored when rotation is active — all active pools are used." : undefined}
+        hint={isRotation ? "Pool selector is ignored when rotation is active. All active pools are used." : undefined}
       />
 
-      <div className="flex flex-col gap-2 mt-4">
-        <label className="text-sm font-medium text-text-main">Rotation Strategy</label>
+      <div className="mt-4 flex flex-col gap-2">
+        <label htmlFor={rotationId} className="text-sm font-medium text-[var(--text)]">Rotation Strategy</label>
         <select
+          id={rotationId}
+          aria-describedby={rotationHintId}
           value={rotateStrategy}
           onChange={(e) => handleStrategyChange(e.target.value)}
           disabled={saving}
-          className="py-2 px-3 text-sm text-text-main bg-white dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-md focus:ring-1 focus:ring-primary/30 focus:border-primary/50 focus:outline-none transition-all disabled:opacity-50"
+          className="wr-field min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] transition-colors duration-[var(--duration-fast)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {STRATEGIES.map((s) => (
             <option key={s.value} value={s.value} disabled={s.value !== "none" && !canRotate}>
@@ -116,7 +142,7 @@ export default function NoAuthProxyCard({ providerId }) {
             </option>
           ))}
         </select>
-        <p className="text-xs text-text-muted">
+        <p id={rotationHintId} className="text-xs text-[var(--text-muted)]">
           {!canRotate
             ? `Need at least 2 active proxy pools for rotation.`
             : isRotation

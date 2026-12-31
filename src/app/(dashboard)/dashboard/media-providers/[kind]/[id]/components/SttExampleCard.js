@@ -1,13 +1,13 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Card } from "@/shared/components";
+import { useState, useEffect, useCallback } from "react";
 import { getProviderAlias } from "@/shared/constants/providers";
 import { getModelKind } from "@/shared/constants/models";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { revealKeyById, pickDefaultKeyId, labelForMaskedKey, isKeyActionBlocked } from "@/lib/maskedKeyClient";
+import { pickDefaultKeyId, labelForMaskedKey, isRunBlocked, maskedKeyToken } from "@/lib/maskedKeyClient";
+import { useOnDemandKey } from "@/shared/hooks/useOnDemandKey";
 import { Row } from "./exampleShared";
 
 export function SttExampleCard({ providerId }) {
@@ -25,10 +25,8 @@ export function SttExampleCard({ providerId }) {
   const [prompt, setPrompt] = useState("");
   const [responseFormat, setResponseFormat] = useState("json");
   const [temperature, setTemperature] = useState("");
-  const [apiKey, setApiKey] = useState("");
   const [maskedKeys, setMaskedKeys] = useState([]);
   const [selectedKeyId, setSelectedKeyId] = useState("");
-  const [resolvingKey, setResolvingKey] = useState(false);
   const [keyError, setKeyError] = useState("");
   const [keysLoading, setKeysLoading] = useState(true);
   const [keysError, setKeysError] = useState("");
@@ -41,28 +39,13 @@ export function SttExampleCard({ providerId }) {
   const [error, setError] = useState("");
   const { copied: copiedCurl, copy: copyCurl } = useCopyToClipboard();
   const { copied: copiedRes, copy: copyRes } = useCopyToClipboard();
-  // Stale-reveal guard: bind each resolved credential to the selection it was
-  // issued for; ignore completions that arrive after a reselection.
-  const revealSeqRef = useRef(0);
-  const resolveForSelection = useCallback((id) => {
-    const seq = ++revealSeqRef.current;
-    setApiKey("");
-    if (!id) { setResolvingKey(false); return; }
-    setResolvingKey(true);
-    setKeyError("");
-    revealKeyById(id)
-      .then((raw) => { if (revealSeqRef.current === seq) setApiKey(raw); })
-      .catch((e) => {
-        if (revealSeqRef.current !== seq) return;
-        setApiKey("");
-        setKeyError(e.message || "Failed to resolve API key");
-      })
-      .finally(() => { if (revealSeqRef.current === seq) setResolvingKey(false); });
-  }, []);
+  // Stored keys stay masked: nothing is revealed on mount or selection. The
+  // raw key is fetched at Run/Copy click time, or shown after Reveal.
+  const onDemand = useOnDemandKey();
 
-  useEffect(() => {
-    setLocalEndpoint(window.location.origin);
-    fetch("/api/keys")
+  // API-key list load; Retry re-runs it after a failure (setState only in callbacks).
+  const fetchKeys = useCallback(() => {
+    return fetch("/api/keys")
       .then((r) => { if (!r.ok) throw new Error("Failed to load API keys"); return r.json(); })
       .then((d) => {
         const keys = d.keys || [];
@@ -72,9 +55,14 @@ export function SttExampleCard({ providerId }) {
         const id = pickDefaultKeyId(keys);
         if (!id) return;
         setSelectedKeyId(id);
-        resolveForSelection(id);
       })
       .catch((e) => { setKeysLoading(false); setKeysError(e.message || "Failed to load API keys"); setKeyError(e.message || "Failed to load API keys"); });
+  }, []);
+  const retryKeys = () => { setKeysLoading(true); setKeysError(""); setKeyError(""); fetchKeys(); };
+
+  useEffect(() => {
+    setLocalEndpoint(window.location.origin);
+    fetchKeys();
     fetch("/api/tunnel/status")
       .then((r) => r.json())
       .then((d) => { if (d.publicUrl) setTunnelEndpoint(d.publicUrl); })
@@ -95,22 +83,37 @@ export function SttExampleCard({ providerId }) {
       window.removeEventListener("focus", loadCustom);
       window.removeEventListener("customModelChanged", loadCustom);
     };
-  }, [providerAlias]);
+  }, [providerAlias, fetchKeys]);
 
   const endpoint = useTunnel ? tunnelEndpoint : localEndpoint;
   const modelFull = selectedModel ? `${providerAlias}/${selectedModel}` : "";
   // Settled-empty is not a manual-entry state here (no manual input): without
-  // a resolved credential the action stays blocked.
-  const listEmptyOk = maskedKeys.length > 0 || !!apiKey;
-  const keyBlocked = isKeyActionBlocked({ keys: maskedKeys, rawKey: apiKey, resolving: resolvingKey, error: keyError, loading: keysLoading, keysError }) || !listEmptyOk;
+  // a stored key to resolve at click time the action stays blocked. The
+  // reveal limiter never blocks Run (isRunBlocked ignores reveal state).
+  const listEmptyOk = maskedKeys.length > 0;
+  const keyBlocked = isRunBlocked({ keys: maskedKeys, selectedId: selectedKeyId, loading: keysLoading, keysError }) || !listEmptyOk;
+  const selectedKey = maskedKeys.find((k) => k.id === selectedKeyId);
+  const revealedKey = onDemand.revealedFor(selectedKeyId);
 
-  const curlSnippet = `curl -X POST ${endpoint}/v1/audio/transcriptions \\
-  -H "Authorization: Bearer ${apiKey || "YOUR_KEY"}" \\
+  const buildCurl = (token) => `curl -X POST ${endpoint}/v1/audio/transcriptions \\
+  -H "Authorization: Bearer ${token}" \\
   -F "file=@${audioFile?.name || "audio.mp3"}" \\
   -F "model=${modelFull}"${allowedParams.includes("language") && language ? ` \\\n  -F "language=${language}"` : ""}${allowedParams.includes("response_format") ? ` \\\n  -F "response_format=${responseFormat}"` : ""}${allowedParams.includes("temperature") && temperature ? ` \\\n  -F "temperature=${temperature}"` : ""}${allowedParams.includes("prompt") && prompt ? ` \\\n  -F "prompt=${prompt}"` : ""}`;
 
-  const handleRun = async () => {
-    if (!audioFile || !modelFull) return;
+  // Displayed text only ever carries the masked token.
+  const curlSnippet = buildCurl(maskedKeyToken(selectedKey));
+
+  const handleCopyCurl = () => {
+    if (!selectedKeyId) return undefined;
+    return onDemand.withKey(selectedKeyId, (key) => copyCurl(buildCurl(key)), "copy");
+  };
+
+  const handleRun = () => {
+    if (!audioFile || !modelFull || !selectedKeyId) return undefined;
+    return onDemand.withKey(selectedKeyId, runWithKey, "run");
+  };
+
+  const runWithKey = async (apiKey) => {
     setRunning(true);
     setError("");
     setResult(null);
@@ -145,16 +148,19 @@ export function SttExampleCard({ providerId }) {
   const resultStr = typeof result === "string" ? result : (result ? JSON.stringify(result, null, 2) : `{\n  "text": "Hello world..."\n}`);
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold mb-4">Example</h2>
-      <div className="flex flex-col gap-2.5">
+    <section className="media-panel" aria-label="Transcription example">
+      <header className="media-panel__header">
+        <h2 className="media-panel__title">Example</h2>
+      </header>
+      <div className="media-panel__body">
         {/* Model */}
         {sttModels.length > 0 ? (
           <Row label="Model">
             <select
+              aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              className="media-field"
             >
               {sttModels.map((m) => (
                 <option key={m.id} value={m.id}>{m.name || m.id}</option>
@@ -164,27 +170,28 @@ export function SttExampleCard({ providerId }) {
         ) : (
           <Row label="Model">
             <input
+              aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               placeholder="Enter model id"
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary font-mono"
+              className="media-field media-field--mono"
             />
           </Row>
         )}
 
         {/* Endpoint */}
         <Row label="Endpoint">
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <span className="w-full min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate">
+          <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+            <span className="media-field media-field--mono flex min-w-0 flex-1 items-center truncate">
               {endpoint}/v1/audio/transcriptions
             </span>
             {tunnelEndpoint && (
               <button
+                type="button"
                 onClick={() => setUseTunnel((v) => !v)}
                 title={useTunnel ? "Using tunnel" : "Using local"}
-                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border shrink-0 transition-colors ${
-                  useTunnel ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-text-muted hover:text-primary"
-                }`}
+                aria-pressed={useTunnel}
+                className={`media-control shrink-0 ${useTunnel ? "is-selected" : ""}`}
               >
                 <Icon name="wifi_tethering" size={14} />
                 Tunnel
@@ -193,26 +200,38 @@ export function SttExampleCard({ providerId }) {
           </div>
         </Row>
 
-        {/* API Key (masked — raw resolves via guarded reveal only) */}
+        {/* API Key (masked; raw only on explicit Reveal or at Run/Copy time) */}
         <Row label="API Key">
-          <span className="px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate block">
-            {resolvingKey
-              ? <span className="text-text-muted italic">Resolving selected key…</span>
-              : (selectedKeyId
-                ? labelForMaskedKey(maskedKeys.find((k) => k.id === selectedKeyId) || { id: selectedKeyId })
-                : <span className="text-text-muted italic">No key configured</span>)}
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="media-field media-field--mono flex min-w-0 flex-1 items-center truncate">
+              {selectedKeyId
+                ? (revealedKey || labelForMaskedKey(selectedKey || { id: selectedKeyId }))
+                : <span className="text-[var(--text-muted)] italic">No key configured</span>}
+            </span>
+            {selectedKeyId && (
+              <button
+                type="button"
+                onClick={() => (revealedKey ? onDemand.hide() : onDemand.reveal(selectedKeyId))}
+                aria-pressed={!!revealedKey}
+                disabled={onDemand.pending === "reveal"}
+                className="media-control shrink-0"
+              >
+                <Icon name={revealedKey ? "visibility_off" : "visibility"} size={14} />
+                {revealedKey ? "Hide" : "Reveal"}
+              </button>
+            )}
+          </div>
         </Row>
         {maskedKeys.length > 1 && (
           <Row label="Key">
             <select
+              aria-label="Stored API key"
               value={selectedKeyId}
               onChange={(e) => {
-                const id = e.target.value;
-                setSelectedKeyId(id);
-                resolveForSelection(id);
+                onDemand.reset();
+                setSelectedKeyId(e.target.value);
               }}
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              className="media-field media-field--mono"
             >
               {maskedKeys.map((k) => (
                 <option key={k.id} value={k.id}>{labelForMaskedKey(k)}</option>
@@ -220,19 +239,31 @@ export function SttExampleCard({ providerId }) {
             </select>
           </Row>
         )}
-        {keyError && <p role="alert" className="text-xs text-red-500 break-words">{keyError}</p>}
+        {keyError && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--danger)]">
+            <span className="break-words">{keyError}</span>
+            {keysError && <button type="button" onClick={retryKeys} className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]">Retry</button>}
+          </div>
+        )}
+        {onDemand.error && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--danger)]">
+            <span className="break-words">{onDemand.error}</span>
+            <button type="button" onClick={onDemand.retry} className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]">Retry</button>
+          </div>
+        )}
 
         {/* Audio file */}
         <Row label="Audio File">
           <div className="flex flex-col gap-2">
             <input
               type="file"
+              aria-label="Audio file"
               accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.opus"
               onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
-              className="w-full text-xs text-text-muted file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-border file:bg-background file:text-text-main hover:file:bg-sidebar file:cursor-pointer"
+              className="media-field media-field--file w-full text-xs text-[var(--text-muted)]"
             />
             {audioFile && (
-              <span className="text-xs text-text-muted font-mono">
+              <span className="text-xs text-[var(--text-muted)] font-mono">
                 {audioFile.name} · {(audioFile.size / 1024).toFixed(1)} KB
               </span>
             )}
@@ -243,10 +274,11 @@ export function SttExampleCard({ providerId }) {
         {allowedParams.includes("language") && (
           <Row label="Language">
             <input
+              aria-label="Language"
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
               placeholder="e.g. en, vi, ja (auto-detect if empty)"
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary font-mono"
+              className="media-field media-field--mono"
             />
           </Row>
         )}
@@ -255,10 +287,11 @@ export function SttExampleCard({ providerId }) {
         {allowedParams.includes("prompt") && (
           <Row label="Prompt">
             <input
+              aria-label="Prompt"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="optional context to improve accuracy"
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              className="media-field"
             />
           </Row>
         )}
@@ -268,13 +301,14 @@ export function SttExampleCard({ providerId }) {
           <Row label="Temperature">
             <input
               type="number"
+              aria-label="Temperature"
               step="0.1"
               min="0"
               max="1"
               value={temperature}
               onChange={(e) => setTemperature(e.target.value)}
               placeholder="0 - 1 (default 0)"
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              className="media-field"
             />
           </Row>
         )}
@@ -283,9 +317,10 @@ export function SttExampleCard({ providerId }) {
         {allowedParams.includes("response_format") && (
           <Row label="Response Format">
             <select
+              aria-label="Response format"
               value={responseFormat}
               onChange={(e) => setResponseFormat(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              className="media-field"
             >
               <option value="json">json</option>
               <option value="text">text</option>
@@ -297,54 +332,57 @@ export function SttExampleCard({ providerId }) {
         )}
 
         {/* Curl + Run */}
-        <div className="mt-1">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">Request</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Request</span>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
               <button
-                onClick={() => copyCurl(curlSnippet)}
+                type="button"
+                onClick={handleCopyCurl}
                 disabled={keyBlocked}
-                className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="media-control media-control--ghost w-full sm:w-auto"
               >
                 <Icon name={copiedCurl ? "check" : "content_copy"} size={14} />
                 {copiedCurl ? "Copied" : "Copy"}
               </button>
               <button
+                type="button"
                 onClick={handleRun}
                 disabled={running || !audioFile || !modelFull || keyBlocked}
-                className="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1 rounded-lg bg-primary text-white text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="media-control w-full bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)] sm:w-auto"
               >
-                <Icon name="play_arrow" size={14} style={running ? { animation: "spin 1s linear infinite" } : undefined} />
+                <Icon name="play_arrow" size={14} className={running ? "media-spin" : undefined} />
                 {running ? "Transcribing..." : "Run"}
               </button>
             </div>
           </div>
-          <pre className="bg-sidebar rounded-lg px-3 py-2.5 text-xs font-mono text-text-main overflow-x-auto whitespace-pre-wrap break-all">{curlSnippet}</pre>
+          <pre tabIndex={0} role="group" aria-label="Example request" className="code-surface media-code overflow-x-auto whitespace-pre-wrap break-all text-[var(--code-fg)]">{curlSnippet}</pre>
         </div>
 
-        {error && <p className="text-xs text-red-500 break-words">{error}</p>}
+        {error && <p role="alert" className="text-xs text-[var(--danger)] break-words">{error}</p>}
 
         {/* Response */}
-        <div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Response {result && latency && <span className="font-normal normal-case">&#9889; {latency}ms</span>}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+              Response {result && latency && <span className="font-normal normal-case data-text">{latency} ms</span>}
             </span>
             {result && (
               <button
+                type="button"
                 onClick={() => copyRes(resultStr)}
-                className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors"
+                className="media-control media-control--ghost w-full sm:w-auto"
               >
                 <Icon name={copiedRes ? "check" : "content_copy"} size={14} />
                 {copiedRes ? "Copied" : "Copy"}
               </button>
             )}
           </div>
-          <pre className="bg-sidebar rounded-lg px-3 py-2.5 text-xs font-mono text-text-main overflow-x-auto whitespace-pre-wrap break-all opacity-70">
+          <pre tabIndex={0} role="group" aria-label="Example response" className="code-surface media-code overflow-x-auto whitespace-pre-wrap break-all text-[var(--code-muted)]">
             {resultStr}
           </pre>
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

@@ -8,8 +8,11 @@ import { buildAbortedResponsesTerminalBytes, buildAbortedOpenAITerminalBytes, bu
 import { buildRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { saveRequestDetail } from "@/lib/usageDb.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
+import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { createStreamDecoder } from "../../utils/streamTextDecoder.js";
+import { withSseHeartbeat } from "../../utils/sseHeartbeat.js";
 import { extractReasoningText } from "../../translator/concerns/reasoning.js";
+import { getUpstreamResetCode, maskUrlSecrets } from "../../utils/networkError.js";
 import { CLAUDE_BLOCK, RESPONSES_ITEM } from "../../translator/schema/index.js";
 
 // Codex returns Responses API SSE → which client format to translate INTO, by request sourceFormat.
@@ -31,16 +34,29 @@ function buildTransformStream({ provider, sourceFormat, targetFormat, userAgent,
   const isResponsesProvider = PROVIDERS[provider]?.format === FORMATS.OPENAI_RESPONSES;
   const needsCodexTranslation = isResponsesProvider && targetFormat === FORMATS.OPENAI_RESPONSES && !isDroidCLI;
 
+  // Premature-EOF terminal: upstream closed cleanly mid-stream (content but no
+  // finish_reason / [DONE] / terminal event). Same client-format failure
+  // builders as the abort path, with a distinct message so ops can tell the
+  // two failure modes apart in the ledger.
+  const prematureMessage = `[${provider}/${model}] stream ended without a terminal event`;
+  const onPrematureEof = sourceFormat === FORMATS.OPENAI_RESPONSES
+    ? buildAbortedResponsesTerminalBytes
+    : sourceFormat === FORMATS.OPENAI
+      ? () => buildAbortedOpenAITerminalBytes(prematureMessage)
+      : sourceFormat === FORMATS.CLAUDE
+        ? () => buildAbortedClaudeTerminalBytes(prematureMessage)
+        : null;
+
   if (needsCodexTranslation) {
     const codexTarget = CODEX_SOURCE_TO_TARGET[sourceFormat] || FORMATS.OPENAI;
-    return createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, customToolNames, credentials, log, reqTag);
+    return createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, customToolNames, credentials, log, reqTag, onPrematureEof);
   }
 
   if (needsTranslation(targetFormat, sourceFormat)) {
-    return createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, customToolNames, credentials, log, reqTag);
+    return createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, customToolNames, credentials, log, reqTag, onPrematureEof);
   }
 
-  return createPassthroughStreamWithLogger(provider, reqLogger, model, connectionId, body, onStreamComplete, apiKey, log, reqTag);
+  return createPassthroughStreamWithLogger(provider, reqLogger, model, connectionId, body, onStreamComplete, apiKey, toolNameMap, log, reqTag, onPrematureEof, sourceFormat, targetFormat);
 }
 
 /**
@@ -101,13 +117,37 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     const sanitizedTitle = (titleMatch?.[1] || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
     const shortMsg = sanitizedTitle
       || (bodyText.length < 200 ? bodyText.replace(/<[^>]*>/g, '').trim().slice(0, 160) : `Upstream returned non-SSE response (${upstreamContentType})`);
-    const status = providerResponse.status || 502;
+    // Preserve a real upstream error status (4xx/5xx); a non-SSE HTML body
+    // served with 2xx is still an upstream failure and maps to 502.
+    const upstreamStatus = Number(providerResponse.status);
+    const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
+      ? upstreamStatus
+      : 502;
+    const failureMessage = `[${provider}/${model}] upstream non-SSE (${upstreamContentType || "unknown"}): ${shortMsg}`;
     if (log?.errorLine) log.errorLine(reqTag, "✗", `BLOCKED ${status} · ${provider}/${model} · non-SSE (${upstreamContentType})\n    ${shortMsg}`);
     else console.warn(`[STREAM] ${provider} | ${model} | blocked pipe: ${shortMsg} [${status}]`);
     streamController?.handleError?.(new Error(`upstream non-SSE: ${status}`));
+    // Log to reqLogger so the upstream status/body survives and writes the durable ledger.
+    if (reqLogger) {
+      const resHeaders = providerResponse.headers ? Object.fromEntries(providerResponse.headers.entries()) : {};
+      reqLogger.logProviderResponse?.(status, providerResponse.statusText || String(status), resHeaders, shortMsg);
+      reqLogger.logError?.(new Error(`HTTP ${status}: ${shortMsg}`), null, {
+        reason: `non_sse_upstream_${status}`,
+        provider,
+        model,
+        sourceFormat: sourceFormat || null,
+        targetFormat: targetFormat || null,
+        statusCode: status,
+      });
+    }
     return {
       success: false,
-      response: new Response(JSON.stringify({ error: { message: `[${status}]: ${shortMsg}` } }), {
+      // Same failure-result contract as the precommit failure path: the account
+      // loop needs the real status + message for cooldown classification and
+      // the final/combo error response.
+      status,
+      error: failureMessage,
+      response: new Response(JSON.stringify({ error: { message: failureMessage } }), {
         status,
         headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
       }),
@@ -151,9 +191,25 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     const chunks = [];
     let buffer = "";
     let byteCount = 0;
-    // A per-attempt bounded lookahead, not an output accumulation buffer.
-    const probeMaxBytes = 64 * 1024;
-    const probeMaxChunks = 256;
+    // A per-attempt bounded lookahead, not an output accumulation buffer. The bound
+    // scales with the request: the Responses backend echoes instructions/tools in
+    // response.created (a 236 KB codex request produced a 232 KB preamble before the
+    // first delta), so a fixed 64 KB rejected every large agent request before any
+    // content arrived. 4x request size, floor 64 KB, ceiling 8 MB (1 MB fallback when
+    // the request body is absent) keeps the guard meaningful for a dead stream while
+    // accommodating the echo.
+    const sizedBody = finalBody ?? translatedBody ?? body ?? null;
+    const requestBytes = (() => {
+      if (sizedBody == null) return 0;
+      try { return JSON.stringify(sizedBody)?.length || 0; } catch { return 0; }
+    })();
+    // 4x the request: the Responses backend echoes instructions/tools in response.created
+    // and a real 233 KB agent request gets a ~1.2x echo before the first delta. requestBytes 0
+    // (no body handed to this layer) assumes 1 MB rather than the 64 KB floor.
+    const probeMaxBytes = requestBytes > 0
+      ? Math.min(8 * 1024 * 1024, Math.max(64 * 1024, requestBytes * 4))
+      : 1024 * 1024;
+    const probeMaxChunks = Math.min(4096, Math.max(256, Math.ceil(probeMaxBytes / 512)));
     let timeoutTimer;
     try {
       const timeout = new Promise((_, reject) => {
@@ -184,7 +240,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
         const { done, value } = await Promise.race([readPromise, timeout]);
         if (done) throw new Error("upstream stream ended before a usable event");
         byteCount += value.byteLength;
-        if (byteCount > probeMaxBytes) throw new Error("upstream precommit byte limit exceeded");
+        if (byteCount > probeMaxBytes) throw new Error(`upstream precommit byte limit exceeded (${byteCount}/${probeMaxBytes} bytes, request ${requestBytes})`);
         chunks.push(value);
         buffer += decoder.decode(value);
         // Ollama is NDJSON; every other normalized executor returns SSE events.
@@ -222,9 +278,63 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     } catch (err) {
       abandon();
       streamController?.handleError?.(err);
+      // Upstream socket reset after 200 + headers but before any usable
+      // semantic event: the executor's pre-header catch never sees this
+      // (fetch "succeeded"), so live request dirs kept only
+      // 1_req_client/2_req_source/4_req_target — no 6_error/6_stream_termination,
+      // no durable ledger line — and the account loop rotated through every
+      // account on an endpoint dead at socket level. Classify with the shared
+      // reset classifier, write the same durable records as the chatCore
+      // pre-header catch, and tag the failure so the combo account loop hands
+      // off to the next member immediately. Non-reset precommit failures
+      // (malformed events, timeouts, no usable event) are unchanged: same
+      // status, no marker.
+      const upstreamResetCode = getUpstreamResetCode(err);
+      let marker = null;
+      if (upstreamResetCode) {
+        marker = { failureType: "upstream_network_reset", networkResetCode: upstreamResetCode };
+        const resetDurationMs = Date.now() - requestStartTime;
+        const resetUrlIndex = typeof err.urlIndex === "number" ? err.urlIndex : null;
+        try {
+          // The full body is already stored in 1_req_client/2_req_source/4_req_target.
+          // Do not duplicate large prompt/tool histories into the error artifact.
+          reqLogger?.logError?.(err, null, {
+            reason: "upstream_network_reset",
+            provider,
+            model,
+            sourceFormat: sourceFormat || null,
+            targetFormat: targetFormat || null,
+            statusCode: err.status || 502,
+            code: upstreamResetCode,
+            urlIndex: resetUrlIndex,
+            durationMs: resetDurationMs,
+            url: err.url ? maskUrlSecrets(err.url) : null,
+          });
+          reqLogger?.logStreamTermination?.({
+            reason: "upstream_network_reset",
+            provider,
+            model,
+            sourceFormat: sourceFormat || null,
+            targetFormat: targetFormat || null,
+            bytes: byteCount,
+            chunks: chunks.length,
+            durationMs: resetDurationMs,
+            code: upstreamResetCode,
+            urlIndex: resetUrlIndex,
+            error: err.message || String(err),
+            stack: err.stack || "",
+          });
+        } catch { /* the durable ledger must never break request handling */ }
+      }
+      const failureMessage = `[${provider}/${model}] upstream stream failed before semantic output: ${err.message}`;
       return {
         success: false,
-        response: new Response(JSON.stringify({ error: { message: `[${provider}/${model}] upstream stream failed before semantic output: ${err.message}` } }), {
+        // Same shape as createErrorResult so the account loop's
+        // markAccountUnavailable(breaker) receives the real status + error text.
+        status: err.status || 502,
+        error: failureMessage,
+        ...marker,
+        response: new Response(JSON.stringify({ error: { message: failureMessage } }), {
           status: err.status || 502,
           headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
         }),
@@ -234,7 +344,11 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     }
   }
 
-  const transformedBody = pipeWithDisconnect(bodyStream, transformStream, streamController, onAbortTerminal, stallTimeoutMs);
+  // Termination ledger meta: abnormal stream endings (client leave, upstream
+  // network close/error) are recorded with chunk/byte/duration stats so they
+  // survive pruneLogSessions.
+  const streamMeta = { provider, model, sourceFormat: sourceFormat || null, targetFormat: targetFormat || null, reqLogger: reqLogger || null };
+  const transformedBody = pipeWithDisconnect(bodyStream, transformStream, streamController, onAbortTerminal, stallTimeoutMs, streamMeta);
 
   saveRequestDetail(buildRequestDetail({
     provider, model, connectionId, clientIp,
@@ -250,9 +364,13 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     console.error("[RequestDetail] Failed to save streaming request:", err.message);
   });
 
+  // Keep long-lived streams alive across idle edges with SSE comment frames.
+  // The wrapper sits after the translator/decoder so heartbeats never enter it.
+  const responseBody = withSseHeartbeat(transformedBody);
+
   return {
     success: true,
-    response: new Response(transformedBody, { headers: SSE_HEADERS })
+    response: new Response(responseBody, { headers: { ...SSE_HEADERS, ...upstreamResponseHeaders(providerResponse.headers) } })
   };
 }
 
@@ -302,8 +420,14 @@ export function buildOnStreamComplete({ provider, model, connectionId, apiKey, r
       console.error("[RequestDetail] Failed to update streaming content:", err.message);
     });
 
-    // Persist stream usage to DB (no console line; the "📊 done" line below is authoritative)
-    saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, label: "STREAM USAGE", silent: true });
+    // Persist stream usage to DB (no console line; the "📊 done" line below is authoritative).
+    // A failed stream logs status 502 with zero tokens when no usage arrived,
+    // which releases the prepaid reservation without billing the turn.
+    saveUsageStats({
+      provider, model, tokens: usage || {}, connectionId, apiKey,
+      endpoint: clientRawRequest?.endpoint, label: "STREAM USAGE", silent: true,
+      status: streamError ? 502 : null,
+    });
     if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency }));
   };
 

@@ -4,7 +4,8 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { dbg } from "../utils/debugLog.js";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
-import { applyCustomHeaders } from "../utils/customHeaders.js";
+import { applyCustomHeaders, applyProviderOverrides } from "../utils/customHeaders.js";
+import { getUpstreamResetCode, maskUrlSecrets } from "../utils/networkError.js";
 
 /**
  * BaseExecutor - Base class for provider executors
@@ -107,11 +108,13 @@ export class BaseExecutor {
     return { status: response.status, message: bodyText || `HTTP ${response.status}` };
   }
 
-  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null, providerOverrides = null }) {
     const fallbackCount = this.getFallbackCount();
     let lastError = null;
     let lastStatus = 0;
     const retryAttemptsByUrl = {};
+    // URLs whose next attempt must use a brand-new socket (poisoned keep-alive).
+    const forceFreshSocketByUrl = {};
 
     // Merge default retry config with provider-specific config
     const retryConfig = { ...DEFAULT_RETRY_CONFIG, ...this.config.retry };
@@ -138,6 +141,9 @@ export class BaseExecutor {
       const url = this.buildUrl(model, stream, urlIndex, credentials);
       const transformedBody = this.transformRequest(model, body, stream, credentials);
       const headers = this.buildHeaders(credentials, stream, url, model, transformedBody);
+      // User per-provider override wins over registry headers; the shared
+      // sanitizer refuses reserved auth/host headers.
+      applyProviderOverrides(headers, providerOverrides);
 
       if (!retryAttemptsByUrl[urlIndex]) retryAttemptsByUrl[urlIndex] = 0;
 
@@ -161,18 +167,26 @@ export class BaseExecutor {
         const bodyStr = JSON.stringify(transformedBody);
         const fetchT0 = Date.now();
         dbg("FETCH", `${this.provider.toUpperCase()} → ${url} | body=${bodyStr.length}B | connectTimeout=${timeoutMs}ms`);
+        const effectiveProxyOptions = forceFreshSocketByUrl[urlIndex]
+          ? { ...(proxyOptions || {}), forceFreshSocket: true }
+          : proxyOptions;
         const response = await proxyAwareFetch(url, {
           method: "POST",
           headers,
           body: bodyStr,
           signal: mergedSignal
-        }, proxyOptions);
+        }, effectiveProxyOptions);
         clearTimeout(connectTimer);
         const ct = response.headers?.get?.("content-type") || "";
         const cl = response.headers?.get?.("content-length") || "?";
         dbg("FETCH", `${this.provider.toUpperCase()} ← ${response.status} | ttft=${Date.now() - fetchT0}ms | ct=${ct} | cl=${cl}`);
 
-        if (await tryRetry(urlIndex, response.status, `status ${response.status}`, response)) { urlIndex--; continue; }
+        if (await tryRetry(urlIndex, response.status, `status ${response.status}`, response)) {
+          // A 502 from an edge is typically a poisoned keep-alive socket — retry fresh.
+          if (response.status === HTTP_STATUS.BAD_GATEWAY) forceFreshSocketByUrl[urlIndex] = true;
+          urlIndex--;
+          continue;
+        }
 
         if (this.shouldRetry(response.status, urlIndex)) {
           log?.debug?.("RETRY", `${response.status} on ${url}, trying fallback ${urlIndex + 1}`);
@@ -192,8 +206,36 @@ export class BaseExecutor {
         // or reclassified: surface immediately.
         if (error?.status === HTTP_STATUS.PAYLOAD_TOO_LARGE || error?.code === "RELAY_PAYLOAD_TOO_LARGE") throw error;
 
-        // Map network/fetch exceptions to 502 retry config
-        if (await tryRetry(urlIndex, HTTP_STATUS.BAD_GATEWAY, `network "${error.message}"`)) { urlIndex--; continue; }
+        // Upstream socket reset (ECONNRESET/EPIPE/UND_ERR_SOCKET/socket hang up)
+        // that is not a client/deadline abort: re-POSTing the same endpoint cannot
+        // fix a dead socket — the old 502 mapping retried it 3x at delayMs
+        // intervals (production: 3x3s per account x 4 River accounts per request).
+        // At most ONE request per base URL: advance to the next fallback URL, or
+        // throw fast on a single URL so the account/combo layer can move on.
+        const resetCode = getUpstreamResetCode(error);
+        if (resetCode) {
+          error.url = maskUrlSecrets(url);
+          error.urlIndex = urlIndex;
+          error.networkResetCode = resetCode;
+          log?.warn?.("NETWORK_RESET", `${this.provider.toUpperCase()} upstream socket reset — no same-URL retry`, {
+            provider: this.provider,
+            model,
+            urlIndex,
+            attempt: (retryAttemptsByUrl[urlIndex] || 0) + 1,
+            code: resetCode,
+            url: maskUrlSecrets(url),
+          });
+          if (urlIndex + 1 >= fallbackCount) throw error;
+          continue;
+        }
+
+        // Any other network/fetch exception keeps the 502 retry mapping
+        if (await tryRetry(urlIndex, HTTP_STATUS.BAD_GATEWAY, `network "${error.message}"`)) {
+          // Force a fresh socket on retry so a silently-dropped keep-alive is never reused.
+          forceFreshSocketByUrl[urlIndex] = true;
+          urlIndex--;
+          continue;
+        }
 
         if (urlIndex + 1 < fallbackCount) {
           log?.debug?.("RETRY", `Error on ${url}, trying fallback ${urlIndex + 1}`);

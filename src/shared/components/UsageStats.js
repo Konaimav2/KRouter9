@@ -13,12 +13,13 @@ function isLLMProvider(id) {
 }
 import Badge from "./Badge";
 import Card from "./Card";
+import LoadFailedState from "./LoadFailedState";
 import OverviewCards from "@/app/(dashboard)/dashboard/usage/components/OverviewCards";
 import UsageTable, { fmt, fmtTime } from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
 import dynamic from "next/dynamic";
-// Lazy-load: keeps @xyflow/react out of the shared bundle until topology renders
+// Lazy-load: keeps @xyflow/react and recharts out of the initial bundle
 const ProviderTopology = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderTopology"), { ssr: false });
-import UsageChart from "@/app/(dashboard)/dashboard/usage/components/UsageChart";
+const UsageChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/UsageChart"), { ssr: false });
 
 function timeAgo(timestamp) {
   const diff = Math.floor((Date.now() - new Date(timestamp)) / 1000);
@@ -42,42 +43,43 @@ function TimeAgo({ timestamp }) {
 
 function RecentRequests({ requests = [] }) {
   return (
-    <Card className="flex min-w-0 flex-col overflow-hidden" padding="sm" style={{ height: 480 }}>
+    <Card className="flex min-h-[480px] min-w-0 flex-col overflow-hidden" padding="sm">
       {/* Header */}
-      <div className="px-1 py-2 border-b border-border shrink-0">
-        <span className="text-xs font-semibold text-text-muted uppercase tracking-wide">Recent Requests</span>
+      <div className="shrink-0 border-b border-[var(--border-subtle)] px-1 py-2">
+        <span className="text-micro font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Recent Requests</span>
       </div>
 
       {!requests.length ? (
-        <div className="flex-1 flex items-center justify-center text-text-muted text-sm">No requests yet.</div>
+        <div className="flex flex-1 items-center justify-center text-sm text-[var(--text-muted)]">No requests yet.</div>
       ) : (
         <div className="flex-1 overflow-y-auto">
-          <table className="w-full min-w-[300px] border-collapse text-xs">
-            <thead className="sticky top-0 bg-bg z-10">
-              <tr className="border-b border-border">
-                <th className="py-1.5 text-left font-semibold text-text-muted w-2"></th>
-                <th className="py-1.5 text-left font-semibold text-text-muted">Model</th>
-                <th className="py-1.5 text-left font-semibold text-text-muted">Provider</th>
-                <th className="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">In / Out</th>
-                <th className="py-1.5 text-right font-semibold text-text-muted">When</th>
+          <table className="w-full min-w-[300px] border-collapse text-[13px]" aria-label="Recent requests">
+            <thead className="sticky top-0 z-10 bg-[var(--surface)]">
+              <tr className="border-b border-[var(--border)]">
+                <th scope="col" className="w-2 py-1.5 text-start"><span className="sr-only">Status</span></th>
+                <th scope="col" className="py-1.5 text-start font-medium text-[var(--text-muted)]">Model</th>
+                <th scope="col" className="py-1.5 text-start font-medium text-[var(--text-muted)]">Provider</th>
+                <th scope="col" className="whitespace-nowrap py-1.5 text-end font-medium text-[var(--text-muted)]">In / Out</th>
+                <th scope="col" className="py-1.5 text-end font-medium text-[var(--text-muted)]">When</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/50">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {requests.map((r, i) => {
                 const ok = !r.status || r.status === "ok" || r.status === "success";
                 return (
-                  <tr key={i} className="hover:bg-bg-subtle transition-colors">
+                  <tr key={i} className="transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)]">
                     <td className="py-1.5">
-                      <span className={`block w-1.5 h-1.5 rounded-full ${ok ? "bg-success" : "bg-error"}`} />
+                      <span className={`block size-1.5 rounded-full ${ok ? "bg-[var(--success)]" : "bg-[var(--danger)]"}`} />
+                      <span className="sr-only">{ok ? "OK" : "Failed"}</span>
                     </td>
-                    <td className="py-1.5 font-mono truncate max-w-[120px]" title={r.account ? `${r.model} — ${r.account}` : r.model}>{r.model}</td>
-                    <td className="py-1.5 truncate max-w-[90px] text-text-muted" title={r.account || ""}>{r.provider || "-"}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      <span className="text-primary">{fmt(r.promptTokens)}↑</span>
+                    <td className="max-w-[120px] truncate py-1.5 font-mono data-text" title={r.account ? `${r.model}: ${r.account}` : r.model}>{r.model}</td>
+                    <td className="max-w-[90px] truncate py-1.5 text-[var(--text-muted)]" title={r.account || ""}>{r.provider || "N/A"}</td>
+                    <td className="whitespace-nowrap py-1.5 text-end data-text">
+                      <span className="text-[var(--accent)]">{fmt(r.promptTokens)}↑</span>
                       {" "}
-                      <span className="text-success">{fmt(r.completionTokens)}↓</span>
+                      <span className="text-[var(--success)]">{fmt(r.completionTokens)}↓</span>
                     </td>
-                    <td className="py-1.5 text-right text-text-muted whitespace-nowrap"><TimeAgo timestamp={r.timestamp} /></td>
+                    <td className="whitespace-nowrap py-1.5 text-end text-[var(--text-muted)]"><TimeAgo timestamp={r.timestamp} /></td>
                   </tr>
                 );
               })}
@@ -120,7 +122,7 @@ function getGroupKey(item, keyField) {
   switch (keyField) {
     case "rawModel": return item.rawModel || "Unknown Model";
     case "accountName": return item.accountName || `Account ${item.connectionId?.slice(0, 8)}...` || "Unknown Account";
-    case "keyName": return item.keyName || "Unknown Key";
+    case "keyName": return item.apiKeyMasked ? `${item.keyName} (${item.apiKeyMasked})` : item.keyName || "Unknown Key";
     case "endpoint": return item.endpoint || "Unknown Endpoint";
     default: return item[keyField] || "Unknown";
   }
@@ -221,6 +223,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const [viewMode, setViewMode] = useState("costs");
   const [providers, setProviders] = useState([]);
   const [periodLocal, setPeriodLocal] = useState("today");
+  const [reloadKey, setReloadKey] = useState(0);
   const isInitialLoad = useRef(true);
   const hasLoadedStats = useRef(false);
   const period = periodProp ?? periodLocal;
@@ -281,7 +284,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         setLoading(false);
         setFetching(false);
       });
-  }, [period]);
+  }, [period, reloadKey]);
 
   // SSE connection - real-time updates for activeRequests + recentRequests only
   useEffect(() => {
@@ -336,17 +339,17 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-end">{fmt(group.summary.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-[var(--accent)]" : ""}`}>{item.rawModel}</td>
+              <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "default"} size="sm">{item.provider}</Badge></td>
+              <td className="px-6 py-3 text-end">{fmt(item.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -369,19 +372,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No account-specific usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-end">{fmt(group.summary.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.accountName || `Account ${item.connectionId?.slice(0, 8)}...`}</td>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-[var(--accent)]" : ""}`}>{item.accountName || `Account ${item.connectionId?.slice(0, 8)}...`}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-[var(--accent)]" : ""}`}>{item.rawModel}</td>
+              <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "default"} size="sm">{item.provider}</Badge></td>
+              <td className="px-6 py-3 text-end">{fmt(item.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -394,19 +397,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No API key usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-end">{fmt(group.summary.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className="px-6 py-3 font-medium">{item.keyName}</td>
+              <td className="px-6 py-3 font-medium font-mono text-xs">{item.apiKeyMasked || item.keyName}</td>
               <td className="px-6 py-3">{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant="neutral" size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="px-6 py-3"><Badge variant="default" size="sm">{item.provider}</Badge></td>
+              <td className="px-6 py-3 text-end">{fmt(item.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -420,19 +423,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No endpoint usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-[var(--text-muted)]">N/A</td>
+              <td className="px-6 py-3 text-end">{fmt(group.summary.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
               <td className="px-6 py-3 font-medium font-mono text-sm">{item.endpoint}</td>
               <td className="px-6 py-3">{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant="neutral" size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="px-6 py-3"><Badge variant="default" size="sm">{item.provider}</Badge></td>
+              <td className="px-6 py-3 text-end">{fmt(item.requests)}</td>
+              <td className="px-6 py-3 text-end text-[var(--text-muted)] whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -440,11 +443,21 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     }
   }, [stats, tableView, sortBy, sortOrder]);
 
-  if (!stats && !loading) return <div className="text-text-muted">Failed to load usage statistics.</div>;
+  if (!stats && !loading) {
+    return (
+      <LoadFailedState
+        title="Could not load usage statistics"
+        message="The usage read failed. Check the gateway and try again."
+        onRetry={() => setReloadKey((key) => key + 1)}
+        retrying={fetching}
+      />
+    );
+  }
 
   const spinner = (
-    <div className="flex items-center justify-center py-12 text-text-muted">
-      <Icon name="progress_activity" className="text-[32px] animate-spin" />
+    <div role="status" aria-busy="true" className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--text-muted)]">
+      <Icon name="progress_activity" className="text-[24px] motion-safe:animate-spin motion-reduce:hidden" />
+      <span>Loading usage...</span>
     </div>
   );
 
@@ -453,20 +466,25 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       {/* Period selector (hidden when controlled by parent) */}
       {!hidePeriodSelector && (
         <div className="flex w-full items-center gap-2 sm:w-auto sm:self-end">
-          <div className="grid flex-1 grid-cols-5 items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:flex sm:flex-none">
+          <div role="group" aria-label="Usage period" className="grid flex-1 grid-cols-5 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-1 sm:flex sm:flex-none">
             {PERIODS.map((p) => (
               <button
                 key={p.value}
+                type="button"
+                aria-pressed={period === p.value}
                 onClick={() => setPeriod(p.value)}
                 disabled={fetching}
-                className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${period === p.value ? "bg-primary text-white shadow-sm" : "text-text-muted hover:bg-bg-hover hover:text-text"}`}
+                className={`min-h-11 rounded-[var(--radius-compact)] px-3 text-sm font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50 ${period === p.value ? "bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-panel)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}
               >
                 {p.label}
               </button>
             ))}
           </div>
           {fetching && (
-            <Icon name="progress_activity" className="text-[16px] text-text-muted animate-spin" />
+            <>
+              <Icon name="progress_activity" className="text-[16px] text-[var(--text-muted)] motion-safe:animate-spin motion-reduce:hidden" />
+              <span className="sr-only" role="status">Refreshing usage</span>
+            </>
           )}
         </div>
       )}
@@ -496,23 +514,27 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           <select
             value={tableView}
             onChange={(e) => setTableView(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-main focus:outline-none focus:ring-2 focus:ring-primary/50 sm:w-auto"
-            style={{ colorScheme: 'auto' }}
+            aria-label="Usage breakdown"
+            className="min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] sm:w-auto"
           >
             {TABLE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          <div className="grid grid-cols-2 items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:flex">
+          <div role="group" aria-label="Usage view" className="grid grid-cols-2 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-1 sm:flex">
             <button
+              type="button"
+              aria-pressed={viewMode === "costs"}
               onClick={() => setViewMode("costs")}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === "costs" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+              className={`min-h-11 rounded-[var(--radius-compact)] px-3 text-sm font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${viewMode === "costs" ? "bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-panel)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}
             >
               Costs
             </button>
             <button
+              type="button"
+              aria-pressed={viewMode === "tokens"}
               onClick={() => setViewMode("tokens")}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === "tokens" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+              className={`min-h-11 rounded-[var(--radius-compact)] px-3 text-sm font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)] ${viewMode === "tokens" ? "bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-panel)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"}`}
             >
               Tokens
             </button>

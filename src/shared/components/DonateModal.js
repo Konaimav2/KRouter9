@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/shared/components/Icon";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
@@ -11,6 +11,7 @@ export default function DonateModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const modalRef = useRef(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!isOpen || data) return;
@@ -30,51 +31,70 @@ export default function DonateModal({ isOpen, onClose }) {
     const handleClickOutside = (e) => {
       if (modalRef.current && !modalRef.current.contains(e.target)) onClose();
     };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") onClose();
+    };
     if (isOpen) {
       document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+        document.removeEventListener("keydown", handleKeyDown);
+      };
     }
   }, [isOpen, onClose]);
 
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center sm:items-center sm:p-4">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close dialog"
+        className="absolute inset-0 cursor-default bg-[var(--overlay)]"
+        onClick={onClose}
+      />
       <div
         ref={modalRef}
-        className="relative w-full bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-w-3xl flex flex-col max-h-[85vh]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="donate-modal-panel relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[var(--radius-surface)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text)] shadow-[var(--shadow-modal)] sm:max-h-[85vh] sm:rounded-[var(--radius-surface)]"
       >
-        <div className="flex items-center justify-between p-3 border-b border-black/5 dark:border-white/5">
-          <h2 className="text-lg font-semibold text-text-main flex items-center gap-2">
-            <Icon name="volunteer_activism" className="text-pink-500" />
-            {data?.title || "Support KRouter9"}
+        <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3">
+          <h2 id={titleId} className="flex min-w-0 items-center gap-2 text-lg font-semibold leading-[26px] text-[var(--text)]">
+            <Icon name="volunteer_activism" className="shrink-0 text-[var(--accent)]" />
+            <span className="min-w-0 break-words">{data?.title || "Support KRouter9"}</span>
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-text-muted hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
             aria-label="Close"
           >
             <Icon name="close" className="text-[20px]" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
           {loading && (
-            <div className="flex items-center justify-center py-10 text-text-muted">
-              <Icon name="progress_activity" className="animate-spin mr-2" />
-              Loading...
+            <div role="status" aria-busy="true" className="flex items-center justify-center py-10 text-[var(--text-muted)]">
+              <Icon name="progress_activity" className="me-2 text-[18px] motion-safe:animate-spin motion-reduce:hidden" />
+              <span>Loading...</span>
             </div>
           )}
           {error && (
-            <div className="text-red-500 py-4">Failed to load donate info: {error}</div>
+            <div role="alert" className="py-4 text-sm text-[var(--danger)]">
+              Failed to load donate info: {error}
+            </div>
           )}
           {!loading && !error && data && (
             <>
               {data.message && (
-                <p className="text-text-muted text-sm mb-6 text-center">{data.message}</p>
+                <p className="mb-6 text-center text-sm text-[var(--text-muted)]">{data.message}</p>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {data.channels?.map((ch) => (
                   <DonateChannelCard key={ch.id} channel={ch} />
                 ))}
@@ -89,41 +109,31 @@ export default function DonateModal({ isOpen, onClose }) {
 }
 
 function DonateChannelCard({ channel }) {
-  const { label, description, icon, color, url, qr } = channel;
-  const content = (
-    <>
-      <div
-        className="w-12 h-12 rounded-full flex items-center justify-center mb-3"
-        style={{ backgroundColor: `${color}20`, color }}
-      >
+  const { label, description, icon, url, qr } = channel;
+  return (
+    <div className="flex min-w-0 flex-col items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)]">
+      <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-[var(--accent-pill-bg)] text-[var(--accent)]">
         <Icon name={icon} className="text-[26px]" />
       </div>
-      <div className="font-semibold text-text-main mb-1">{label}</div>
+      <div className="mb-1 font-semibold text-[var(--text)]">{label}</div>
       {description && (
-        <div className="text-xs text-text-muted mb-3 text-center">{description}</div>
+        <div className="mb-3 text-center text-xs text-[var(--text-muted)]">{description}</div>
       )}
       {qr && (
         <img
           src={qr}
           alt={`${label} QR`}
-          className="w-full max-w-[180px] aspect-square object-contain rounded-lg bg-white p-1"
-        loading="lazy"
-        decoding="async"
+          className="aspect-square w-full max-w-[180px] rounded-[var(--radius-compact)] bg-white p-1 object-contain"
+          loading="lazy"
+          decoding="async"
         />
       )}
-    </>
-  );
-
-  return (
-    <div className="flex flex-col items-center p-4 rounded-xl border border-black/10 dark:border-white/10 bg-surface/50 hover:border-pink-500/40 transition-colors">
-      {content}
       {url && (
         <a
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity"
-          style={{ backgroundColor: color }}
+          className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-transparent bg-[var(--accent)] px-3.5 text-sm font-semibold text-[var(--on-accent)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
         >
           Open
           <Icon name="open_in_new" className="text-[16px]" />

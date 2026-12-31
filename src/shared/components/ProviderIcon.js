@@ -27,12 +27,12 @@ export default function ProviderIcon({
   if (!effectiveSrc || errored) {
     return (
       <span
-        className={`inline-flex items-center justify-center font-bold rounded-lg ${className}`.trim()}
+        className={`inline-flex shrink-0 items-center justify-center rounded-[var(--radius-compact)] font-bold leading-none text-[var(--text-muted)] ${className}`.trim()}
         style={{
           width: size,
           height: size,
           color: fallbackColor,
-          fontSize: Math.max(10, Math.floor(size * 0.38)),
+          fontSize: Math.max(11, Math.floor(size * 0.38)),
         }}
       >
         {fallbackText}

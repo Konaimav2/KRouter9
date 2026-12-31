@@ -1,5 +1,6 @@
 import { BaseExecutor } from "./base.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { applyProviderOverrides } from "../utils/customHeaders.js";
 import { PROVIDERS } from "../config/providers.js";
 
 // Trae executor — SOLO remote agent API.
@@ -173,8 +174,9 @@ export default class TraeExecutor extends BaseExecutor {
     }
   }
 
-  async execute({ model, body, stream, credentials, signal }) {
+  async execute({ model, body, stream, credentials, signal, providerOverrides = null }) {
     const headers = this.buildHeaders(credentials, stream !== false);
+    applyProviderOverrides(headers, providerOverrides);
     const psd = credentials?.providerSpecificData || {};
     const query = flattenQuery(body?.messages || []);
     const responseId = `chatcmpl-trae-${Date.now()}`;

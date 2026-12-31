@@ -134,9 +134,14 @@ function markup(connections, query = "", filter = "all") {
   state.index = 0;
   return renderToStaticMarkup(page.exports.default());
 }
+const ERROR_CLASS_LABELS = new Set(["Auth invalid", "Refresh invalid", "Rate limited", "Network"]);
 function tileCount(html, label) {
   const match = html.match(new RegExp(`class="self-end font-mono[^"]*">(\\d+)</span><span[^>]*>${label}</span>`));
-  if (!match) throw new Error(`Missing tile: ${label}`);
+  if (!match) {
+    // Zero-count error classes are hidden behind the "No errors" status.
+    if (ERROR_CLASS_LABELS.has(label)) return 0;
+    throw new Error(`Missing tile: ${label}`);
+  }
   return Number(match[1]);
 }
 const connection = (id, provider, authType, testStatus, lastError, isActive = true) => ({
@@ -216,5 +221,13 @@ describe("f7a health tiles and eligible provider lanes", () => {
     expect(tileCount(html, "Network")).toBe(1);
     expect(html).toContain("Codex");
     expect(html).not.toContain("No providers match");
+  });
+
+  it("labels a partial lane with its ready/total fraction instead of the total error class", () => {
+    const html = markup([
+      connection("partial-1", "tokenharbor", "apikey", "active", ""),
+      connection("partial-2", "tokenharbor", "apikey", "error", "invalid api key"),
+    ]);
+    expect(html).toContain("Partial: 1/2 ready (auth-invalid)");
   });
 });

@@ -81,13 +81,35 @@ function processTextNode(node) {
   ];
   
   if (skipTags.includes(tagName)) return;
-  
-  // Store original text if not already stored
-  if (!node._originalText) {
-    node._originalText = node.nodeValue;
+
+  // Nothing of ours to restore in English and no bookkeeping yet: leave the DOM alone.
+  if (currentLocale === "en" && node._translatedValue === undefined && node._originalText === undefined) {
+    return;
+  }
+
+  // Reconcile the cached source text with the node's current value. Our own
+  // translation is stored in _translatedValue; any other value came from
+  // React (or another writer) and must become the new source text.
+  const currentValue = node.nodeValue;
+  if (node._translatedValue !== undefined) {
+    if (currentValue !== node._translatedValue) {
+      node._originalText = currentValue;
+      node._translatedValue = undefined;
+    }
+  } else if (node._originalText === undefined || currentValue !== node._originalText) {
+    node._originalText = currentValue;
   }
   
-  // Use original text for translation
+  // English is the source language: restore nodes we previously translated.
+  if (currentLocale === "en") {
+    if (node._translatedValue !== undefined) {
+      node.nodeValue = node._originalText;
+      node._translatedValue = undefined;
+    }
+    return;
+  }
+  
+  // Use the source text for translation
   const original = node._originalText;
   const translated = translate(original);
   
@@ -95,6 +117,10 @@ function processTextNode(node) {
   if (translated !== node.nodeValue) {
     node.nodeValue = translated;
   }
+  
+  // Remember our own translation so a later external update is not mistaken
+  // for it and reverted to stale cached text.
+  node._translatedValue = translated !== original ? translated : undefined;
 }
 
 // Process all text nodes in element

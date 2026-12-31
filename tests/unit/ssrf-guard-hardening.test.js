@@ -52,6 +52,29 @@ describe("assertPublicUrl: literal hostname/IP bypasses from #3714", () => {
     }
   });
 
+  it.each([
+    ["192.0.0.0/24 IETF protocol assignments", "http://192.0.0.8/"],
+    ["192.0.2.0/24 TEST-NET-1", "http://192.0.2.1/"],
+    ["198.18.0.0/15 benchmarking", "http://198.19.255.254/"],
+    ["198.51.100.0/24 TEST-NET-2", "http://198.51.100.7/"],
+    ["203.0.113.0/24 TEST-NET-3", "http://203.0.113.9/"],
+    ["224.0.0.0/4 multicast", "http://239.255.255.250/"],
+    ["240.0.0.0/4 reserved", "http://240.0.0.1/"],
+    ["240.0.0.0/4 broadcast", "http://255.255.255.255/"],
+  ])("blocks reserved IPv4 range %s", (_name, url) => {
+    expect(() => assertPublicUrl(url), url).toThrow();
+  });
+
+  it("blocks reserved IPv4 ranges inside IPv4-mapped IPv6", () => {
+    expect(() => assertPublicUrl("http://[::ffff:198.18.0.1]/")).toThrow();
+  });
+
+  it("keeps neighbours of the reserved ranges public", () => {
+    for (const url of ["http://192.0.1.1/", "http://198.17.255.255/", "http://198.20.0.1/", "http://203.0.114.1/", "http://223.255.255.255/"]) {
+      expect(() => assertPublicUrl(url), url).not.toThrow();
+    }
+  });
+
   it("still allows public hosts, including public IPv6", () => {
     expect(() => assertPublicUrl("https://api.openai.com/v1/models")).not.toThrow();
     expect(() => assertPublicUrl("http://8.8.8.8/")).not.toThrow();
@@ -68,7 +91,7 @@ describe("assertPublicUrlResolved: DNS-resolving hostname bypass from #3714", ()
   });
 
   it("blocks a hostname that resolves to a private range even if one of several addresses is public", async () => {
-    lookupMock.mockResolvedValue([{ address: "203.0.113.5", family: 4 }, { address: "10.0.0.5", family: 4 }]);
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }, { address: "10.0.0.5", family: 4 }]);
     await expect(assertPublicUrlResolved("http://multi-a-record.example.test/")).rejects.toThrow();
   });
 
@@ -106,7 +129,7 @@ describe("fetchPublic: redirect-target re-validation from #3714", () => {
     // synthetic *.example.test hostname a default public resolution so it
     // doesn't get blocked (or throw on an unmocked undefined return) before
     // reaching the redirect logic under test.
-    lookupMock.mockResolvedValue([{ address: "203.0.113.10", family: 4 }]);
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
   });
 
   it("blocks a redirect from a validated public URL to an internal target", async () => {
@@ -143,5 +166,50 @@ describe("fetchPublic: redirect-target re-validation from #3714", () => {
     global.fetch = vi.fn();
     await expect(fetchPublic("http://127.0.0.1/steal")).rejects.toThrow();
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("SSRF_ALLOW_FAKE_IP", () => {
+  beforeEach(() => {
+    lookupMock.mockReset();
+    delete process.env.SSRF_ALLOW_FAKE_IP;
+  });
+  afterEach(() => { delete process.env.SSRF_ALLOW_FAKE_IP; });
+
+  it("unset: 198.18.0.0/15 stays blocked for literal and DNS-resolved hosts", async () => {
+    expect(() => assertPublicUrl("http://198.18.0.5/")).toThrow();
+    lookupMock.mockResolvedValue([{ address: "198.18.0.5", family: 4 }]);
+    await expect(assertPublicUrlResolved("https://api.tavily.com/")).rejects.toThrow();
+  });
+
+  it("=1: 198.18.0.0/15 is allowed (literal, DNS-resolved and IPv4-mapped IPv6)", async () => {
+    process.env.SSRF_ALLOW_FAKE_IP = "1";
+    expect(() => assertPublicUrl("http://198.18.0.5/")).not.toThrow();
+    expect(() => assertPublicUrl("http://198.19.255.254/")).not.toThrow();
+    expect(() => assertPublicUrl("http://[::ffff:198.18.0.1]/")).not.toThrow();
+    lookupMock.mockResolvedValue([{ address: "198.18.0.5", family: 4 }]);
+    await expect(assertPublicUrlResolved("https://api.tavily.com/")).resolves.not.toThrow();
+  });
+
+  it("=1: allows only 198.18.0.0/15; every other blocked range still throws", () => {
+    process.env.SSRF_ALLOW_FAKE_IP = "1";
+    // Public neighbours of 198.18.0.0/15 (198.18.0.0-198.19.255.255) stay public either way.
+    expect(() => assertPublicUrl("http://198.17.255.255/")).not.toThrow();
+    expect(() => assertPublicUrl("http://198.20.0.1/")).not.toThrow();
+    for (const url of [
+      "http://198.51.100.1/",
+      "http://203.0.113.1/",
+      "http://127.0.0.1/",
+      "http://10.0.0.1/",
+      "http://169.254.169.254/",
+      "http://[::ffff:127.0.0.1]/",
+    ]) {
+      expect(() => assertPublicUrl(url), url).toThrow();
+    }
+  });
+
+  it.each(["true", "0", "yes", " 1"])("=%j does not opt out (only the exact \"1\" does)", (value) => {
+    process.env.SSRF_ALLOW_FAKE_IP = value;
+    expect(() => assertPublicUrl("http://198.18.0.5/")).toThrow();
   });
 });

@@ -91,12 +91,13 @@ export default function EndpointPresetControl({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="w-32 shrink-0 text-sm font-semibold text-text-main text-right">Preset</span>
-      <Icon name="arrow_forward" className="text-text-muted text-[14px]" />
+      <span className="w-32 shrink-0 text-sm font-semibold text-[var(--text)] text-right">Preset</span>
+      <Icon name="arrow_forward" className="text-[var(--text-muted)] text-[14px]" />
       <select
+        aria-label="Endpoint preset"
         value={selectedName}
         onChange={(event) => handleSelect(event.target.value)}
-        className="flex-1 px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
+        className="flex-1 px-2 py-1.5 bg-[var(--surface)] rounded-[var(--radius-control)] text-xs border border-[var(--border-strong)] focus:border-[var(--accent)]"
       >
         <option value="">Manual / current endpoint</option>
         {presets.map((preset) => (
@@ -109,7 +110,7 @@ export default function EndpointPresetControl({
         type="button"
         onClick={handleSave}
         disabled={!baseUrl || !apiKey}
-        className="px-2 py-1.5 rounded border text-xs bg-surface border-border text-text-main hover:border-primary disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+        className="px-2 py-1.5 rounded-[var(--radius-control)] border text-xs bg-[var(--surface)] border-[var(--border-strong)] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
         title="Save current Base URL and API key as a browser-local preset"
       >
         Save
@@ -118,8 +119,9 @@ export default function EndpointPresetControl({
         <button
           type="button"
           onClick={handleDelete}
-          className="p-1 text-text-muted hover:text-red-500 rounded transition-colors"
+          className="-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:text-[var(--danger)]"
           title="Delete selected preset"
+          aria-label={`Delete preset ${selectedPreset.name}`}
         >
           <Icon name="delete" className="text-[14px]" />
         </button>

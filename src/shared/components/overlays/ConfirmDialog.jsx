@@ -18,7 +18,7 @@ export default function ConfirmDialog({ open, onCancel, onConfirm, title, descri
           <div className="overlay-body"><OverlayErrorBoundary onDismiss={onCancel}>{children}</OverlayErrorBoundary></div>
           <footer className="overlay-footer">
             <button ref={cancelRef} data-overlay-autofocus type="button" className="overlay-button overlay-button--secondary" disabled={pending} onClick={() => onCancel?.("cancel")}>{cancelLabel}</button>
-            <button type="button" className={`overlay-button ${destructive ? "overlay-button--danger" : "overlay-button--primary"}`} disabled={pending} onClick={onConfirm}>{pending ? `${actionLabel}…` : actionLabel}</button>
+            <button type="button" className={`overlay-button ${destructive ? "overlay-button--danger" : "overlay-button--primary"}`} disabled={pending} aria-busy={pending || undefined} onClick={onConfirm}>{pending ? `${actionLabel}…` : actionLabel}</button>
           </footer>
         </section>
       </div>

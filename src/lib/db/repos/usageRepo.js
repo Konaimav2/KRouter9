@@ -6,8 +6,45 @@ import { consumePendingReservation } from "@/lib/budget.js";
 
 function maskApiKey(key) {
   if (!key || typeof key !== "string") return null;
-  if (key.length <= 8) return key.charAt(0) + "***";
-  return key.slice(0, 8) + "***";
+  const trimmed = key.trim();
+  if (!trimmed) return null;
+  if (trimmed.length <= 8) return trimmed.charAt(0) + "***";
+  return trimmed.slice(0, 8) + "***";
+}
+
+// Rebuild a stored `byApiKey` map so legacy rows (raw key as object key or in
+// meta.apiKey) are masked before aggregation / response. New rows already store
+// masked keys; masking is idempotent.
+function sanitizeDailyByApiKey(byApiKey) {
+  if (!byApiKey || typeof byApiKey !== "object" || Array.isArray(byApiKey)) return {};
+  const out = {};
+  for (const [storedKey, entry] of Object.entries(byApiKey)) {
+    if (!entry || typeof entry !== "object") continue;
+    const parts = String(storedKey).split("|");
+    const prefix = parts[0] || "";
+    const rawModel = entry.rawModel || (parts.length > 1 ? parts[1] : "");
+    const provider = entry.provider || (parts.length > 2 ? parts.slice(2).join("|") : "unknown");
+    const storedApiKey =
+      (typeof entry.apiKey === "string" && entry.apiKey.trim()) ||
+      (typeof entry.apiKeyMasked === "string" && entry.apiKeyMasked.trim()) ||
+      (prefix && prefix !== "local-no-key" ? prefix : null);
+    const apiKeyMasked = storedApiKey ? maskApiKey(storedApiKey) : null;
+    const keyPart = apiKeyMasked || "local-no-key";
+    const safeKey = `${keyPart}|${rawModel}|${provider || "unknown"}`;
+    if (!out[safeKey]) {
+      out[safeKey] = {
+        requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0,
+        rawModel, provider, apiKey: apiKeyMasked, apiKeyMasked,
+      };
+    }
+    const target = out[safeKey];
+    target.requests += entry.requests || 0;
+    target.promptTokens += entry.promptTokens || 0;
+    target.completionTokens += entry.completionTokens || 0;
+    target.cachedTokens += entry.cachedTokens || 0;
+    target.cost += entry.cost || 0;
+  }
+  return out;
 }
 
 const PENDING_TIMEOUT_MS = 60 * 1000;
@@ -51,6 +88,20 @@ function scheduleStatsEvent(event, delayMs = 150) {
 function getLocalDateKey(timestamp) {
   const d = timestamp ? new Date(timestamp) : new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// A usage row bills the API key only when the request actually succeeded:
+// success rows carry "ok" (default), "success" (embeddings) or an HTTP 200
+// status; failures carry a numeric/string error status and must not charge.
+function isSuccessfulStatus(status) {
+  if (status === undefined || status === null || status === "") return true;
+  if (status === 200) return true;
+  const normalized = String(status).trim().toLowerCase();
+  return normalized === "ok"
+    || normalized === "success"
+    || normalized === "completed"
+    || normalized === "200"
+    || normalized === "200 ok";
 }
 
 /**
@@ -114,9 +165,10 @@ function aggregateEntryToDay(day, entry) {
     addToCounter(day.byAccount, entry.connectionId, { ...vals, meta: { rawModel: entry.model, provider: entry.provider } });
   }
 
-  const apiKeyVal = entry.apiKey && typeof entry.apiKey === "string" ? entry.apiKey : "local-no-key";
-  const akModelKey = `${apiKeyVal}|${entry.model}|${entry.provider || "unknown"}`;
-  addToCounter(day.byApiKey, akModelKey, { ...vals, meta: { rawModel: entry.model, provider: entry.provider, apiKey: entry.apiKey || null } });
+  const rawApiKey = entry.apiKey && typeof entry.apiKey === "string" ? entry.apiKey.trim() : "";
+  const apiKeyMasked = rawApiKey ? maskApiKey(rawApiKey) : null;
+  const akModelKey = `${apiKeyMasked || "local-no-key"}|${entry.model}|${entry.provider || "unknown"}`;
+  addToCounter(day.byApiKey, akModelKey, { ...vals, meta: { rawModel: entry.model, provider: entry.provider, apiKey: apiKeyMasked, apiKeyMasked } });
 
   const endpoint = entry.endpoint || "Unknown";
   const epKey = `${endpoint}|${entry.model}|${entry.provider || "unknown"}`;
@@ -337,6 +389,10 @@ export async function saveRequestUsage(entry) {
         requests: 0, promptTokens: 0, completionTokens: 0, cost: 0,
         byProvider: {}, byModel: {}, byAccount: {}, byApiKey: {}, byEndpoint: {},
       };
+      // Migrate legacy raw-key daily buckets in place when the day is rewritten.
+      if (day && typeof day === "object" && day.byApiKey) {
+        day.byApiKey = sanitizeDailyByApiKey(day.byApiKey);
+      }
       aggregateEntryToDay(day, entry);
       db.run(`INSERT INTO usageDaily(dateKey, data) VALUES(?, ?) ON CONFLICT(dateKey) DO UPDATE SET data = excluded.data`, [dateKey, stringifyJson(day)]);
 
@@ -346,21 +402,25 @@ export async function saveRequestUsage(entry) {
       db.run(`INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(next)]);
 
       // KRouter9 credit accounting (V3 prepaid): converge on the prepaid model.
-      // Charge real usage FIRST, then consume the refund, so a failing
-      // transaction cannot lose a reservation (fail-closed overcharge, never
-      // free usage). Done in the SAME transaction as the history insert.
+      // A successful request bills its observed usage even when it reserved no
+      // budget; a failed/non-200 request bills nothing and only releases the
+      // pending reservation. Charge real usage FIRST, then consume the refund,
+      // so a failing transaction cannot lose a reservation (fail-closed
+      // overcharge, never free usage). Done in the SAME transaction as the
+      // history insert.
       try {
         if (entry.apiKey) {
-          const chargeCost = Number(entry.cost) || 0;
-          const chargeTokens = (promptTokens || 0) + (completionTokens || 0);
+          const succeeded = isSuccessfulStatus(entry.status);
+          const chargeCost = succeeded ? (Number(entry.cost) || 0) : 0;
+          const chargeTokens = succeeded ? (promptTokens || 0) + (completionTokens || 0) : 0;
           if (chargeCost > 0 || chargeTokens > 0) {
             db.run(`UPDATE apiKeys SET usageCost = MAX(0, COALESCE(usageCost,0) + ?), usageTokens = MAX(0, COALESCE(usageTokens,0) + ?) WHERE key = ?`,
               [chargeCost, chargeTokens, entry.apiKey]);
-            const { refundCost, refundTokens } = consumePendingReservation(entry.apiKey);
-            if (refundCost > 0 || refundTokens > 0) {
-              db.run(`UPDATE apiKeys SET usageCost = MAX(0, COALESCE(usageCost,0) - ?), usageTokens = MAX(0, COALESCE(usageTokens,0) - ?) WHERE key = ?`,
-                [refundCost, refundTokens, entry.apiKey]);
-            }
+          }
+          const { refundCost, refundTokens } = consumePendingReservation(entry.apiKey);
+          if (refundCost > 0 || refundTokens > 0) {
+            db.run(`UPDATE apiKeys SET usageCost = MAX(0, COALESCE(usageCost,0) - ?), usageTokens = MAX(0, COALESCE(usageTokens,0) - ?) WHERE key = ?`,
+              [refundCost, refundTokens, entry.apiKey]);
           }
         }
       } catch (_creditErr) { /* fail-open: credit accounting never breaks usage logging */ }
@@ -450,7 +510,16 @@ export async function getUsageStats(period = "all") {
   let allApiKeys = [];
   try { allApiKeys = await getApiKeys(); } catch {}
   const apiKeyMap = {};
-  for (const k of allApiKeys) apiKeyMap[k.key] = { name: k.name, id: k.id, createdAt: k.createdAt };
+  for (const k of allApiKeys) {
+    if (!k.key) continue;
+    const rawKey = k.key.trim();
+    const info = { name: k.name, id: k.id, createdAt: k.createdAt };
+    apiKeyMap[rawKey] = info;
+    // Daily summaries persist only the masked key, so map the mask to the same
+    // metadata for display-name lookups.
+    const maskedKey = maskApiKey(rawKey);
+    if (maskedKey && !apiKeyMap[maskedKey]) apiKeyMap[maskedKey] = info;
+  }
 
   // recentRequests from live history (last 100 entries enough for 20 deduped)
   const recentRows = db.all(`SELECT timestamp, provider, model, tokens, status FROM usageHistory ORDER BY id DESC LIMIT 100`);
@@ -587,14 +656,14 @@ export async function getUsageStats(period = "all") {
         if (dateKey > (stats.byAccount[accountKey].lastUsed || "")) stats.byAccount[accountKey].lastUsed = dateKey;
       }
 
-      for (const [akKey, ak] of Object.entries(day.byApiKey || {})) {
+      for (const [akKey, ak] of Object.entries(sanitizeDailyByApiKey(day.byApiKey))) {
         const rawModel = ak.rawModel || "";
         const provider = ak.provider || "";
         const providerDisplayName = resolveProviderLabel(provider, providerNodeNameMap);
-        const apiKeyVal = ak.apiKey;
-        const keyInfo = apiKeyVal ? apiKeyMap[apiKeyVal] : null;
-        const keyName = keyInfo?.name || (apiKeyVal ? apiKeyVal.slice(0, 8) + "..." : "Local (No API Key)");
-        const apiKeyMasked = maskApiKey(apiKeyVal);
+        const apiKeyVal = typeof ak.apiKey === "string" && ak.apiKey.trim() ? ak.apiKey.trim() : null;
+        const apiKeyMasked = apiKeyVal ? maskApiKey(apiKeyVal) : null;
+        const keyInfo = apiKeyVal ? (apiKeyMap[apiKeyVal] || apiKeyMap[apiKeyMasked]) : null;
+        const keyName = keyInfo?.name || (apiKeyVal ? (apiKeyMasked || "Unknown API Key") : "Local (No API Key)");
         const apiKeyKey = apiKeyMasked || "local-no-key";
         if (!stats.byApiKey[akKey]) {
           stats.byApiKey[akKey] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0, rawModel, provider: providerDisplayName, apiKeyMasked, keyName, apiKeyKey, lastUsed: dateKey };
@@ -624,8 +693,15 @@ export async function getUsageStats(period = "all") {
       }
     }
 
-    // Overlay precise lastUsed timestamps from history
-    const overlayCutoff = maxDays ? Date.now() - maxDays * 86400000 : 0;
+    // Overlay precise lastUsed timestamps from history.
+    // ponytail: overlay scans only a recent window; entries older than that keep
+    // day-level lastUsed from usageDaily. Upgrade to a materialized per-key
+    // MAX(timestamp) table if exact old timestamps ever matter.
+    const OVERLAY_WINDOW_MS = 2 * 86400000;
+    const overlayCutoff = Math.max(
+      maxDays ? Date.now() - maxDays * 86400000 : 0,
+      Date.now() - OVERLAY_WINDOW_MS
+    );
     const histRows = db.all(
       `SELECT timestamp, provider, model, connectionId, apiKey, endpoint FROM usageHistory WHERE timestamp >= ?`,
       [new Date(overlayCutoff).toISOString()]
@@ -641,10 +717,14 @@ export async function getUsageStats(period = "all") {
         if (stats.byAccount[accountKey] && new Date(ts) > new Date(stats.byAccount[accountKey].lastUsed)) stats.byAccount[accountKey].lastUsed = ts;
       }
 
-      const apiKeyKey = (e.apiKey && typeof e.apiKey === "string")
-        ? `${e.apiKey}|${e.model}|${e.provider || "unknown"}`
-        : "local-no-key";
-      if (stats.byApiKey[apiKeyKey] && new Date(ts) > new Date(stats.byApiKey[apiKeyKey].lastUsed)) stats.byApiKey[apiKeyKey].lastUsed = ts;
+      if (e.apiKey && typeof e.apiKey === "string" && e.apiKey.trim()) {
+        const apiKeyKey = `${maskApiKey(e.apiKey)}|${e.model}|${e.provider || "unknown"}`;
+        if (stats.byApiKey[apiKeyKey] && new Date(ts) > new Date(stats.byApiKey[apiKeyKey].lastUsed)) stats.byApiKey[apiKeyKey].lastUsed = ts;
+      } else {
+        const localKey = `local-no-key|${e.model}|${e.provider || "unknown"}`;
+        const target = stats.byApiKey[localKey] || stats.byApiKey["local-no-key"];
+        if (target && new Date(ts) > new Date(target.lastUsed)) target.lastUsed = ts;
+      }
 
       const endpoint = e.endpoint || "Unknown";
       const endpointKey = `${endpoint}|${e.model}|${e.provider || "unknown"}`;
@@ -721,10 +801,12 @@ export async function getUsageStats(period = "all") {
       }
 
       if (r.apiKey && typeof r.apiKey === "string") {
-        const keyInfo = apiKeyMap[r.apiKey];
-        const keyName = keyInfo?.name || r.apiKey.slice(0, 8) + "...";
-        const apiKeyMasked = maskApiKey(r.apiKey);
+        const apiKeyVal = r.apiKey.trim();
+        const keyInfo = apiKeyMap[apiKeyVal];
+        const apiKeyMasked = maskApiKey(apiKeyVal);
+        const keyName = keyInfo?.name || apiKeyMasked || "Unknown API Key";
         const akKey = `${apiKeyMasked}|${r.model}|${r.provider || "unknown"}`;
+        // Key by the masked key (fork AUDIT-002 rule) — never key by the raw key.
         if (!stats.byApiKey[akKey]) {
           stats.byApiKey[akKey] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0, rawModel: r.model, provider: providerDisplayName, apiKeyMasked, keyName, apiKeyKey: apiKeyMasked, lastUsed: r.timestamp };
         }

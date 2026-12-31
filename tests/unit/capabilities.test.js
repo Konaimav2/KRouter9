@@ -32,8 +32,8 @@ describe("getCapabilitiesForModel", () => {
     }
   });
 
-  it("reports Claude Fable 5.1 as a permanent adaptive-thinking model", () => {
-    expect(getCapabilitiesForModel("claude", "claude-fable-5-1")).toMatchObject({
+  it.each(["claude-fable-5-1", "claude-fable-5-2"])("reports %s as a permanent adaptive-thinking model", (model) => {
+    expect(getCapabilitiesForModel("claude", model)).toMatchObject({
       ...claudeSonnet5Expected,
       thinkingCanDisable: false,
     });
@@ -72,5 +72,71 @@ describe("getCapabilitiesForModel", () => {
       contextWindow: 1050000,
       maxOutput: 128000,
     });
+  });
+
+  it("CommandCode v4.1-flash is vision + effort capable", () => {
+    expect(getCapabilitiesForModel("commandcode", "deepseek/deepseek-v4.1-flash")).toMatchObject({
+      vision: true,
+      reasoning: true,
+      thinkingFormat: "commandcode",
+      thinkingEffortSupported: true,
+    });
+  });
+
+  it("CommandCode MiniMax-M3 is vision capable", () => {
+    expect(getCapabilitiesForModel("commandcode", "MiniMaxAI/MiniMax-M3").vision).toBe(true);
+  });
+
+  it("CommandCode text-only DeepSeek V4 Flash stays non-vision", () => {
+    expect(getCapabilitiesForModel("commandcode", "deepseek/deepseek-v4-flash").vision).toBe(false);
+    expect(getCapabilitiesForModel("commandcode", "deepseek/deepseek-v4-flash")).toMatchObject({
+      reasoning: true,
+      thinkingFormat: "commandcode",
+      thinkingEffortSupported: true,
+    });
+  });
+});
+
+describe("getCapabilitiesForModel — provider-scoped claude-haiku-5-5 entries", () => {
+  it("opencode-go uses adaptive thinking and the model's real 1M/128k limits", () => {
+    // OpenCode Go rejects thinking.type.enabled for this model (400) and asks for
+    // thinking.type.adaptive + output_config.effort, which claude-adaptive emits.
+    const haiku55 = getCapabilitiesForModel("opencode-go", "claude-haiku-5-5");
+    expect(haiku55.thinkingFormat).toBe("claude-adaptive");
+    expect(haiku55.reasoning).toBe(true);
+    expect(haiku55.vision).toBe(true);
+    // The override short-circuits before the catalog overlay, so contextWindow and
+    // maxOutput must be stated on the entry: without them the model reads 200k/64k.
+    expect(haiku55.contextWindow).toBe(1000000);
+    expect(haiku55.maxOutput).toBe(128000);
+  });
+
+  it("the override is provider-scoped: every other lookup keeps the haiku budget pattern", () => {
+    expect(getCapabilitiesForModel(undefined, "claude-haiku-5-5").thinkingFormat).toBe("claude-budget");
+    expect(getCapabilitiesForModel("claude", "claude-haiku-5-5").thinkingFormat).toBe("claude-budget");
+    expect(getCapabilitiesForModel("opencode-go", "claude-haiku-4-5-20251001").thinkingFormat).toBe("claude-budget");
+    expect(getCapabilitiesForModel("ocg", "claude-haiku-5-5").thinkingFormat).toBe("claude-budget");
+  });
+
+  it("commandcode pins the same id to the catalog limits", () => {
+    const caps = getCapabilitiesForModel("commandcode", "claude-haiku-5-5");
+    expect(caps.contextWindow).toBe(1000000);
+    expect(caps.maxOutput).toBe(128000);
+    expect(caps.thinkingFormat).toBe("commandcode");
+    expect(caps.vision).toBe(true);
+  });
+});
+
+describe("OpenCode Free ids newer than the capability tables", () => {
+  it("caps oc/deepseek-v4.1-flash-free at the real backend limit (~330k) instead of 1M", () => {
+    const caps = getCapabilitiesForModel("opencode", "deepseek-v4.1-flash-free");
+    // The OpenCode Free backend rejects requests above ~330k prompt tokens (issue #5097).
+    // The published context_length must not exceed the real window, otherwise clients
+    // (VS Code Copilot etc.) never compact and hard-fail mid-session.
+    expect(caps.contextWindow).toBeLessThanOrEqual(330000);
+    expect(caps.maxOutput).toBeLessThanOrEqual(caps.contextWindow);
+    // Vision and reasoning should still be reported correctly.
+    expect(caps.vision).toBe(true);
+    expect(caps.reasoning).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { DEFAULT_PLUGINS } from "@/shared/constants/coworkPlugins";
+import { maskGatewayKey } from "@/lib/db/repos/apiKeysRepo.js";
 
 const execAsync = promisify(exec);
 
@@ -87,6 +88,22 @@ const readSettings = async () => {
   }
 };
 
+// Secret env keys: never returned raw by GET, never overwritten by a masked echo on POST.
+const SECRET_ENV_KEYS = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
+const MASK_PLACEHOLDER = "????????";
+
+const maskSettings = (settings) => {
+  if (!settings?.env || typeof settings.env !== "object") return settings;
+  const env = { ...settings.env };
+  for (const k of SECRET_ENV_KEYS) {
+    if (typeof env[k] === "string" && env[k]) env[k] = maskGatewayKey(env[k]);
+  }
+  return { ...settings, env };
+};
+
+const looksMasked = (v) =>
+  typeof v === "string" && (v.includes("\u2022") || v === MASK_PLACEHOLDER);
+
 // GET - Check claude CLI and read current settings
 export async function GET() {
   try {
@@ -106,7 +123,8 @@ export async function GET() {
 
     return NextResponse.json({
       installed: true,
-      settings: settings,
+      settings: maskSettings(settings),
+      hasToken: !!settings?.env?.ANTHROPIC_AUTH_TOKEN,
       hasKRouter9: hasKRouter9,
       exaMcpEnabled: !!claudeJson?.mcpServers?.exa,
       settingsPath: getClaudeSettingsPath(),
@@ -123,7 +141,7 @@ export async function GET() {
 // POST - Backup old fields and write new settings
 export async function POST(request) {
   try {
-    const { env, exaMcpEnabled, maxContextTokens } = await request.json();
+    const { env, exaMcpEnabled, autoCompactWindow } = await request.json();
     
     if (!env || typeof env !== "object") {
       return NextResponse.json(
@@ -149,6 +167,15 @@ export async function POST(request) {
       }
     }
 
+    // Ignore masked echoes of secrets (GET returns masked values); the file's
+    // real token is kept because env is merged below.
+    for (const k of SECRET_ENV_KEYS) {
+      const cur = currentSettings.env?.[k];
+      if (k in env && (looksMasked(env[k]) || (cur && env[k] === maskGatewayKey(cur)))) {
+        delete env[k];
+      }
+    }
+
     // Normalize ANTHROPIC_BASE_URL to ensure /v1 suffix
     if (env.ANTHROPIC_BASE_URL) {
       env.ANTHROPIC_BASE_URL = env.ANTHROPIC_BASE_URL.endsWith("/v1") 
@@ -166,12 +193,18 @@ export async function POST(request) {
       },
     };
 
-    // CLAUDE_CODE_MAX_CONTEXT_TOKENS — only set when a concrete value is chosen;
-    // "Default" removes the key so Claude Code falls back to the model's window.
-    if (maxContextTokens) {
-      newSettings.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(maxContextTokens);
+    // The previous card wrote CLAUDE_CODE_MAX_CONTEXT_TOKENS; nothing shows it any more,
+    // so a value left from that era is dropped on the first Apply (a silent stale window
+    // would otherwise run with no UI to change it).
+    delete newSettings.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+
+    // CLAUDE_CODE_AUTO_COMPACT_WINDOW — the token threshold that triggers auto-compact.
+    // Only set when a concrete value is chosen; "Default" removes the key so Claude Code
+    // derives the window from the model.
+    if (autoCompactWindow) {
+      newSettings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(autoCompactWindow);
     } else {
-      delete newSettings.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+      delete newSettings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
     }
 
     // Write new settings
@@ -203,6 +236,8 @@ const RESET_ENV_KEYS = [
   "ANTHROPIC_DEFAULT_SONNET_MODEL",
   "ANTHROPIC_DEFAULT_HAIKU_MODEL",
   "API_TIMEOUT_MS",
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+  // Retired key from the old context-window card; Reset clears it too.
   "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
 ];
 

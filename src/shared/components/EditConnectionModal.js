@@ -239,9 +239,9 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           placeholder={isOAuth ? "Account name" : "Production Key"}
         />
         {isOAuth && connection.email && (
-          <div className="bg-sidebar/50 p-3 rounded-lg">
-            <p className="text-sm text-text-muted mb-1">Email</p>
-            <p className="font-medium">{connection.email}</p>
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+            <p className="mb-1 text-sm text-[var(--text-muted)]">Email</p>
+            <p className="break-words font-medium text-[var(--text)]">{connection.email}</p>
           </div>
         )}
         <Input
@@ -278,8 +278,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         )}
 
         {isAzure && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Azure OpenAI Configuration</h3>
             <div className="flex flex-col gap-3">
               <Input
                 label="Azure Endpoint"
@@ -314,11 +314,11 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         )}
 
         {usesAwsCredentialForm && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">AWS Bedrock Credentials</h3>
+          <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">AWS Bedrock Credentials</h3>
             <div className="flex flex-col gap-3">
               <Input
-                label="AWS Profile (SSO — recommended)"
+                label="AWS Profile (SSO, recommended)"
                 value={awsData.profile}
                 onChange={(e) => setAwsData({ ...awsData, profile: e.target.value })}
                 placeholder="my-sso-profile"
@@ -345,7 +345,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
                 hint="Leave blank to keep the saved token. Enter a new token to replace it."
                 disabled={clearAwsSessionToken}
               />
-              <label className="flex items-center gap-2 text-sm text-text-muted">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--text-muted)]">
                 <input
                   type="checkbox"
                   checked={clearAwsSessionToken}
@@ -353,6 +353,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
                     setClearAwsSessionToken(e.target.checked);
                     if (e.target.checked) setAwsData({ ...awsData, sessionToken: "" });
                   }}
+                  className="size-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
                 />
                 Remove saved session token
               </label>
@@ -369,7 +370,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           />
         )}
 
-        {/* U1: compatible (node-based) connections inherit the node-level UA —
+        {/* U1: compatible (node-based) connections inherit the node-level UA;
             set it in the provider/node editor. Per-connection UA remains only
             for built-in providers, which have no node entity. */}
         {!isCompatible && (<>
@@ -396,7 +397,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           onChange={(e) => setCustomHeadersText(e.target.value)}
           placeholder='{"X-Title": "myapp"}'
         />
-        {headersError && <p className="text-xs text-error">{headersError}</p>}
+        {headersError && <p role="alert" className="text-xs text-[var(--danger)]">{headersError}</p>}
 
         {!isCompatible && !isAzure && !isCloudflareAi && (
           <div className="flex items-center gap-3">

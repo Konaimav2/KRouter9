@@ -1,8 +1,12 @@
 "use client";
 
+import { useId } from "react";
 import Icon from "./Icon";
 import { cn } from "@/shared/utils/cn";
 
+// Warm Relay select (DESIGN.md section 7): same field geometry as Input, with
+// the chevron anchored on the logical end. Native options follow color-scheme
+// and the raised surface token.
 export default function Select({
   label,
   options = [],
@@ -15,28 +19,40 @@ export default function Select({
   required = false,
   className,
   selectClassName,
+  id,
+  "aria-describedby": ariaDescribedBy,
   ...props
 }) {
+  const generatedId = useId();
+  const selectId = id || generatedId;
+  const errorId = error ? `${selectId}-error` : undefined;
+  const hintId = hint && !error ? `${selectId}-hint` : undefined;
+  const describedBy = [ariaDescribedBy, errorId, hintId].filter(Boolean).join(" ") || undefined;
+
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className={cn("flex flex-col gap-2", className)}>
       {label && (
-        <label className="text-sm font-medium text-[var(--color-text)]">
+        <label htmlFor={selectId} className="text-sm font-medium text-[var(--text)]">
           {label}
-          {required && <span className="ml-1 text-[var(--color-danger)]">*</span>}
+          {required && <span aria-hidden="true" className="ms-1 text-[var(--danger)]">*</span>}
         </label>
       )}
       <div className="relative">
         <select
+          id={selectId}
           value={value}
           onChange={onChange}
           disabled={disabled}
+          aria-describedby={describedBy}
+          aria-errormessage={error ? errorId : undefined}
+          aria-invalid={error ? "true" : undefined}
+          aria-required={required || undefined}
           className={cn(
-            "w-full px-3 py-2.5 pr-10 text-sm text-[var(--color-text)]",
-            "bg-[var(--input-bg)] border border-[var(--input-border)] rounded-[var(--input-radius)] appearance-none",
-            "focus:outline-none focus:border-[var(--input-border-focus)] focus:shadow-[var(--focus-ring)]",
-            "transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+            "wr-field w-full min-h-11 appearance-none rounded-[var(--radius-control)] bg-[var(--surface)] ps-3 pe-10 py-2.5 text-sm text-[var(--text)]",
+            "border transition-colors duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50",
             "text-[16px] sm:text-sm",
-            error && "border-[var(--color-danger)] bg-[var(--color-danger-wash)]",
+            "focus:border-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]",
+            error ? "wr-field--invalid border-[var(--danger)]" : "border-[var(--border-strong)]",
             selectClassName
           )}
           {...props}
@@ -45,23 +61,27 @@ export default function Select({
             {placeholder}
           </option>
           {options.map((option) => (
-            <option key={option.value} value={option.value}>
+            <option key={option.value} value={option.value} disabled={option.disabled}>
               {option.label}
             </option>
           ))}
         </select>
-        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-[var(--color-text-muted)]">
+        <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--text-muted)]" aria-hidden="true">
           <Icon name="expand_more" className="text-[20px]" />
         </div>
       </div>
       {error && (
-        <p className="flex items-center gap-1 text-xs text-[var(--color-danger)]">
-          <Icon name="error" className="text-[14px]" />
+        <p
+          id={errorId}
+          role="alert"
+          className="flex items-center gap-1 text-xs text-[var(--danger)]"
+        >
+          <Icon name="error" className="text-[14px]" aria-hidden="true" />
           {error}
         </p>
       )}
       {hint && !error && (
-        <p className="text-xs text-[var(--color-text-muted)]">{hint}</p>
+        <p id={hintId} className="text-xs text-[var(--text-muted)]">{hint}</p>
       )}
     </div>
   );

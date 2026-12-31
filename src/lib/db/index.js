@@ -12,7 +12,7 @@ export {
   getProviderConnections, getProviderConnectionById,
   getProviderConnectionCount, getProviderConnectionStats,
   createProviderConnection, updateProviderConnection,
-  deleteProviderConnection, deleteProviderConnectionsByProvider,
+  deleteProviderConnection, deleteProviderConnectionByEmailAndProvider, deleteProviderConnectionsByProvider,
   reorderProviderConnections, cleanupProviderConnections,
   timingSafeApiKeyEqual, findDuplicateApiKeyConnection, DuplicateApiKeyError,
 } from "./repos/connectionsRepo.js";
@@ -32,7 +32,7 @@ export {
 // API keys
 export {
   getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, rotateApiKey, deleteApiKey, validateApiKey,
-  sanitizeApiKeyRow, maskGatewayKey,
+  sanitizeApiKeyRow, maskGatewayKey, reconcileUsageFromLogs,
 } from "./repos/apiKeysRepo.js";
 
 // Combos
@@ -80,6 +80,12 @@ export {
   getAmmailOtp, deleteAmmailOtp, deleteAmmailOtpsBulk
 } from "./repos/automationRepo.js";
 
+// Playground chat history (server-synced across devices)
+export {
+  getPlaygroundSessions, getPlaygroundSession, savePlaygroundSession,
+  savePlaygroundSessions, deletePlaygroundSession,
+} from "./repos/playgroundSessionsRepo.js";
+
 // Export/import full DB
 export async function exportDb() {
   const db = await getAdapter();
@@ -90,7 +96,20 @@ export async function exportDb() {
     providerConnections: db.all(`SELECT * FROM providerConnections`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, provider: r.provider, authType: r.authType, name: r.name, email: r.email, priority: r.priority, isActive: r.isActive === 1, createdAt: r.createdAt, updatedAt: r.updatedAt })),
     providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })),
     proxyPools: db.all(`SELECT * FROM proxyPools`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt })),
-    apiKeys: db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, expiresAt: r.expiresAt ?? null, rpmLimit: r.rpmLimit ?? 0, tpmLimit: r.tpmLimit ?? 0, modelPolicy: r.modelPolicy || "off", allowedModels: r.allowedModels ?? null, blockedModels: r.blockedModels ?? null })),
+    apiKeys: db.all(`SELECT * FROM apiKeys`).map((r) => ({
+      id: r.id, key: r.key, name: r.name, machineId: r.machineId,
+      isActive: r.isActive === 1, createdAt: r.createdAt,
+      expiresAt: r.expiresAt ?? null,
+      rpmLimit: r.rpmLimit ?? 0, tpmLimit: r.tpmLimit ?? 0,
+      modelPolicy: r.modelPolicy || "off",
+      allowedModels: r.allowedModels ?? null, blockedModels: r.blockedModels ?? null,
+      creditLimit: r.creditLimit ?? 0, quotaLimit: r.quotaLimit ?? 0,
+      perHourLimit: r.perHourLimit ?? 0, perDayLimit: r.perDayLimit ?? 0,
+      concurrencyLimit: r.concurrencyLimit ?? 0, perDayTokenLimit: r.perDayTokenLimit ?? 0,
+      rateLimit: r.rateLimit ?? 0,
+      usageCost: r.usageCost ?? 0, usageTokens: r.usageTokens ?? 0,
+      reservedCost: r.reservedCost ?? 0, reservedTokens: r.reservedTokens ?? 0,
+    })),
     combos: db.all(`SELECT * FROM combos`).map((r) => ({ id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
     modelAliases: {},
     customModels: [],
@@ -150,8 +169,9 @@ export async function importDb(payload) {
     }
     for (const k of payload.apiKeys || []) {
       db.run(
-        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, rpmLimit, tpmLimit, modelPolicy, allowedModels, blockedModels) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), k.expiresAt ?? null, k.rpmLimit || 0, k.tpmLimit || 0, k.modelPolicy || "off", k.allowedModels ?? null, k.blockedModels ?? null]
+        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, rpmLimit, tpmLimit, modelPolicy, allowedModels, blockedModels, creditLimit, quotaLimit, perHourLimit, perDayLimit, concurrencyLimit, perDayTokenLimit, rateLimit, usageCost, usageTokens, reservedCost, reservedTokens) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), k.expiresAt ?? null, k.rpmLimit || 0, k.tpmLimit || 0, k.modelPolicy || "off", k.allowedModels ?? null, k.blockedModels ?? null,
+         k.creditLimit ?? 0, k.quotaLimit ?? 0, k.perHourLimit ?? 0, k.perDayLimit ?? 0, k.concurrencyLimit ?? 0, k.perDayTokenLimit ?? 0, k.rateLimit ?? 0, k.usageCost ?? 0, k.usageTokens ?? 0, k.reservedCost ?? 0, k.reservedTokens ?? 0]
       );
     }
     for (const c of payload.combos || []) {

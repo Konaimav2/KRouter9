@@ -1,7 +1,7 @@
 "use client";
 
+import Badge from "./Badge";
 import { useState, useEffect } from "react";
-import Card from "./Card";
 
 export default function RequestLogger() {
   const [logs, setLogs] = useState([]);
@@ -38,46 +38,58 @@ export default function RequestLogger() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Request Logs</h2>
-        <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-text-muted flex items-center gap-2 cursor-pointer">
-            <span>Auto Refresh (3s)</span>
-            <div
-              onClick={() => setAutoRefresh(!autoRefresh)}
-              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${autoRefresh ? "bg-primary" : "bg-bg-subtle border border-border"
-                }`}
-            >
-              <span
-                className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${autoRefresh ? "translate-x-5" : "translate-x-1"
-                  }`}
-              />
-            </div>
-          </label>
-        </div>
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-[var(--text)]">Request Logs</h2>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={autoRefresh}
+          onClick={() => setAutoRefresh(!autoRefresh)}
+          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] px-2 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring-color)]"
+        >
+          <span>Auto Refresh (3s)</span>
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-[var(--radius-pill)] border transition-colors duration-[var(--duration-fast)] ${
+              autoRefresh
+                ? "border-[var(--accent)] bg-[var(--accent)]"
+                : "border-[var(--border-strong)] bg-[var(--surface-muted)]"
+            }`}
+          >
+            <span
+              className={`inline-block size-4 rounded-full transition-transform duration-[var(--duration-fast)] motion-reduce:transition-none ${
+                autoRefresh
+                  ? "translate-x-5 bg-[var(--on-accent)] rtl:-translate-x-5"
+                  : "translate-x-1 bg-[var(--surface-raised)]"
+              }`}
+            />
+          </span>
+        </button>
       </div>
 
-      <Card className="overflow-hidden bg-black/5 dark:bg-black/20">
-        <div className="p-0 overflow-x-auto max-h-[600px] overflow-y-auto font-mono text-xs">
+      <div className="log-surface overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)]">
+        <div className="max-h-[600px] overflow-auto overscroll-contain">
           {loading && logs.length === 0 ? (
-            <div className="p-8 text-center text-text-muted">Loading logs...</div>
+            <div role="status" aria-busy="true" className="p-8 text-center text-sm text-[var(--text-muted)]">
+              Loading logs...
+            </div>
           ) : logs.length === 0 ? (
-            <div className="p-8 text-center text-text-muted">No logs recorded yet.</div>
+            <div className="p-8 text-center text-sm text-[var(--text-muted)]">No logs recorded yet.</div>
           ) : (
-            <table className="w-full text-left border-collapse whitespace-nowrap">
-              <thead className="sticky top-0 bg-bg-subtle border-b border-border z-10">
+            <table className="w-full border-collapse whitespace-nowrap text-start data-text text-[13px]" aria-label="Request logs">
+              <thead className="sticky top-0 z-10 bg-[var(--surface-muted)]">
                 <tr>
-                  <th className="px-3 py-2 border-r border-border">DateTime</th>
-                  <th className="px-3 py-2 border-r border-border">Model</th>
-                  <th className="px-3 py-2 border-r border-border">Provider</th>
-                  <th className="px-3 py-2 border-r border-border">Account</th>
-                  <th className="px-3 py-2 border-r border-border">In</th>
-                  <th className="px-3 py-2 border-r border-border">Out</th>
-                  <th className="px-3 py-2">Status</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-start text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">DateTime</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-start text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">Model</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-start text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">Provider</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-start text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">Account</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-end text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">In</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-end text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">Out</th>
+                  <th scope="col" className="border-b border-[var(--border)] px-3 py-2 text-start text-micro font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
                 {logs.map((log, i) => {
                   const parts = log.split(" | ");
                   if (parts.length < 7) return null;
@@ -88,22 +100,22 @@ export default function RequestLogger() {
                   const isSuccess = status.includes("OK");
 
                   return (
-                    <tr key={i} className={`hover:bg-primary/5 transition-colors ${isPending ? 'bg-primary/5' : ''}`}>
-                      <td className="px-3 py-1.5 border-r border-border text-text-muted">{parts[0]}</td>
-                      <td className="px-3 py-1.5 border-r border-border font-medium">{parts[1]}</td>
-                      <td className="px-3 py-1.5 border-r border-border">
-                        <span className="px-1.5 py-0.5 rounded bg-bg-subtle border border-border text-[10px] uppercase font-bold">
-                          {parts[2]}
-                        </span>
+                    <tr
+                      key={i}
+                      className={`hover:bg-[var(--surface-hover)] ${isPending ? "bg-[var(--accent-wash)]" : ""}`}
+                    >
+                      <td className="px-3 py-1.5 text-[var(--text-muted)]">{parts[0]}</td>
+                      <td className="px-3 py-1.5 font-medium text-[var(--text)]">{parts[1]}</td>
+                      <td className="px-3 py-1.5">
+                        <Badge variant="info" size="sm" className="font-mono">{parts[2]}</Badge>
                       </td>
-                      <td className="px-3 py-1.5 border-r border-border truncate max-w-[150px]" title={parts[3]}>{parts[3]}</td>
-                      <td className="px-3 py-1.5 border-r border-border text-right text-primary">{parts[4]}</td>
-                      <td className="px-3 py-1.5 border-r border-border text-right text-success">{parts[5]}</td>
-                      <td className={`px-3 py-1.5 font-bold ${isSuccess ? 'text-success' :
-                          isFailed ? 'text-error' :
-                            'text-primary animate-pulse'
-                        }`}>
-                        {status}
+                      <td className="max-w-[150px] truncate px-3 py-1.5 text-[var(--text-muted)]" title={parts[3]}>{parts[3]}</td>
+                      <td className="px-3 py-1.5 text-end text-[var(--accent)]">{parts[4]}</td>
+                      <td className="px-3 py-1.5 text-end text-[var(--success)]">{parts[5]}</td>
+                      <td className="px-3 py-1.5">
+                        <Badge variant={isSuccess ? "success" : isFailed ? "error" : isPending ? "warning" : "default"} size="sm" className="font-mono">
+                          {status}
+                        </Badge>
                       </td>
                     </tr>
                   );
@@ -112,8 +124,8 @@ export default function RequestLogger() {
             </table>
           )}
         </div>
-      </Card>
-      <div className="text-[10px] text-text-muted italic">
+      </div>
+      <div className="text-micro text-[var(--text-muted)]">
         Logs are loaded from the request history database.
       </div>
     </div>

@@ -23,8 +23,13 @@ export async function POST(req) {
 
 // DELETE /api/prompts?id= — delete template
 export async function DELETE(req) {
-  const id = new URL(req.url).searchParams.get("id");
-  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
-  getDb().prepare("DELETE FROM promptTemplates WHERE id = ?").run(id);
-  return NextResponse.json({ ok: true });
+  try {
+    const id = new URL(req.url).searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+    const db = await getDb();
+    db.run("DELETE FROM promptTemplates WHERE id = ?", [id]);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json({ error: String(e.message || e) }, { status: 500 });
+  }
 }

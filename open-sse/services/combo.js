@@ -5,6 +5,7 @@
 import { checkFallbackError, isModelScopedError, formatRetryAfter } from "./accountFallback.js";
 import { unavailableResponse } from "../utils/error.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
+import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
@@ -433,9 +434,10 @@ export async function handleComboChat({ body, models, handleSingleModel, log, co
       // fallback for generic 4xx so a request-scoped fault doesn't cool down a
       // healthy account — correct for account rotation, wrong here. #4271
       const modelScoped = result.status !== 410 && isModelScopedError(result.status, errorText);
+      const { provider } = parseModel(modelStr);
       const { shouldFallback, cooldownMs } = modelScoped
         ? { shouldFallback: true, cooldownMs: 0 }
-        : checkFallbackError(result.status, errorText);
+        : checkFallbackError(result.status, errorText, 0, provider);
 
       if (!shouldFallback) {
         log.warn("COMBO", `Model ${modelStr} failed (no fallback)`, { status: result.status });
@@ -666,7 +668,7 @@ function collectPanel(calls, { minPanel, stragglerGraceMs, panelHardTimeoutMs })
  * @param {Object} [options.tuning] - Override FUSION_DEFAULTS (minPanel, grace, timeout)
  * @returns {Promise<Response>}
  */
-export async function handleFusionChat({ body, models, handleSingleModel, log, comboName, judgeModel, tuning }) {
+export async function handleFusionChat({ body, models, handleSingleModel, log, comboName, judgeModel, tuning, reserveCall }) {
   const panel = Array.isArray(models) ? models.filter(Boolean) : [];
   if (panel.length === 0) {
     return new Response(
@@ -675,9 +677,36 @@ export async function handleFusionChat({ body, models, handleSingleModel, log, c
     );
   }
 
+  // Reserve budget before each upstream call when the caller supplies a hook.
+  // Panels fan out N ways + one judge call against a single request, so a
+  // single upfront reservation under-reserves the prepaid budget.
+  const callModel = async (targetBody, model, isPanel) => {
+    if (typeof reserveCall === "function") {
+      let reserved;
+      try {
+        reserved = await reserveCall({ model, isPanel: !!isPanel });
+      } catch (error) {
+        log.warn("FUSION", `Budget reservation failed for ${model}`, { error: error?.message || String(error) });
+        return new Response(
+          JSON.stringify({ error: { message: "API key budget check unavailable" } }),
+          { status: 402, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (reserved && reserved.ok === false) {
+        log.warn("FUSION", `Budget reservation denied for ${model}`, { status: reserved.status });
+        return new Response(
+          JSON.stringify({ error: { message: reserved.message || "API key budget exhausted" } }),
+          { status: reserved.status || 402, headers: { "Content-Type": "application/json" } }
+        );
+      }
+    }
+    if (isPanel) return handleSingleModel(targetBody, model, true);
+    return handleSingleModel(targetBody, model);
+  };
+
   // A single-model fusion has nothing to fuse — just answer directly.
   if (panel.length === 1) {
-    return handleSingleModel(body, panel[0]);
+    return callModel(body, panel[0], false);
   }
 
   const cfg = { ...FUSION_DEFAULTS, ...(tuning || {}) };
@@ -700,7 +729,7 @@ export async function handleFusionChat({ body, models, handleSingleModel, log, c
   }
 
   const t0 = Date.now();
-  const calls = panel.map((m) => withTimeout(handleSingleModel(panelBody, m, true), cfg.panelHardTimeoutMs));
+  const calls = panel.map((m) => withTimeout(callModel(panelBody, m, true), cfg.panelHardTimeoutMs));
   const settled = await collectPanel(calls, { ...cfg, minPanel });
   log.info("FUSION", `fan-out collected in ${Date.now() - t0}ms`);
 
@@ -717,7 +746,9 @@ export async function handleFusionChat({ body, models, handleSingleModel, log, c
       const json = await res.clone().json();
       const text = extractPanelText(json);
       if (text) {
-        answers.push({ model, text });
+        // Keep the unread response so a lone survivor is returned as-is
+        // without issuing the same upstream request a second time.
+        answers.push({ model, text, response: res });
         log.info("FUSION", `Panel ${model} ok (${text.length} chars)`);
       } else {
         log.warn("FUSION", `Panel ${model} returned empty content`);
@@ -737,11 +768,11 @@ export async function handleFusionChat({ body, models, handleSingleModel, log, c
   }
   if (answers.length === 1) {
     log.info("FUSION", `Only ${answers[0].model} succeeded — answering directly (no fusion)`);
-    return handleSingleModel(body, answers[0].model);
+    return answers[0].response;
   }
 
   // 4. Judge analyzes + writes one final answer (streams to client if requested).
   const judgeBody = appendUserTurn(body, buildJudgePrompt(answers));
   log.info("FUSION", `Judging ${answers.length} answers with ${judge}`);
-  return handleSingleModel(judgeBody, judge);
+  return callModel(judgeBody, judge, false);
 }
