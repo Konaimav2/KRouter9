@@ -8,6 +8,7 @@ import {
   stripMaskedSecretsFromPatch,
 } from "@/lib/settingsSecrets.js";
 import { isMaskedSecret } from "@/lib/secretMask.js";
+import { isDashboardRequestAuthorized } from "@/lib/auth/dashboardSession";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,10 @@ const SETTINGS_RESPONSE_HEADERS = {
 // Secrets must never be mass-assigned from request body (CWE-915)
 const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted"];
 
-export async function GET() {
+export async function GET(request) {
+  if (!(await isDashboardRequestAuthorized(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: SETTINGS_RESPONSE_HEADERS });
+  }
   try {
     const settings = await getSettings();
     const { settings: maskedSettings, flags } = maskSettingsForResponse(settings);
@@ -48,6 +52,9 @@ export async function GET() {
 }
 
 export async function PATCH(request) {
+  if (!(await isDashboardRequestAuthorized(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: SETTINGS_RESPONSE_HEADERS });
+  }
   try {
     const body = await request.json();
 

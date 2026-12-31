@@ -7,7 +7,7 @@ import {
 } from "@/lib/shareLinks.js";
 import { getRequestOrigin } from "@/lib/publicOrigin.js";
 import { hasValidDashboardSession, REVEAL_NO_STORE_HEADERS } from "@/lib/proxyRevealGuard.js";
-import { getConsistentMachineId } from "@/shared/utils/machineId";
+import { hasValidCliToken } from "@/lib/auth/cliToken.js";
 import { getClientIp } from "@/lib/auth/loginLimiter.js";
 import { checkRevealRateLimit } from "@/lib/revealRateLimit.js";
 
@@ -23,12 +23,7 @@ async function authorizeShare(request, scope) {
     authed = false;
   }
   if (!authed) {
-    try {
-      const token = request.headers.get("x-9r-cli-token");
-      authed = !!token && token === (await getConsistentMachineId("9r-cli-auth"));
-    } catch {
-      authed = false;
-    }
+    authed = await hasValidCliToken(request);
   }
   if (!authed) return { error: "Unauthorized", status: 401 };
   const ip = getClientIp(request);

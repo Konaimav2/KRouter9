@@ -1,24 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSettings, validateApiKey } from "@/lib/localDb";
-import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
+import { hasValidCliToken } from "@/lib/auth/cliToken";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { extractApiKey as extractRequestApiKey } from "@/lib/apiKeyCredentials.js";
-
-const CLI_TOKEN_HEADER = "x-9r-cli-token";
-const CLI_TOKEN_SALT = "9r-cli-auth";
-
-let cachedCliToken = null;
-async function getCliToken() {
-  if (!cachedCliToken) cachedCliToken = await getConsistentMachineId(CLI_TOKEN_SALT);
-  return cachedCliToken;
-}
-
-async function hasValidCliToken(request) {
-  const token = request.headers.get(CLI_TOKEN_HEADER);
-  if (!token) return false;
-  return token === await getCliToken();
-}
 
 // Public API paths — no auth required (LLM API has its own key auth inside handler).
 const PUBLIC_API_PATHS = [
@@ -203,10 +188,13 @@ async function canAccessPublicLlmApi(request) {
   return await hasValidApiKey(request);
 }
 
-async function canAccessLocalOnlyRoute(request) {
+async function canAccessLocalOnlyRoute(request, { requireSession = false } = {}) {
   if (await hasValidCliToken(request)) return true;
   // Browser on host: loopback Host + Origin (blocks tunnel/CSRF) + auth (JWT or requireLogin=false)
-  if (isLocalRequest(request) && await isAuthenticated(request)) return true;
+  if (isLocalRequest(request)) {
+    if (requireSession) return await hasValidToken(request);
+    if (await isAuthenticated(request)) return true;
+  }
   return false;
 }
 
@@ -250,7 +238,11 @@ export async function proxy(request) {
 
   // Local-only gate for spawn-capable / host-secret routes.
   if (LOCAL_ONLY_PATHS.some((p) => pathname.startsWith(p))) {
-    if (!(await canAccessLocalOnlyRoute(request))) {
+    // Password reset clears the stored hash: require a real CLI token or JWT
+    // even when requireLogin=false (a localhost browser without a session must
+    // not be able to downgrade the dashboard to the default password).
+    const requireSession = pathname.startsWith("/api/auth/reset-password");
+    if (!(await canAccessLocalOnlyRoute(request, { requireSession }))) {
       return NextResponse.json({ error: "Local only: CLI token required" }, { status: 403 });
     }
   }

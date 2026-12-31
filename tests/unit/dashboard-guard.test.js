@@ -285,6 +285,30 @@ describe("dashboard guard local-only access", () => {
 
     expect(response).toBe(mocks.nextResponse);
   });
+
+  it("rejects reset-password from loopback when requireLogin=false and no JWT", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const response = await proxy(localRequest("/api/auth/reset-password", {
+      host: "localhost:20128",
+      origin: "http://localhost:20128",
+    }));
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe("Local only: CLI token required");
+  });
+
+  it("allows reset-password from loopback with a valid dashboard JWT", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const req = localRequest("/api/auth/reset-password", {
+      host: "localhost:20128",
+      origin: "http://localhost:20128",
+    });
+    req.cookies.get = vi.fn(() => ({ value: "session-jwt" }));
+
+    const response = await proxy(req);
+    expect(response).toBe(mocks.nextResponse);
+  });
 });
 
 describe("host-secret auto-import routes are local-only", () => {

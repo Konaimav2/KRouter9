@@ -19,6 +19,7 @@ vi.mock("next/server", () => ({
 const origDir = process.env.DATA_DIR;
 let tmp;
 let localDb;
+let cliToken;
 
 const SECRETS = {
   ammail_api_key: "sk-ammail-SECRET-123",
@@ -34,8 +35,14 @@ const SECRETS = {
 function patchRequest(body) {
   return new Request("http://localhost/api/settings", {
     method: "PATCH",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-9r-cli-token": cliToken },
     body: JSON.stringify(body),
+  });
+}
+
+function settingsRequest() {
+  return new Request("http://localhost/api/settings", {
+    headers: { "x-9r-cli-token": cliToken },
   });
 }
 
@@ -54,6 +61,8 @@ beforeAll(async () => {
   localDb = await import("@/lib/localDb");
   await localDb.getSettings();
   await localDb.updateSettings({ ...SECRETS });
+  const { getConsistentMachineId } = await import("@/shared/utils/machineId");
+  cliToken = await getConsistentMachineId("9r-cli-auth");
 });
 
 afterAll(() => {
@@ -65,7 +74,7 @@ afterAll(() => {
 describe("bughunt APP-01: settings GET/PATCH secret masking", () => {
   it("GET /api/settings masks all stored secrets and sends no-store", async () => {
     const { GET } = await import("../../src/app/api/settings/route.js");
-    const res = await GET();
+    const res = await GET(settingsRequest());
     const text = await res.text();
     for (const secret of [SECRETS.ammail_api_key, SECRETS.ammail_webhook_secret, SECRETS.codebuddy_2captcha_api_key, "webhook-SECRET-abc"]) {
       expect(text).not.toContain(secret);

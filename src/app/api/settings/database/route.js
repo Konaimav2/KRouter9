@@ -1,9 +1,8 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { exportDb, getSettings, importDb } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
-import { verifyDashboardPassword } from "@/lib/auth/dashboardSession";
-import { getConsistentMachineId } from "@/shared/utils/machineId";
+import { hasValidCliToken } from "@/lib/auth/cliToken";
+import { hasValidDashboardSession, verifyDashboardPassword } from "@/lib/auth/dashboardSession";
 import {
   compressBackup,
   decompressIfGzip,
@@ -13,9 +12,7 @@ import {
   isGzipBuffer,
 } from "@/lib/db/transfer";
 
-const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const PASSWORD_HEADER = "x-9r-password";
-const CLI_TOKEN_SALT = "9r-cli-auth";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 function jsonNoStore(body, init = {}) {
@@ -23,32 +20,6 @@ function jsonNoStore(body, init = {}) {
     ...init,
     headers: { ...NO_STORE_HEADERS, ...(init.headers || {}) },
   });
-}
-
-function timingSafeEqualStrings(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  try {
-    return crypto.timingSafeEqual(bufA, bufB);
-  } catch {
-    return false;
-  }
-}
-
-// CLI token requests are trusted only when the header matches the local
-// machine's CLI secret; a merely present (or forged) header must still pass
-// the dashboard password re-auth.
-async function isCliRequest(request) {
-  const token = request.headers.get(CLI_TOKEN_HEADER);
-  if (!token) return false;
-  try {
-    const expected = await getConsistentMachineId(CLI_TOKEN_SALT);
-    return timingSafeEqualStrings(token, expected);
-  } catch {
-    return false;
-  }
 }
 
 function wantsPlainJson(request) {
@@ -118,8 +89,14 @@ async function readRequestBodyCapped(request, maxBytes) {
 
 export async function GET(request) {
   try {
-    if (!(await isCliRequest(request)) && !(await verifyDashboardPassword(request.headers.get(PASSWORD_HEADER)))) {
-      return jsonNoStore({ error: "Invalid password" }, { status: 401 });
+    const cliAuthed = await hasValidCliToken(request);
+    if (!cliAuthed) {
+      if (!(await hasValidDashboardSession(request))) {
+        return jsonNoStore({ error: "Unauthorized" }, { status: 401 });
+      }
+      if (!(await verifyDashboardPassword(request.headers.get(PASSWORD_HEADER)))) {
+        return jsonNoStore({ error: "Invalid password" }, { status: 401 });
+      }
     }
     const payload = await exportDb();
     if (wantsPlainJson(request)) return jsonNoStore(payload);
@@ -145,7 +122,10 @@ export async function POST(request) {
     const maxCompressedBytes = getMaxCompressedBytes();
     const maxRestoredBytes = getMaxRestoredBytes();
 
-    const cliAuthed = await isCliRequest(request);
+    const cliAuthed = await hasValidCliToken(request);
+    if (!cliAuthed && !(await hasValidDashboardSession(request))) {
+      return jsonNoStore({ error: "Unauthorized" }, { status: 401 });
+    }
     const headerPassword = request.headers.get(PASSWORD_HEADER);
     let passwordPreVerified = false;
     if (!cliAuthed && headerPassword) {

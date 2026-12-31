@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   imported: [],
   settings: { outboundProxyEnabled: false },
   passwordOk: true,
+  sessionOk: true,
 }));
 
 vi.mock("@/lib/localDb", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/network/outboundProxy", () => ({
 }));
 vi.mock("@/lib/auth/dashboardSession", () => ({
   verifyDashboardPassword: vi.fn(async (password) => state.passwordOk && password === "pw"),
+  hasValidDashboardSession: vi.fn(async () => state.sessionOk),
 }));
 vi.mock("@/shared/utils/machineId", () => ({
   getConsistentMachineId: vi.fn(async (salt) => (salt === "9r-cli-auth" ? "cli-secret-token" : "other-salt-token")),
@@ -42,6 +44,7 @@ describe("database export/restore gzip transfer", () => {
   beforeEach(() => {
     state.imported.length = 0;
     state.passwordOk = true;
+    state.sessionOk = true;
     delete process.env.KROUTER9_MAX_COMPRESSED_BYTES;
     delete process.env.KROUTER9_MAX_RESTORED_BYTES;
   });
@@ -158,6 +161,21 @@ describe("database export/restore gzip transfer", () => {
     const plain = Buffer.from('{"settings":{}}', "utf8");
     expect(transfer.decompressIfGzip(plain)).toBe(plain);
     expect(transfer.exportFilename(Date.UTC(2026, 9, 5, 14, 52, 3))).toBe("krouter9-backup-20261005145203.json.gz");
+  });
+
+  it("requires a dashboard session for non-CLI export/import even with a valid password", async () => {
+    state.sessionOk = false;
+    const exportRes = await route.GET(getRequest({ "x-9r-password": "pw" }));
+    expect(exportRes.status).toBe(401);
+    expect(await exportRes.json()).toEqual({ error: "Unauthorized" });
+
+    const importRes = await route.POST(postRequest(JSON.stringify({ settings: { plain: true }, password: "pw" })));
+    expect(importRes.status).toBe(401);
+    expect(state.imported).toHaveLength(0);
+
+    // The CLI token remains sufficient without a browser session.
+    const cli = await route.GET(getRequest({ "x-9r-cli-token": "cli-secret-token" }));
+    expect(cli.status).toBe(200);
   });
 
   it("still enforces dashboard password auth (401) and validates CLI tokens", async () => {
